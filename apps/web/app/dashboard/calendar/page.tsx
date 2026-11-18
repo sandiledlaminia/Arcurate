@@ -17,6 +17,7 @@ import {
 import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import {
   addCalendarDays,
   calendarItemCategoryLabel,
@@ -228,8 +229,9 @@ export default function CalendarPage() {
     !visibleMonth
   ) {
     return (
-      <main className="border border-line bg-surface p-8 text-sm text-muted">
-        Loading your calendar...
+      <main className="flex items-center gap-3 border border-line bg-surface p-8 text-sm text-muted">
+        <SegmentedLoadingIndicator label="Loading your calendar" />
+        <span>Loading your calendar...</span>
       </main>
     );
   }
@@ -544,7 +546,14 @@ export default function CalendarPage() {
                   className={buttonPrimary}
                   disabled={savingEvent || !tenantId}
                 >
-                  {savingEvent ? "Adding..." : "Add event"}
+                  {savingEvent ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SegmentedLoadingIndicator label="Adding calendar event" segmentSize={3} />
+                      Adding...
+                    </span>
+                  ) : (
+                    "Add event"
+                  )}
                 </button>
               </div>
             </form>

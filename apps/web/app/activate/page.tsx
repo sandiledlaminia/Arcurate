@@ -11,6 +11,7 @@ import { doc, setDoc } from "firebase/firestore";
 import Link from "next/link";
 import { auth, db } from "@/lib/firebase";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 function EmployeeActivationForm() {
   const router = useRouter();
@@ -136,7 +137,12 @@ function EmployeeActivationForm() {
               )}
               <button className={buttonPrimary} disabled={loading}>
                 {loading
-                  ? "Please wait..."
+                  ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SegmentedLoadingIndicator label="Activating account" segmentSize={3} />
+                      Please wait...
+                    </span>
+                  )
                   : mode === "create"
                     ? "Create account"
                     : "Sign in"}
@@ -175,7 +181,14 @@ function EmployeeActivationForm() {
               className={`${buttonPrimary} w-full`}
               disabled={loading}
             >
-              {loading ? "Checking..." : "I verified my email"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <SegmentedLoadingIndicator label="Checking account verification" segmentSize={3} />
+                  Checking...
+                </span>
+              ) : (
+                "I verified my email"
+              )}
             </button>
           </div>
         )}
@@ -191,7 +204,14 @@ function EmployeeActivationForm() {
 
 export default function EmployeeActivationPage() {
   return (
-    <Suspense fallback={<main className="p-8 text-sm text-muted">Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="flex items-center gap-3 p-8 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading account activation" />
+          <span>Loading...</span>
+        </main>
+      }
+    >
       <EmployeeActivationForm />
     </Suspense>
   );

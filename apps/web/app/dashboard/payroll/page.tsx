@@ -16,6 +16,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { buttonBack } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { calculatePayslip } from "@/lib/payroll/engine";
 import type { PayItemLine } from "@/lib/payroll/types";
 import {
@@ -258,7 +259,10 @@ export default function PayrollPage() {
         </p>
       )}
       {!payrollSettings && !payrollSettingsError && (
-        <p className="mb-4 text-sm text-muted">Loading payroll assumptions...</p>
+        <div className="mb-4 flex items-center gap-3 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading payroll assumptions" segmentSize={6} />
+          <span>Loading payroll assumptions...</span>
+        </div>
       )}
 
       <div className="mb-6 flex items-center gap-3">
@@ -348,7 +352,14 @@ export default function PayrollPage() {
         }
         className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
       >
-        {saving ? "Saving..." : "Finalize payroll"}
+        {saving ? (
+          <span className="inline-flex items-center gap-2">
+            <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} />
+            Saving...
+          </span>
+        ) : (
+          "Finalize payroll"
+        )}
       </button>
     </main>
   );

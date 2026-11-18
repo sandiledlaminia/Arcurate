@@ -69,6 +69,11 @@ mobile project directory:
 flutterfire configure --project ebox-d9faa --platforms android --android-package-name com.arcurate.mobile
 ```
 
+Register the SHA-1 and SHA-256 fingerprints for the Android signing
+certificates in Firebase Console before testing Firebase Authentication.
+Register the debug certificate for local runs and the release certificate used
+to sign production builds.
+
 This updates:
 
 - `lib/firebase_options.dart`
@@ -129,6 +134,8 @@ employee because uploads are production data.
   and payslip views.
 - `lib/employee_storage.dart` — Storage paths, attachment metadata validation,
   upload/delete, and authenticated file reads.
+- `lib/widgets/segmented_loading_indicator.dart` — reusable 10-square loading
+  indicator; segments fill in order and loop until the operation completes.
 - `iconsax_plus` — Iconsax linear icons for inactive tabs and UI actions, with
   bold icons for selected tabs. The bottom navigation uses a rounded,
   theme-tinted selection indicator with a 240 ms transition.
@@ -166,10 +173,10 @@ replaced with sample data.
 | `main()` | Initializes Flutter and Firebase for the configured live Firebase project, then starts the app. |
 | `ArcurateApp` / `_ArcurateAppState` | Owns `ThemeMode`; `_toggleTheme()` switches light/dark mode. |
 | `_buildTheme()` | Defines the shared neutral palette, square cards, borders, and form fields. |
-| `AuthGate` | Routes auth stream states to sign-in, email verification, or profile loading. |
+| `AuthGate` | Keeps one auth stream for the lifetime of the gate and routes auth states to sign-in, email verification, or profile loading. |
 | `EmployeeProfileGate` / `_EmployeeProfileGateState` | Loads employee identity once, shows progress/errors, and retries profile reads. |
 | `loadEmployeeIdentity(User)` | Reads the signed-in user's link, active employee, and tenant/company name. |
-| `SignInPage` / `_SignInPageState` | Owns the form/controllers; `_signIn()` validates input and calls Firebase email/password sign-in. |
+| `SignInPage` / `_SignInPageState` | Owns the form/controllers; validates email syntax locally and maps Firebase sign-in failures to clear, account-enumeration-safe messages. |
 | `EmailVerificationPage` / `_EmailVerificationPageState` | `_sendVerification()` resends the email; `_checkVerification()` reloads the Firebase user/token and lets `AuthGate` advance when verified. |
 | `_LoadingScreen` | Shared blocking progress UI. |
 | `_ErrorScreen` | Shared profile/auth error UI with optional retry and sign-out actions. |

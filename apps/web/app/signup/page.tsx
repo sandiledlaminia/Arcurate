@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 export default function SignupPage() {
   const [companyName, setCompanyName] = useState("");
@@ -78,7 +79,14 @@ export default function SignupPage() {
           className="rounded bg-black p-2 text-white disabled:opacity-50"
           disabled={loading}
         >
-          {loading ? "Creating..." : "Sign up"}
+          {loading ? (
+            <span className="inline-flex items-center gap-2">
+              <SegmentedLoadingIndicator label="Creating account" segmentSize={3} />
+              Creating...
+            </span>
+          ) : (
+            "Sign up"
+          )}
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}

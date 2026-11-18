@@ -9,6 +9,7 @@ import {
   where,
 } from "firebase/firestore";
 import { Card, buttonSecondary } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { db } from "@/lib/firebase";
 import {
@@ -92,7 +93,12 @@ export default function EmployeePayslipsPage() {
           {error}
         </p>
       )}
-      {loading && <p className="text-sm text-muted">Loading payslips...</p>}
+      {loading && (
+        <div className="flex items-center gap-3 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading payslips" segmentSize={6} />
+          <span>Loading payslips...</span>
+        </div>
+      )}
       {!loading && payslips.length === 0 && !error && (
         <Card>
           <p className="text-sm text-muted">

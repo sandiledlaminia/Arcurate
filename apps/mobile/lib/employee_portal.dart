@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 
 import 'employee_storage.dart';
 import 'payslip_pdf.dart';
+import 'widgets/segmented_loading_indicator.dart';
 
 final _dateFormatter = DateFormat('d MMM yyyy');
 final _monthFormatter = DateFormat('MMM');
@@ -286,7 +287,10 @@ class _AgendaState extends State<_Agenda> {
           );
         }
         if (!leaveSnapshot.hasData) {
-          return const _MessageCard(message: 'Loading your agenda...');
+          return const _MessageCard(
+            message: 'Loading your agenda...',
+            isLoading: true,
+          );
         }
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _eventStream,
@@ -299,7 +303,10 @@ class _AgendaState extends State<_Agenda> {
               );
             }
             if (!eventSnapshot.hasData) {
-              return const _MessageCard(message: 'Loading your agenda...');
+              return const _MessageCard(
+                message: 'Loading your agenda...',
+                isLoading: true,
+              );
             }
 
             try {
@@ -878,9 +885,16 @@ class _LeavePageState extends State<LeavePage> {
                             shape: const RoundedRectangleBorder(),
                           ),
                           onPressed: _saving ? null : _submit,
-                          child: Text(
-                            _saving ? 'Submitting...' : 'Submit request',
-                          ),
+                          child: _saving
+                              ? const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SegmentedLoadingIndicator(segmentSize: 2),
+                                    SizedBox(width: 8),
+                                    Text('Submitting...'),
+                                  ],
+                                )
+                              : const Text('Submit request'),
                         ),
                       ),
                     ],
@@ -915,7 +929,10 @@ class _LeavePageState extends State<LeavePage> {
               return const SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: 20),
                 sliver: SliverToBoxAdapter(
-                  child: _MessageCard(message: 'Loading requests...'),
+                  child: _MessageCard(
+                    message: 'Loading requests...',
+                    isLoading: true,
+                  ),
                 ),
               );
             }
@@ -1191,11 +1208,7 @@ class _LeaveAttachmentButtonState extends State<_LeaveAttachmentButton> {
         OutlinedButton.icon(
           onPressed: _loading ? null : _openAttachment,
           icon: _loading
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const SegmentedLoadingIndicator(segmentSize: 2)
               : const Icon(IconsaxPlusLinear.attach_square),
           label: Text(_loading ? 'Opening...' : 'View supporting document'),
         ),
@@ -1265,7 +1278,10 @@ class _PayslipsPageState extends State<PayslipsPage> {
               return const SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: 20),
                 sliver: SliverToBoxAdapter(
-                  child: _MessageCard(message: 'Loading payslips...'),
+                  child: _MessageCard(
+                    message: 'Loading payslips...',
+                    isLoading: true,
+                  ),
                 ),
               );
             }
@@ -1523,11 +1539,7 @@ class _PayslipCardState extends State<_PayslipCard> {
                   tooltip: 'Save payslip PDF',
                   onPressed: _exporting ? null : _savePdf,
                   icon: _exporting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const SegmentedLoadingIndicator(segmentSize: 1.2)
                       : const Icon(IconsaxPlusLinear.document_download),
                   style: IconButton.styleFrom(
                     side: BorderSide(color: Theme.of(context).dividerColor),
@@ -1716,11 +1728,7 @@ class _EmployeeAvatarState extends State<_EmployeeAvatar> {
             child: bytes != null
                 ? null
                 : snapshot.connectionState == ConnectionState.waiting
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const SegmentedLoadingIndicator(segmentSize: 1)
                 : const Icon(IconsaxPlusLinear.profile_circle, size: 20),
           ),
         );
@@ -1758,23 +1766,37 @@ class StatusChip extends StatelessWidget {
 }
 
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.message, this.isError = false});
+  const _MessageCard({
+    required this.message,
+    this.isError = false,
+    this.isLoading = false,
+  });
 
   final String message;
   final bool isError;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(
-          message,
-          style: TextStyle(
-            color: isError
-                ? Theme.of(context).colorScheme.error
-                : Theme.of(context).colorScheme.secondary,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isLoading) ...[
+              const Center(child: SegmentedLoadingIndicator(segmentSize: 4)),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              message,
+              style: TextStyle(
+                color: isError
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.secondary,
+              ),
+            ),
+          ],
         ),
       ),
     );

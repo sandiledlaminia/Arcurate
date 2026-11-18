@@ -14,6 +14,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { Card, buttonPrimary, buttonSecondary } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { auth, db } from "@/lib/firebase";
 import {
   downloadLeaveAttachment,
@@ -181,7 +182,12 @@ export default function LeavePage() {
           {error}
         </p>
       )}
-      {loading && <p className="text-sm text-muted">Loading leave requests...</p>}
+      {loading && (
+        <div className="flex items-center gap-3 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
+          <span>Loading leave requests...</span>
+        </div>
+      )}
       {!loading && requests.length === 0 && !error && (
         <Card>
           <p className="text-sm text-muted">No leave requests have been submitted.</p>
@@ -218,7 +224,12 @@ export default function LeavePage() {
                 onClick={() => handleDownload(request)}
               >
                 {downloadingId === request.id
-                  ? "Downloading..."
+                  ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
+                      Downloading...
+                    </span>
+                  )
                   : `Download attachment: ${request.attachment.name}`}
               </button>
             )}
@@ -230,7 +241,14 @@ export default function LeavePage() {
                   disabled={savingId !== null}
                   className={buttonPrimary}
                 >
-                  {savingId === request.id ? "Saving..." : "Approve"}
+                  {savingId === request.id ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SegmentedLoadingIndicator label="Saving leave decision" segmentSize={3} />
+                      Saving...
+                    </span>
+                  ) : (
+                    "Approve"
+                  )}
                 </button>
                 <button
                   type="button"

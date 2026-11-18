@@ -8,6 +8,7 @@ import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/fires
 import { auth, db } from "@/lib/firebase";
 import { buttonBack, buttonPrimary } from "@/components/ui";
 import { downloadPayslipPdf, type PayslipPdfData } from "@/lib/payroll/downloadPayslip";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 type PayslipRow = PayslipPdfData & {
   id: string;
@@ -72,7 +73,14 @@ function PayslipList() {
     }
   }
 
-  if (status === "loading") return <main>Loading...</main>;
+  if (status === "loading") {
+    return (
+      <main className="flex items-center gap-3 text-sm text-muted">
+        <SegmentedLoadingIndicator label="Loading payslips" />
+        <span>Loading...</span>
+      </main>
+    );
+  }
   if (status === "error") return <main className="text-red-600">{error}</main>;
 
   return (
@@ -125,7 +133,14 @@ function PayslipList() {
 
 export default function PayslipListPage() {
   return (
-    <Suspense fallback={<main>Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="flex items-center gap-3 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading payslips" />
+          <span>Loading...</span>
+        </main>
+      }
+    >
       <PayslipList />
     </Suspense>
   );

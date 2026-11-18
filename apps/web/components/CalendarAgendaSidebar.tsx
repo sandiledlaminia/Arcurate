@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Card } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import {
   addCalendarDays,
   calendarEventOverlapsMonth,
@@ -225,7 +226,15 @@ export default function CalendarAgendaSidebar({
           </div>
         </div>
         <div className="px-4">
-          {loading && <p className="py-4 text-sm text-muted">Loading the agenda...</p>}
+          {loading && (
+            <div className="flex items-center gap-3 py-4 text-sm text-muted">
+              <SegmentedLoadingIndicator
+                label="Loading the agenda"
+                segmentSize={6}
+              />
+              <span>Loading the agenda...</span>
+            </div>
+          )}
           {!loading && selectedDayItems.length === 0 && (
             <p className="py-5 text-sm text-muted">
               No events or leave scheduled for this day.
@@ -253,7 +262,13 @@ export default function CalendarAgendaSidebar({
         </div>
         <div className="px-4">
           {loading && (
-            <p className="py-4 text-sm text-muted">Loading upcoming items...</p>
+            <div className="flex items-center gap-3 py-4 text-sm text-muted">
+              <SegmentedLoadingIndicator
+                label="Loading upcoming items"
+                segmentSize={6}
+              />
+              <span>Loading upcoming items...</span>
+            </div>
           )}
           {!loading && upcomingItems.length === 0 && (
             <p className="py-5 text-sm text-muted">

@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { Avatar, buttonBack } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 type PayItem = {
   name: string;
@@ -141,8 +142,15 @@ function EmployeeDetail() {
 
   if (!employee) {
     return (
-      <main>
-        {error ? <span className="text-red-600">{error}</span> : "Loading..."}
+      <main className="flex items-center gap-3 text-sm text-muted">
+        {error ? (
+          <span className="text-red-600">{error}</span>
+        ) : (
+          <>
+            <SegmentedLoadingIndicator label="Loading employee details" />
+            <span>Loading...</span>
+          </>
+        )}
       </main>
     );
   }
@@ -205,7 +213,14 @@ function EmployeeDetail() {
           className="rounded bg-black p-2 text-white disabled:opacity-50"
           disabled={saving || !tenantId}
         >
-          {saving ? "Saving..." : "Add item"}
+          {saving ? (
+            <span className="inline-flex items-center gap-2">
+              <SegmentedLoadingIndicator label="Saving employee pay item" segmentSize={3} />
+              Saving...
+            </span>
+          ) : (
+            "Add item"
+          )}
         </button>
       </form>
 
@@ -253,7 +268,14 @@ function EmployeeDetail() {
 // Suspense shows "Loading..." while the address-dependent part is prepared.
 export default function EmployeeDetailPage() {
   return (
-    <Suspense fallback={<main>Loading...</main>}>
+    <Suspense
+      fallback={
+        <main className="flex items-center gap-3 text-sm text-muted">
+          <SegmentedLoadingIndicator label="Loading employee details" />
+          <span>Loading...</span>
+        </main>
+      }
+    >
       <EmployeeDetail />
     </Suspense>
   );

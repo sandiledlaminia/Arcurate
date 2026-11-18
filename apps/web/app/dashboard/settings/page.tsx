@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { Card, Field, buttonPrimary } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import {
@@ -186,7 +187,14 @@ function SettingsSection({
 function SaveButton({ saving, label = "Save changes" }: { saving: boolean; label?: string }) {
   return (
     <button type="submit" className={buttonPrimary} disabled={saving}>
-      {saving ? "Saving..." : label}
+      {saving ? (
+        <span className="inline-flex items-center gap-2">
+          <SegmentedLoadingIndicator label="Saving settings" segmentSize={3} />
+          Saving...
+        </span>
+      ) : (
+        label
+      )}
     </button>
   );
 }
@@ -446,8 +454,9 @@ export default function SettingsPage() {
 
   if (pageLoading) {
     return (
-      <main className="border border-line bg-surface p-8 text-sm text-muted">
-        Loading company settings...
+      <main className="flex items-center gap-3 border border-line bg-surface p-8 text-sm text-muted">
+        <SegmentedLoadingIndicator label="Loading company settings" />
+        <span>Loading company settings...</span>
       </main>
     );
   }
@@ -482,7 +491,10 @@ export default function SettingsPage() {
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
       >
         {profileLoading ? (
-          <p className="text-sm text-muted">Loading company profile...</p>
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <SegmentedLoadingIndicator label="Loading company profile" segmentSize={6} />
+            <span>Loading company profile...</span>
+          </div>
         ) : profileLoadError ? (
           <p role="alert" className="text-sm text-danger">
             {profileLoadError}
@@ -568,7 +580,10 @@ export default function SettingsPage() {
           </p>
         </div>
         {payrollLoading ? (
-          <p className="text-sm text-muted">Loading payroll settings...</p>
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <SegmentedLoadingIndicator label="Loading payroll settings" segmentSize={6} />
+            <span>Loading payroll settings...</span>
+          </div>
         ) : payrollLoadError ? (
           <p role="alert" className="text-sm text-danger">
             {payrollLoadError}
@@ -793,7 +808,10 @@ export default function SettingsPage() {
         description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
       >
         {calendarLoading ? (
-          <p className="text-sm text-muted">Loading calendar preferences...</p>
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <SegmentedLoadingIndicator label="Loading calendar preferences" segmentSize={6} />
+            <span>Loading calendar preferences...</span>
+          </div>
         ) : calendarLoadError ? (
           <p role="alert" className="text-sm text-danger">
             {calendarLoadError}
