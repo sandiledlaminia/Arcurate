@@ -13,6 +13,7 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { Card, Field, buttonPrimary } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { db } from "@/lib/firebase";
 import {
@@ -292,7 +293,14 @@ export default function EmployeeLeavePage() {
           </Field>
           <div className="flex items-end">
             <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving}>
-              {saving ? "Submitting..." : "Submit request"}
+              {saving ? (
+                <span className="inline-flex items-center gap-2">
+                  <SegmentedLoadingIndicator label="Submitting leave request" segmentSize={3} />
+                  Submitting...
+                </span>
+              ) : (
+                "Submit request"
+              )}
             </button>
           </div>
         </form>
@@ -306,7 +314,12 @@ export default function EmployeeLeavePage() {
 
       <section>
         <h2 className="mb-4 text-lg font-semibold">Your requests</h2>
-        {loading && <p className="text-sm text-muted">Loading requests...</p>}
+        {loading && (
+          <div className="flex items-center gap-3 text-sm text-muted">
+            <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
+            <span>Loading requests...</span>
+          </div>
+        )}
         {!loading && requests.length === 0 && !error && (
           <Card>
             <p className="text-sm text-muted">You have not submitted any leave requests.</p>
@@ -338,7 +351,12 @@ export default function EmployeeLeavePage() {
                   onClick={() => handleDownload(request)}
                 >
                   {downloadingId === request.id
-                    ? "Downloading..."
+                    ? (
+                      <span className="inline-flex items-center gap-2">
+                        <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
+                        Downloading...
+                      </span>
+                    )
                     : `Download attachment: ${request.attachment.name}`}
                 </button>
               )}

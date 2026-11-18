@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -7,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'employee_storage.dart';
 import 'employee_portal.dart';
 import 'firebase_options.dart';
+import 'sign_in_validation.dart';
+import 'widgets/segmented_loading_indicator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,15 +105,28 @@ ThemeData _buildTheme(Brightness brightness) {
   );
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.onToggleTheme});
 
   final VoidCallback onToggleTheme;
 
   @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  late final Stream<User?> _userChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _userChanges = FirebaseAuth.instance.userChanges();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.userChanges(),
+      stream: _userChanges,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const _LoadingScreen(message: 'Loading your account...');
@@ -120,19 +137,19 @@ class AuthGate extends StatelessWidget {
 
         final user = snapshot.data;
         if (user == null) {
-          return SignInPage(onToggleTheme: onToggleTheme);
+          return SignInPage(onToggleTheme: widget.onToggleTheme);
         }
         if (!user.emailVerified) {
           return EmailVerificationPage(
             user: user,
-            onToggleTheme: onToggleTheme,
+            onToggleTheme: widget.onToggleTheme,
           );
         }
 
         return EmployeeProfileGate(
           key: ValueKey(user.uid),
           user: user,
-          onToggleTheme: onToggleTheme,
+          onToggleTheme: widget.onToggleTheme,
         );
       },
     );
@@ -264,19 +281,29 @@ class _SignInPageState extends State<SignInPage> {
   }
 
   Future<void> _signIn() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
+    FocusScope.of(context).unfocus();
     setState(() {
       _isSubmitting = true;
       _error = null;
     });
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+      await FirebaseAuth.instance
+          .signInWithEmailAndPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )
+          .timeout(const Duration(seconds: 30));
     } on FirebaseAuthException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? error.code);
+      if (mounted) {
+        setState(() => _error = signInErrorMessage(error.code));
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(() => _error = signInErrorMessage('timeout'));
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -324,15 +351,7 @@ class _SignInPageState extends State<SignInPage> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.username],
                     decoration: const InputDecoration(labelText: 'Email'),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Enter your email address.';
-                      }
-                      if (!value.contains('@')) {
-                        return 'Enter a valid email address.';
-                      }
-                      return null;
-                    },
+                    validator: validateSignInEmail,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -357,7 +376,16 @@ class _SignInPageState extends State<SignInPage> {
                       style: FilledButton.styleFrom(
                         shape: const RoundedRectangleBorder(),
                       ),
-                      child: Text(_isSubmitting ? 'Logging in...' : 'Log in'),
+                      child: _isSubmitting
+                          ? const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SegmentedLoadingIndicator(segmentSize: 2),
+                                SizedBox(width: 8),
+                                Text('Logging in...'),
+                              ],
+                            )
+                          : const Text('Log in'),
                     ),
                   ),
                 ],
@@ -463,9 +491,16 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
                 const SizedBox(height: 18),
                 OutlinedButton(
                   onPressed: _sending ? null : _sendVerification,
-                  child: Text(
-                    _sending ? 'Sending...' : 'Resend verification email',
-                  ),
+                  child: _sending
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SegmentedLoadingIndicator(segmentSize: 2),
+                            SizedBox(width: 8),
+                            Text('Sending...'),
+                          ],
+                        )
+                      : const Text('Resend verification email'),
                 ),
                 const SizedBox(height: 8),
                 FilledButton(
@@ -473,9 +508,16 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
                   style: FilledButton.styleFrom(
                     shape: const RoundedRectangleBorder(),
                   ),
-                  child: Text(
-                    _checking ? 'Checking...' : 'I have verified my email',
-                  ),
+                  child: _checking
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SegmentedLoadingIndicator(segmentSize: 2),
+                            SizedBox(width: 8),
+                            Text('Checking...'),
+                          ],
+                        )
+                      : const Text('I have verified my email'),
                 ),
               ],
             ),
@@ -498,7 +540,7 @@ class _LoadingScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            const SegmentedLoadingIndicator(segmentSize: 8),
             const SizedBox(height: 16),
             Text(message),
           ],

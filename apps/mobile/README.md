@@ -12,6 +12,11 @@ Firebase configuration after changing Firebase project settings, run:
 flutterfire configure --project ebox-d9faa --platforms android --android-package-name com.arcurate.mobile
 ```
 
+Register the SHA-1 and SHA-256 fingerprints for the Android signing
+certificates in Firebase Console before testing Firebase Authentication.
+Register the debug certificate for local runs and the release certificate used
+to sign production builds.
+
 The generated `lib/firebase_options.dart` and
 `android/app/google-services.json` are used by the app. Employee accounts must
 sign in with email/password, have a verified email, and be linked to an active

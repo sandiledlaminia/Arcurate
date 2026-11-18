@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "412511765545-pk4jk5sasb32dcm5n4ovtohcl8qp5ac6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.arcurate.mobile",
+            "certificate_hash": "545b95bfcbf3cd7c97e88211466971364ae983ed"
+          }
+        },
+        {
           "client_id": "412511765545-usc0t7cjqr8coeu0mh59t52maepaln3j.apps.googleusercontent.com",
           "client_type": 3
         }

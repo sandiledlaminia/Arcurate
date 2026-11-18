@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -60,7 +61,14 @@ export default function LoginPage() {
           className="rounded bg-black p-2 text-white disabled:opacity-50"
           disabled={loading}
         >
-          {loading ? "Logging in..." : "Log in"}
+          {loading ? (
+            <span className="inline-flex items-center gap-2">
+              <SegmentedLoadingIndicator label="Logging in" segmentSize={3} />
+              Logging in...
+            </span>
+          ) : (
+            "Log in"
+          )}
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}

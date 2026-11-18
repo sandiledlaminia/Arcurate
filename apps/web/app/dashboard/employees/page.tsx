@@ -31,6 +31,7 @@ import {
 import { Add, SearchNormal1 } from "iconsax-react";
 import { auth, db, storage } from "@/lib/firebase";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 type Employee = {
   id: string;
@@ -495,7 +496,14 @@ export default function EmployeesPage() {
                 className={`${buttonPrimary} w-full`}
                 disabled={saving || !tenantId}
               >
-                {saving ? "Saving..." : "Save employee"}
+                {saving ? (
+                  <span className="inline-flex items-center gap-2">
+                    <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
+                    Saving...
+                  </span>
+                ) : (
+                  "Save employee"
+                )}
               </button>
             </div>
           </form>
@@ -637,7 +645,14 @@ export default function EmployeesPage() {
                       )
                     }
                   >
-                    {emailSaving ? "Saving..." : "Save work email"}
+                    {emailSaving ? (
+                      <span className="inline-flex items-center gap-2">
+                        <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
+                        Saving...
+                      </span>
+                    ) : (
+                      "Save work email"
+                    )}
                   </button>
                   {selected.email && selected.status === "active" && (
                     <button

@@ -23,6 +23,7 @@ import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
+import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 const navGroups = [
   {
@@ -197,7 +198,12 @@ export default function DashboardLayout({
   }
 
   if (!ready) {
-    return <div className="p-8 text-sm text-muted">Loading...</div>;
+    return (
+      <div className="flex items-center gap-3 p-8 text-sm text-muted">
+        <SegmentedLoadingIndicator label="Loading the admin dashboard" />
+        <span>Loading...</span>
+      </div>
+    );
   }
 
   // The sidebar content, defined once and used twice

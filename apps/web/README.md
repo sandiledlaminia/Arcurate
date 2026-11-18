@@ -25,6 +25,13 @@ bucket and the Console requires Blaze to set it up. There is no emulator mode
 or local seed-data workflow. Use a designated test account and avoid creating
 test records in production data.
 
+## Shared UI
+
+Admin and employee portal loading states use
+`components/SegmentedLoadingIndicator.tsx`, a reusable ten-square indicator
+matching the mobile app. Route-level fallbacks are defined in
+`app/dashboard/loading.tsx` and `app/portal/loading.tsx`.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load Inter across the app, with Plus Jakarta Sans Bold for the Arcurate wordmark. Company admins add an employee's work email and share their activation link from the employee profile.
