@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "412511765545",
+    "project_id": "ebox-d9faa",
+    "storage_bucket": "ebox-d9faa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:412511765545:android:1787833bba00de0f408838",
+        "android_client_info": {
+          "package_name": "com.arcurate.mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "412511765545-usc0t7cjqr8coeu0mh59t52maepaln3j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAiRODz0JV5LNUbnV76PKbsdX000JtR-ks"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "412511765545-usc0t7cjqr8coeu0mh59t52maepaln3j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

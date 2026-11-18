@@ -1,0 +1,83 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isMember(tenantId) {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+    }
+
+    function canManageEmployees(tenantId) {
+      return isMember(tenantId) &&
+        firestore.get(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role
+          in ['owner', 'payroll', 'hr'];
+    }
+
+    function canReviewLeave(tenantId) {
+      return isMember(tenantId) &&
+        firestore.get(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role
+          in ['owner', 'hr'];
+    }
+
+    function linkedEmployee(tenantId, employeeId) {
+      let userPath = /databases/(default)/documents/users/$(request.auth.uid);
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(userPath)
+        && firestore.get(userPath).data.tenantId == tenantId
+        && firestore.get(userPath).data.employeeId == employeeId;
+    }
+
+    function activeEmployee(tenantId, employeeId) {
+      let employeePath = /databases/(default)/documents/tenants/$(tenantId)/employees/$(employeeId);
+      return linkedEmployee(tenantId, employeeId)
+        && firestore.exists(employeePath)
+        && firestore.get(employeePath).data.status == 'active';
+    }
+
+    match /tenants/{tenantId}/employees/{employeeId}/profile-photo {
+      allow read: if canManageEmployees(tenantId) || activeEmployee(tenantId, employeeId);
+      allow write: if canManageEmployees(tenantId) &&
+        (request.resource == null ||
+          (request.resource.size <= 5 * 1024 * 1024 &&
+            request.resource.contentType.matches('image/(jpeg|png|gif|webp)')));
+    }
+
+    match /tenants/{tenantId}/employees/{employeeId}/leave-attachments/{requestId}/attachment {
+      function leaveRequestPath() {
+        return /databases/(default)/documents/tenants/$(tenantId)/leaveRequests/$(requestId);
+      }
+
+      function hasLinkedRequest() {
+        return firestore.exists(leaveRequestPath())
+          && firestore.get(leaveRequestPath()).data.employeeId == employeeId
+          && firestore.get(leaveRequestPath()).data.attachment is map
+          && firestore.get(leaveRequestPath()).data.attachment.contentType == resource.contentType
+          && firestore.get(leaveRequestPath()).data.attachment.sizeBytes == resource.size;
+      }
+
+      allow create: if activeEmployee(tenantId, employeeId)
+        && resource == null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png'];
+      allow get: if hasLinkedRequest()
+        && (
+          firestore.get(leaveRequestPath()).data.requestedBy == request.auth.uid
+          || canReviewLeave(tenantId)
+        );
+      allow list: if false;
+      allow delete: if linkedEmployee(tenantId, employeeId)
+        && (
+          !firestore.exists(leaveRequestPath())
+          || (
+            firestore.get(leaveRequestPath()).data.requestedBy == request.auth.uid
+            && firestore.get(leaveRequestPath()).data.status == 'pending'
+            && firestore.get(leaveRequestPath()).data.attachment is map
+            && firestore.get(leaveRequestPath()).data.attachment.contentType == resource.contentType
+            && firestore.get(leaveRequestPath()).data.attachment.sizeBytes == resource.size
+          )
+        );
+      allow update: if false;
+    }
+  }
+}

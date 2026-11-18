@@ -1,0 +1,106 @@
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+
+import 'employee_portal.dart';
+
+pw.Document createPayslipPdf(String companyName, EmployeePayslip payslip) {
+  final document = pw.Document();
+  final periodParts = payslip.period.split('-').map(int.parse).toList();
+  final period = DateFormat('MMMM yyyy')
+      .format(DateTime(periodParts[0], periodParts[1]));
+  final earnings = payslip.lines.where((line) => line.kind == 'earning');
+  final deductions = payslip.lines.where((line) => line.kind == 'deduction');
+
+  document.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(36),
+      build: (context) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            companyName.isEmpty ? 'Payslip' : companyName,
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 8),
+          pw.Text(
+            'Payslip for $period',
+            style: const pw.TextStyle(fontSize: 13),
+          ),
+          pw.SizedBox(height: 18),
+          pw.Text(
+            'Employee: ${payslip.fullName}',
+            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text('Job title: ${payslip.jobTitle}'),
+          if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE')) ...[
+            pw.SizedBox(height: 14),
+            pw.Text(
+              'EXAMPLE RATES - not a valid payslip',
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.red,
+              ),
+            ),
+          ],
+          pw.SizedBox(height: 22),
+          _sectionTitle('Earnings'),
+          _row('Basic salary', _formatMoney(payslip.basicCents)),
+          for (final line in earnings)
+            _row(
+              '${line.name}${line.taxable ? '' : ' (not taxable)'}',
+              _formatMoney(line.amountCents),
+            ),
+          _row('Gross pay', _formatMoney(payslip.grossCents), bold: true),
+          pw.SizedBox(height: 16),
+          _sectionTitle('Deductions'),
+          _row('PAYE', _formatMoney(payslip.payeCents)),
+          _row(
+            'Provident fund (employee)',
+            _formatMoney(payslip.employeeContributionCents),
+          ),
+          for (final line in deductions)
+            _row(line.name, _formatMoney(line.amountCents)),
+          _row('Net pay', _formatMoney(payslip.netCents), bold: true),
+          pw.SizedBox(height: 16),
+          _row(
+            'Employer provident fund contribution (not deducted from pay)',
+            _formatMoney(payslip.employerContributionCents),
+          ),
+        ],
+      ),
+    ),
+  );
+  return document;
+}
+
+pw.Widget _sectionTitle(String title) => pw.Padding(
+  padding: const pw.EdgeInsets.only(bottom: 8),
+  child: pw.Text(
+    title,
+    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+  ),
+);
+
+pw.Widget _row(String label, String value, {bool bold = false}) {
+  final style = pw.TextStyle(
+    fontSize: 10,
+    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+  );
+  return pw.Padding(
+    padding: const pw.EdgeInsets.symmetric(vertical: 4),
+    child: pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Expanded(child: pw.Text(label, style: style)),
+        pw.SizedBox(width: 16),
+        pw.Text(value, style: style),
+      ],
+    ),
+  );
+}
+
+String _formatMoney(int cents) =>
+    'E ${NumberFormat('#,##0.00', 'en_US').format(cents / 100)}';

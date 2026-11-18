@@ -1,0 +1,19 @@
+# Shared generated output and local emulator data
+**/node_modules/
+**/.next/
+**/.dart_tool/
+**/build/
+**/coverage/
+**/.flutter-plugins-dependencies
+**/.pub/
+**/ephemeral/
+**/local.properties
+**/Generated.xcconfig
+**/flutter_export_environment.sh
+**/emulator-data/
+**/firestore-debug.log
+
+# Local editor and operating system files
+.DS_Store
+Thumbs.db
+.idea/

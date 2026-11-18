@@ -1,0 +1,901 @@
+"use client";
+
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import {
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
+import { useRouter } from "next/navigation";
+import { Card, Field, buttonPrimary } from "@/components/ui";
+import ThemeToggle from "@/components/ThemeToggle";
+import { auth, db } from "@/lib/firebase";
+import {
+  DEFAULT_CALENDAR_PREFERENCES,
+  parseCalendarPreferences,
+  type CalendarPreferences,
+} from "@/lib/calendar";
+import {
+  parsePayrollSettings,
+  serializePayrollSettings,
+  validatePayrollSettings,
+  type PayrollSettings,
+} from "@/lib/payroll/settings";
+
+type CompanyProfile = {
+  name: string;
+  contactEmail: string;
+  contactPhone: string;
+  address: string;
+};
+
+type PayrollDraft = {
+  firstBracketLimit: string;
+  firstBracketRate: string;
+  secondBracketLimit: string;
+  secondBracketRate: string;
+  topBracketRate: string;
+  annualRebate: string;
+  employeeContributionRate: string;
+  employeeContributionCeiling: string;
+  employerContributionRate: string;
+  employerContributionCeiling: string;
+  contributionBase: "basic" | "gross";
+  contributionReducesTaxable: boolean;
+};
+
+const emptyProfile: CompanyProfile = {
+  name: "",
+  contactEmail: "",
+  contactPhone: "",
+  address: "",
+};
+
+function settingsToDraft(settings: PayrollSettings): PayrollDraft {
+  const [first, second, top] = settings.paye.brackets;
+  if (!first || !second || !top || first.upTo === null || second.upTo === null) {
+    throw new Error("The saved tax table does not have the expected three bands.");
+  }
+  const money = (cents: number | null) =>
+    cents === null ? "" : (cents / 100).toFixed(2);
+  const rate = (value: number) => String(value * 100);
+
+  return {
+    firstBracketLimit: money(first.upTo),
+    firstBracketRate: rate(first.rate),
+    secondBracketLimit: money(second.upTo),
+    secondBracketRate: rate(second.rate),
+    topBracketRate: rate(top.rate),
+    annualRebate: money(settings.paye.annualRebateCents),
+    employeeContributionRate: rate(settings.employeeContribution.rate),
+    employeeContributionCeiling: money(
+      settings.employeeContribution.monthlyCeilingCents
+    ),
+    employerContributionRate: rate(settings.employerContribution.rate),
+    employerContributionCeiling: money(
+      settings.employerContribution.monthlyCeilingCents
+    ),
+    contributionBase: settings.contributionBase,
+    contributionReducesTaxable: settings.contributionReducesTaxable,
+  };
+}
+
+function parseMoney(value: string, label: string, allowBlank = false) {
+  if (allowBlank && value.trim() === "") return null;
+  const amount = Number(value);
+  if (!value.trim() || !Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${label} must be a non-negative amount.`);
+  }
+  const cents = Math.round(amount * 100);
+  if (!Number.isSafeInteger(cents)) {
+    throw new Error(`${label} is too large.`);
+  }
+  return cents;
+}
+
+function parsePercent(value: string, label: string) {
+  const percent = Number(value);
+  if (!value.trim() || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw new Error(`${label} must be between 0% and 100%.`);
+  }
+  return percent / 100;
+}
+
+function draftToSettings(draft: PayrollDraft): PayrollSettings {
+  const firstLimit = parseMoney(draft.firstBracketLimit, "First tax band limit");
+  const secondLimit = parseMoney(draft.secondBracketLimit, "Second tax band limit");
+  const annualRebate = parseMoney(draft.annualRebate, "Annual rebate");
+
+  if (firstLimit === null || secondLimit === null || annualRebate === null) {
+    throw new Error("Enter values for both tax band limits and the annual rebate.");
+  }
+
+  const settings: PayrollSettings = {
+    paye: {
+      brackets: [
+        {
+          upTo: firstLimit,
+          rate: parsePercent(draft.firstBracketRate, "First tax rate"),
+        },
+        {
+          upTo: secondLimit,
+          rate: parsePercent(draft.secondBracketRate, "Second tax rate"),
+        },
+        {
+          upTo: null,
+          rate: parsePercent(draft.topBracketRate, "Top tax rate"),
+        },
+      ],
+      annualRebateCents: annualRebate,
+    },
+    employeeContribution: {
+      rate: parsePercent(
+        draft.employeeContributionRate,
+        "Employee contribution rate"
+      ),
+      monthlyCeilingCents: parseMoney(
+        draft.employeeContributionCeiling,
+        "Employee contribution ceiling",
+        true
+      ),
+    },
+    employerContribution: {
+      rate: parsePercent(
+        draft.employerContributionRate,
+        "Employer contribution rate"
+      ),
+      monthlyCeilingCents: parseMoney(
+        draft.employerContributionCeiling,
+        "Employer contribution ceiling",
+        true
+      ),
+    },
+    contributionBase: draft.contributionBase,
+    contributionReducesTaxable: draft.contributionReducesTaxable,
+  };
+
+  const error = validatePayrollSettings(settings);
+  if (error) throw new Error(error);
+  return settings;
+}
+
+function SettingsSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-muted">{description}</p>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+function SaveButton({ saving, label = "Save changes" }: { saving: boolean; label?: string }) {
+  return (
+    <button type="submit" className={buttonPrimary} disabled={saving}>
+      {saving ? "Saving..." : label}
+    </button>
+  );
+}
+
+export default function SettingsPage() {
+  const router = useRouter();
+  const [tenantId, setTenantId] = useState<string | null>(null);
+  const [uid, setUid] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState("");
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
+
+  const [profile, setProfile] = useState(emptyProfile);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
+
+  const [payrollDraft, setPayrollDraft] = useState<PayrollDraft | null>(null);
+  const [payrollLoading, setPayrollLoading] = useState(true);
+  const [payrollSaving, setPayrollSaving] = useState(false);
+  const [payrollLoadError, setPayrollLoadError] = useState("");
+  const [payrollError, setPayrollError] = useState("");
+  const [payrollMessage, setPayrollMessage] = useState("");
+
+  const [calendarPreferences, setCalendarPreferences] =
+    useState<CalendarPreferences>(DEFAULT_CALENDAR_PREFERENCES);
+  const [calendarLoading, setCalendarLoading] = useState(true);
+  const [calendarSaving, setCalendarSaving] = useState(false);
+  const [calendarLoadError, setCalendarLoadError] = useState("");
+  const [calendarError, setCalendarError] = useState("");
+  const [calendarMessage, setCalendarMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let companyUnsubscribers: Array<() => void> = [];
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      companyUnsubscribers.forEach((unsubscribe) => unsubscribe());
+      companyUnsubscribers = [];
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+
+      setEmail(user.email ?? "");
+      void (async () => {
+        try {
+          const userSnapshot = await getDoc(doc(db, "users", user.uid));
+          const currentTenantId = userSnapshot.data()?.tenantId;
+          if (typeof currentTenantId !== "string") {
+            throw new Error("No company is linked to this account.");
+          }
+          const memberSnapshot = await getDoc(
+            doc(db, "tenants", currentTenantId, "members", user.uid)
+          );
+          if (!memberSnapshot.exists()) {
+            throw new Error("Your account is not a member of this company.");
+          }
+          if (!active) return;
+
+          const currentRole = String(memberSnapshot.data().role ?? "");
+          setUid(user.uid);
+          setTenantId(currentTenantId);
+          setRole(currentRole);
+          setPageError("");
+          setPageLoading(false);
+
+          const listeners: Array<() => void> = [
+            onSnapshot(doc(db, "tenants", currentTenantId), (snapshot) => {
+              if (!active) return;
+              if (!snapshot.exists()) {
+                setProfileLoadError("The company profile could not be found.");
+                setProfileLoading(false);
+                return;
+              }
+              const data = snapshot.data();
+              setProfile({
+                name: typeof data.name === "string" ? data.name : "",
+                contactEmail:
+                  typeof data.contactEmail === "string" ? data.contactEmail : "",
+                contactPhone:
+                  typeof data.contactPhone === "string" ? data.contactPhone : "",
+                address: typeof data.address === "string" ? data.address : "",
+              });
+              setProfileLoading(false);
+              setProfileLoadError("");
+            }, (error) => {
+              if (!active) return;
+              setProfileLoadError(error.message);
+              setProfileLoading(false);
+            }),
+            onSnapshot(
+              doc(db, "tenants", currentTenantId, "settings", "calendar"),
+              (snapshot) => {
+                if (!active) return;
+                try {
+                  setCalendarPreferences(
+                    parseCalendarPreferences(
+                      snapshot.exists() ? snapshot.data() : null
+                    )
+                  );
+                  setCalendarLoadError("");
+                } catch (error) {
+                  setCalendarLoadError(
+                    error instanceof Error
+                      ? error.message
+                      : "Could not read the calendar settings."
+                  );
+                }
+                setCalendarLoading(false);
+              },
+              (error) => {
+                if (!active) return;
+                setCalendarLoadError(error.message);
+                setCalendarLoading(false);
+              }
+            ),
+          ];
+
+          if (currentRole === "owner" || currentRole === "payroll") {
+            listeners.push(onSnapshot(
+              doc(db, "tenants", currentTenantId, "settings", "payroll"),
+              (snapshot) => {
+                if (!active) return;
+                try {
+                  const settings = parsePayrollSettings(
+                    snapshot.exists() ? snapshot.data() : null
+                  );
+                  setPayrollDraft(settingsToDraft(settings));
+                  setPayrollLoadError("");
+                } catch (error) {
+                  setPayrollDraft(null);
+                  setPayrollLoadError(
+                    error instanceof Error
+                      ? error.message
+                      : "Could not read the payroll settings."
+                  );
+                }
+                setPayrollLoading(false);
+              },
+              (error) => {
+                if (!active) return;
+                setPayrollDraft(null);
+                setPayrollLoadError(error.message);
+                setPayrollLoading(false);
+              }
+            ));
+          } else {
+            setPayrollLoading(false);
+          }
+          companyUnsubscribers = listeners;
+        } catch (error) {
+          if (!active) return;
+          setPageError(
+            error instanceof Error ? error.message : "Could not load settings."
+          );
+          setPageLoading(false);
+        }
+      })();
+    });
+
+    return () => {
+      active = false;
+      unsubscribeAuth();
+      companyUnsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [router]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tenantId || profileSaving) return;
+    setProfileSaving(true);
+    setProfileError("");
+    setProfileMessage("");
+    try {
+      await updateDoc(doc(db, "tenants", tenantId), {
+        name: profile.name.trim(),
+        contactEmail: profile.contactEmail.trim(),
+        contactPhone: profile.contactPhone.trim(),
+        address: profile.address.trim(),
+      });
+      setProfileMessage("Company profile saved.");
+    } catch (error) {
+      setProfileError(
+        error instanceof Error ? error.message : "Could not save the company profile."
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  async function savePayroll(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tenantId || !uid || !payrollDraft || payrollSaving) return;
+    setPayrollSaving(true);
+    setPayrollError("");
+    setPayrollMessage("");
+    try {
+      const settings = draftToSettings(payrollDraft);
+      await setDoc(doc(db, "tenants", tenantId, "settings", "payroll"), {
+        ...serializePayrollSettings(settings),
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      setPayrollMessage(
+        "Payroll assumptions saved. They will be used for future previews and new payroll runs."
+      );
+    } catch (error) {
+      setPayrollError(
+        error instanceof Error ? error.message : "Could not save payroll settings."
+      );
+    } finally {
+      setPayrollSaving(false);
+    }
+  }
+
+  async function saveCalendar(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tenantId || !uid || calendarSaving) return;
+    setCalendarSaving(true);
+    setCalendarError("");
+    setCalendarMessage("");
+    try {
+      await setDoc(doc(db, "tenants", tenantId, "settings", "calendar"), {
+        ...calendarPreferences,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      setCalendarMessage(
+        "Calendar preferences saved and applied to the calendar and agenda."
+      );
+    } catch (error) {
+      setCalendarError(
+        error instanceof Error ? error.message : "Could not save calendar settings."
+      );
+    } finally {
+      setCalendarSaving(false);
+    }
+  }
+
+  function updatePayrollDraft<K extends keyof PayrollDraft>(
+    key: K,
+    value: PayrollDraft[K]
+  ) {
+    setPayrollDraft((current) =>
+      current ? { ...current, [key]: value } : current
+    );
+    setPayrollMessage("");
+  }
+
+  const canEditProfile = role === "owner";
+  const canEditPayroll = role === "owner" || role === "payroll";
+  const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
+
+  if (pageLoading) {
+    return (
+      <main className="border border-line bg-surface p-8 text-sm text-muted">
+        Loading company settings...
+      </main>
+    );
+  }
+
+  if (pageError) {
+    return (
+      <main>
+        <p role="alert" className="border border-line bg-surface p-5 text-sm text-danger">
+          {pageError}
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="max-w-5xl space-y-5">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+          Company workspace
+        </p>
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight">
+          Workspace settings
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          Configure company details, example payroll assumptions, calendar behavior,
+          and your personal appearance.
+        </p>
+      </div>
+
+      <SettingsSection
+        title="Company profile"
+        description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
+      >
+        {profileLoading ? (
+          <p className="text-sm text-muted">Loading company profile...</p>
+        ) : profileLoadError ? (
+          <p role="alert" className="text-sm text-danger">
+            {profileLoadError}
+          </p>
+        ) : canEditProfile ? (
+          <form onSubmit={saveProfile} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Company name">
+                <input
+                  className="field"
+                  value={profile.name}
+                  onChange={(event) =>
+                    setProfile({ ...profile, name: event.target.value })
+                  }
+                  maxLength={120}
+                  required
+                />
+              </Field>
+              <Field label="Contact email">
+                <input
+                  className="field"
+                  type="email"
+                  value={profile.contactEmail}
+                  onChange={(event) =>
+                    setProfile({ ...profile, contactEmail: event.target.value })
+                  }
+                  maxLength={254}
+                />
+              </Field>
+              <Field label="Contact phone">
+                <input
+                  className="field"
+                  type="tel"
+                  value={profile.contactPhone}
+                  onChange={(event) =>
+                    setProfile({ ...profile, contactPhone: event.target.value })
+                  }
+                  maxLength={40}
+                />
+              </Field>
+              <Field label="Company address">
+                <textarea
+                  className="field min-h-11"
+                  value={profile.address}
+                  onChange={(event) =>
+                    setProfile({ ...profile, address: event.target.value })
+                  }
+                  maxLength={500}
+                />
+              </Field>
+            </div>
+            {profileError && (
+              <p role="alert" className="text-sm text-danger">
+                {profileError}
+              </p>
+            )}
+            {profileMessage && (
+              <p role="status" className="text-sm text-[var(--ok)]">
+                {profileMessage}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <SaveButton saving={profileSaving} />
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm text-muted">
+            Company profile changes are restricted to the company owner.
+          </p>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Payroll assumptions"
+        description="These controls change the calculation inputs for future payroll previews and runs."
+      >
+        <div className="border border-line bg-page p-4 text-sm">
+          <p className="font-semibold">EXAMPLE RATES — NOT FOR REAL PAY</p>
+          <p className="mt-1 text-muted">
+            Values are editable for safe experimentation only. They are not verified
+            Eswatini tax or provident-fund settings. Finalized payroll remains
+            unchanged; each new run stores the settings used for its calculations.
+          </p>
+        </div>
+        {payrollLoading ? (
+          <p className="text-sm text-muted">Loading payroll settings...</p>
+        ) : payrollLoadError ? (
+          <p role="alert" className="text-sm text-danger">
+            {payrollLoadError}
+          </p>
+        ) : canEditPayroll && payrollDraft ? (
+          <form onSubmit={savePayroll} className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Tax band 1 limit (E/year)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={payrollDraft.firstBracketLimit}
+                  onChange={(event) =>
+                    updatePayrollDraft("firstBracketLimit", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Tax band 1 rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.firstBracketRate}
+                  onChange={(event) =>
+                    updatePayrollDraft("firstBracketRate", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Tax band 2 limit (E/year)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={payrollDraft.secondBracketLimit}
+                  onChange={(event) =>
+                    updatePayrollDraft("secondBracketLimit", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Tax band 2 rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.secondBracketRate}
+                  onChange={(event) =>
+                    updatePayrollDraft("secondBracketRate", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Top tax rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.topBracketRate}
+                  onChange={(event) =>
+                    updatePayrollDraft("topBracketRate", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Annual tax rebate (E)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={payrollDraft.annualRebate}
+                  onChange={(event) =>
+                    updatePayrollDraft("annualRebate", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Employee contribution rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.employeeContributionRate}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "employeeContributionRate",
+                      event.target.value
+                    )
+                  }
+                  required
+                />
+              </Field>
+              <Field
+                label="Employee monthly ceiling (E)"
+                hint="Leave blank for no ceiling."
+              >
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={payrollDraft.employeeContributionCeiling}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "employeeContributionCeiling",
+                      event.target.value
+                    )
+                  }
+                />
+              </Field>
+              <Field label="Employer contribution rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.employerContributionRate}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "employerContributionRate",
+                      event.target.value
+                    )
+                  }
+                  required
+                />
+              </Field>
+              <Field
+                label="Employer monthly ceiling (E)"
+                hint="Leave blank for no ceiling."
+              >
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={payrollDraft.employerContributionCeiling}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "employerContributionCeiling",
+                      event.target.value
+                    )
+                  }
+                />
+              </Field>
+              <Field label="Contribution calculated on">
+                <select
+                  className="field"
+                  value={payrollDraft.contributionBase}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "contributionBase",
+                      event.target.value as PayrollDraft["contributionBase"]
+                    )
+                  }
+                >
+                  <option value="basic">Basic salary</option>
+                  <option value="gross">Gross pay</option>
+                </select>
+              </Field>
+              <label className="flex items-start gap-3 border border-line p-3 text-sm sm:col-span-2 lg:col-span-3">
+                <input
+                  type="checkbox"
+                  checked={payrollDraft.contributionReducesTaxable}
+                  onChange={(event) =>
+                    updatePayrollDraft(
+                      "contributionReducesTaxable",
+                      event.target.checked
+                    )
+                  }
+                  className="mt-1"
+                />
+                <span>
+                  Employee contribution reduces taxable pay
+                  <span className="mt-1 block text-xs text-muted">
+                    This policy is unverified. Keep it disabled unless a qualified
+                    payroll professional confirms otherwise.
+                  </span>
+                </span>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <p className="text-xs text-muted">
+                Pay frequency: monthly · Currency: Emalangeni (E), stored in cents
+              </p>
+              <SaveButton saving={payrollSaving} />
+            </div>
+            {payrollError && (
+              <p role="alert" className="text-sm text-danger">
+                {payrollError}
+              </p>
+            )}
+            {payrollMessage && (
+              <p role="status" className="text-sm text-[var(--ok)]">
+                {payrollMessage}
+              </p>
+            )}
+          </form>
+        ) : (
+          <p className="text-sm text-muted">
+            Payroll settings are read-only for your role. Ask the owner or payroll
+            administrator to change them.
+          </p>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Leave and calendar"
+        description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
+      >
+        {calendarLoading ? (
+          <p className="text-sm text-muted">Loading calendar preferences...</p>
+        ) : calendarLoadError ? (
+          <p role="alert" className="text-sm text-danger">
+            {calendarLoadError}
+          </p>
+        ) : canEditCalendar ? (
+          <form onSubmit={saveCalendar} className="space-y-4">
+            <Field label="First day of the week">
+              <select
+                className="field"
+                value={calendarPreferences.weekStartsOn}
+                onChange={(event) => {
+                  const weekStartsOn = event.target.value === "0" ? 0 : 1;
+                  setCalendarPreferences({
+                    ...calendarPreferences,
+                    weekStartsOn,
+                  });
+                }}
+              >
+                <option value={1}>Monday</option>
+                <option value={0}>Sunday</option>
+              </select>
+            </Field>
+            <label className="flex items-start gap-3 border border-line p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={calendarPreferences.includeWeekendsInLeaveDayCount}
+                onChange={(event) =>
+                  setCalendarPreferences({
+                    ...calendarPreferences,
+                    includeWeekendsInLeaveDayCount: event.target.checked,
+                  })
+                }
+                className="mt-1"
+              />
+              <span>
+                Include weekends in leave-day totals
+                <span className="mt-1 block text-xs text-muted">
+                  When off, the monthly overview counts Monday–Friday only. This
+                  changes the overview count, not leave approvals or entitlements.
+                </span>
+              </span>
+            </label>
+            {calendarError && (
+              <p role="alert" className="text-sm text-danger">
+                {calendarError}
+              </p>
+            )}
+            {calendarMessage && (
+              <p role="status" className="text-sm text-[var(--ok)]">
+                {calendarMessage}
+              </p>
+            )}
+            <div className="flex justify-end">
+              <SaveButton saving={calendarSaving} />
+            </div>
+          </form>
+        ) : (
+          <p className="text-sm text-muted">
+            Calendar preference changes are restricted to company administrators.
+          </p>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Appearance"
+        description="This preference is saved in this browser and does not change the theme for other company members."
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">Color theme</p>
+            <p className="mt-1 text-xs text-muted">Choose light or dark mode.</p>
+          </div>
+          <ThemeToggle />
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Account and available controls"
+        description="Review the account currently managing this workspace."
+      >
+        <dl className="grid gap-4 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-muted">Signed in as</dt>
+            <dd className="mt-1 font-medium">{email || "Unknown account"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Company role</dt>
+            <dd className="mt-1 font-medium capitalize">{role || "Unknown"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted">Workspace ID</dt>
+            <dd className="mt-1 break-all font-mono text-xs">
+              {tenantId || "Unavailable"}
+            </dd>
+          </div>
+        </dl>
+        <p className="border-t border-line pt-4 text-xs text-muted">
+          Email notifications, team invitations, attendance, leave entitlements,
+          alternate currencies, and non-monthly payroll schedules are not supported
+          yet, so they are not exposed as settings.
+        </p>
+      </SettingsSection>
+    </main>
+  );
+}

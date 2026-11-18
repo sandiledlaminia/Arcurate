@@ -1,0 +1,327 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(tenantId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
+    }
+
+    function memberRole(tenantId) {
+      return get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function canManageEmployees(tenantId) {
+      return isMember(tenantId) && memberRole(tenantId) in ['owner', 'payroll', 'hr'];
+    }
+
+    function canRunPayroll(tenantId) {
+      return isMember(tenantId) && memberRole(tenantId) in ['owner', 'payroll'];
+    }
+
+    function canReviewLeave(tenantId) {
+      return isMember(tenantId) && memberRole(tenantId) in ['owner', 'hr'];
+    }
+
+    function isOwner(tenantId) {
+      return isMember(tenantId) && memberRole(tenantId) == 'owner';
+    }
+
+    function validRate(value) {
+      return (value is int || value is float) && value >= 0 && value <= 1;
+    }
+
+    function validOptionalCeiling(value) {
+      return value == null
+        || (value is int && value >= 0 && value <= 100000000000);
+    }
+
+    function validPayrollSettings() {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+          'schemaVersion', 'firstBracketUpToCents', 'secondBracketUpToCents',
+          'firstBracketRate', 'secondBracketRate', 'topBracketRate',
+          'annualRebateCents', 'employeeContributionRate',
+          'employeeContributionCeilingCents', 'employerContributionRate',
+          'employerContributionCeilingCents', 'contributionBase',
+          'contributionReducesTaxable', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'schemaVersion', 'firstBracketUpToCents', 'secondBracketUpToCents',
+          'firstBracketRate', 'secondBracketRate', 'topBracketRate',
+          'annualRebateCents', 'employeeContributionRate',
+          'employeeContributionCeilingCents', 'employerContributionRate',
+          'employerContributionCeilingCents', 'contributionBase',
+          'contributionReducesTaxable', 'updatedBy', 'updatedAt'
+        ])
+        && d.schemaVersion == 1
+        && d.firstBracketUpToCents is int
+        && d.firstBracketUpToCents > 0
+        && d.firstBracketUpToCents <= 100000000000
+        && d.secondBracketUpToCents is int
+        && d.secondBracketUpToCents > d.firstBracketUpToCents
+        && d.secondBracketUpToCents <= 100000000000
+        && validRate(d.firstBracketRate)
+        && validRate(d.secondBracketRate)
+        && validRate(d.topBracketRate)
+        && d.annualRebateCents is int
+        && d.annualRebateCents >= 0
+        && d.annualRebateCents <= 100000000000
+        && validRate(d.employeeContributionRate)
+        && validOptionalCeiling(d.employeeContributionCeilingCents)
+        && validRate(d.employerContributionRate)
+        && validOptionalCeiling(d.employerContributionCeilingCents)
+        && d.contributionBase in ['basic', 'gross']
+        && d.contributionReducesTaxable is bool
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    function validCalendarSettings() {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+          'weekStartsOn', 'includeWeekendsInLeaveDayCount', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'weekStartsOn', 'includeWeekendsInLeaveDayCount', 'updatedBy', 'updatedAt'
+        ])
+        && d.weekStartsOn in [0, 1]
+        && d.includeWeekendsInLeaveDayCount is bool
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    function validTenantProfileUpdate() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'contactEmail', 'contactPhone', 'address'])
+        && d.ownerUid == resource.data.ownerUid
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && (!('contactEmail' in d)
+          || (d.contactEmail is string && d.contactEmail.size() <= 254))
+        && (!('contactPhone' in d)
+          || (d.contactPhone is string && d.contactPhone.size() <= 40))
+        && (!('address' in d)
+          || (d.address is string && d.address.size() <= 500));
+    }
+
+    function isEmployee(tenantId, empId) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let employeePath = /databases/$(database)/documents/tenants/$(tenantId)/employees/$(empId);
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && exists(userPath)
+        && get(userPath).data.tenantId == tenantId
+        && get(userPath).data.employeeId == empId
+        && exists(employeePath)
+        && get(employeePath).data.status == 'active';
+    }
+
+    function isEmployeeOfTenant(tenantId) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && exists(userPath)
+        && get(userPath).data.tenantId == tenantId
+        && get(userPath).data.employeeId is string
+        && isEmployee(tenantId, get(userPath).data.employeeId);
+    }
+
+    function validEmployeeAccount(uid) {
+      let d = request.resource.data;
+      let employeePath = /databases/$(database)/documents/tenants/$(d.tenantId)/employees/$(d.employeeId);
+      return request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && d.keys().hasAll(['tenantId', 'employeeId', 'email'])
+        && d.keys().hasOnly(['tenantId', 'employeeId', 'email'])
+        && d.tenantId is string
+        && d.employeeId is string
+        && d.email == request.auth.token.email
+        && exists(employeePath)
+        && get(employeePath).data.status == 'active'
+        && get(employeePath).data.email == d.email;
+    }
+
+    function validPayItems() {
+      let d = request.resource.data;
+      return !('payItems' in d)
+        || (d.payItems is list && d.payItems.size() <= 30);
+    }
+
+    function validEmployee() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['fullName', 'idNumber', 'jobTitle', 'startDate', 'basicSalaryCents', 'status'])
+        && d.fullName is string && d.fullName.size() > 0
+        && d.basicSalaryCents is int && d.basicSalaryCents >= 0
+        && d.status in ['active', 'inactive']
+        && (!('email' in d) || (d.email is string && d.email.size() > 3 && d.email.size() <= 254))
+        && (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 2048))
+        && validPayItems();
+    }
+
+    function validLeaveRequest(tenantId) {
+      let d = request.resource.data;
+      let employeePath = /databases/$(database)/documents/tenants/$(tenantId)/employees/$(d.employeeId);
+      return d.keys().hasAll([
+          'employeeId', 'employeeName', 'requestedBy', 'leaveType',
+          'startDate', 'endDate', 'reason', 'status', 'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'employeeId', 'employeeName', 'requestedBy', 'leaveType',
+          'startDate', 'endDate', 'reason', 'status', 'createdAt', 'attachment'
+        ])
+        && (!('attachment' in d) || (
+          d.attachment is map
+          && d.attachment.keys().hasAll(['name', 'contentType', 'sizeBytes'])
+          && d.attachment.keys().hasOnly(['name', 'contentType', 'sizeBytes'])
+          && d.attachment.name is string
+          && d.attachment.name.size() > 0
+          && d.attachment.name.size() <= 255
+          && d.attachment.contentType in ['application/pdf', 'image/jpeg', 'image/png']
+          && d.attachment.sizeBytes is int
+          && d.attachment.sizeBytes > 0
+          && d.attachment.sizeBytes <= 5 * 1024 * 1024
+        ))
+        && d.employeeId is string
+        && isEmployee(tenantId, d.employeeId)
+        && d.employeeName == get(employeePath).data.fullName
+        && d.requestedBy == request.auth.uid
+        && d.leaveType in ['annual', 'sick', 'other']
+        && d.startDate is string
+        && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate is string
+        && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.startDate <= d.endDate
+        && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 1000
+        && d.status == 'pending'
+        && d.createdAt == request.time;
+    }
+
+    function validCalendarEvent() {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+          'title', 'category', 'startDate', 'endDate', 'description',
+          'createdBy', 'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'title', 'category', 'startDate', 'endDate', 'description',
+          'createdBy', 'createdAt'
+        ])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.category in ['company', 'holiday', 'training']
+        && d.startDate is string
+        && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate is string
+        && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.startDate <= d.endDate
+        && d.description is string && d.description.size() <= 500
+        && d.createdBy == request.auth.uid
+        && d.createdAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && (!('employeeId' in request.resource.data) || validEmployeeAccount(uid));
+    }
+
+    match /{path=**}/payslips/{empId} {
+      allow read: if resource.data.tenantId is string
+        && resource.data.employeeId is string
+        && isEmployee(resource.data.tenantId, resource.data.employeeId);
+    }
+
+    match /tenants/{tenantId} {
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isMember(tenantId) || isEmployeeOfTenant(tenantId);
+      allow update: if isOwner(tenantId) && validTenantProfileUpdate();
+
+      match /members/{uid} {
+        allow read: if isMember(tenantId);
+        allow create: if isSignedIn()
+          && uid == request.auth.uid
+          && request.resource.data.role == 'owner'
+          && getAfter(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid == request.auth.uid;
+      }
+
+      match /employees/{empId} {
+        allow get: if canManageEmployees(tenantId) || isEmployee(tenantId, empId);
+        allow list: if canManageEmployees(tenantId);
+        allow create, update: if canManageEmployees(tenantId) && validEmployee();
+        allow delete: if false;
+      }
+
+      match /settings/{settingsId} {
+        allow read: if (settingsId == 'payroll' && canRunPayroll(tenantId))
+          || (
+            settingsId == 'calendar'
+            && (isMember(tenantId) || isEmployeeOfTenant(tenantId))
+          );
+        allow create, update: if (
+            settingsId == 'payroll'
+            && canRunPayroll(tenantId)
+            && validPayrollSettings()
+          ) || (
+            settingsId == 'calendar'
+            && canManageEmployees(tenantId)
+            && validCalendarSettings()
+          );
+        allow delete: if false;
+      }
+
+      match /leaveRequests/{requestId} {
+        allow read: if canReviewLeave(tenantId)
+          || isEmployee(tenantId, resource.data.employeeId);
+        allow create: if validLeaveRequest(tenantId);
+        allow update: if canReviewLeave(tenantId)
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+          && request.resource.data.status in ['approved', 'declined']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /calendarEvents/{eventId} {
+        allow read: if isMember(tenantId) || isEmployeeOfTenant(tenantId);
+        allow create: if canManageEmployees(tenantId) && validCalendarEvent();
+        allow update, delete: if false;
+      }
+
+      match /payRuns/{runId} {
+        allow read: if canRunPayroll(tenantId);
+        allow create: if canRunPayroll(tenantId);
+        allow update, delete: if false;
+
+        match /payslips/{empId} {
+          allow read: if canRunPayroll(tenantId)
+            || (
+              isEmployee(tenantId, resource.data.employeeId)
+              && resource.data.tenantId == tenantId
+            );
+          allow create: if canRunPayroll(tenantId)
+            && getAfter(/databases/$(database)/documents/tenants/$(tenantId)/payRuns/$(runId)).data.status == 'finalized'
+            && request.resource.data.employeeId == empId
+            && request.resource.data.tenantId == tenantId
+            && request.resource.data.period == runId;
+          allow update: if canRunPayroll(tenantId)
+            && (!('tenantId' in resource.data) || !('period' in resource.data))
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['tenantId', 'period'])
+            && (!('tenantId' in resource.data) || resource.data.tenantId == tenantId)
+            && (!('period' in resource.data) || resource.data.period == runId)
+            && request.resource.data.employeeId == empId
+            && request.resource.data.tenantId == tenantId
+            && request.resource.data.period == runId;
+          allow delete: if false;
+        }
+      }
+    }
+  }
+}
