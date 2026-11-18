@@ -149,11 +149,13 @@ employee because uploads are production data.
    employee and tenant documents.
 6. Only an active employee with a valid profile reaches `EmployeePortal`.
 
-The portal's `IndexedStack` contains Overview, Leave, and Payslips tabs. Each
-screen owns its Firestore stream and local form/expansion state. Theme
-selection and the selected tab are in-memory only; neither is persisted across
-app restarts. Firebase stream errors and data-format errors are shown in the UI
-rather than replaced with sample data.
+The portal's `IndexedStack` contains Overview, Leave, and Payslips tabs. Leave
+and Payslips are created on first visit, so their Firestore streams do not load
+until needed; visited tabs stay mounted to preserve form and expansion state.
+History rows are built as they scroll into view. Theme selection and the
+selected tab are in-memory only; neither is persisted across app restarts.
+Firebase stream errors and data-format errors are shown in the UI rather than
+replaced with sample data.
 
 ## Source and component reference
 

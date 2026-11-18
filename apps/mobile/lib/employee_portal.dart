@@ -11,6 +11,12 @@ import 'package:printing/printing.dart';
 import 'employee_storage.dart';
 import 'payslip_pdf.dart';
 
+final _dateFormatter = DateFormat('d MMM yyyy');
+final _monthFormatter = DateFormat('MMM');
+final _dayFormatter = DateFormat('d');
+final _payslipPeriodFormatter = DateFormat('MMMM yyyy');
+final _moneyFormatter = NumberFormat('#,##0.00', 'en_US');
+
 class EmployeeIdentity {
   const EmployeeIdentity({
     required this.uid,
@@ -49,17 +55,28 @@ class EmployeePortal extends StatefulWidget {
 
 class _EmployeePortalState extends State<EmployeePortal> {
   int _selectedIndex = 0;
+  final Set<int> _visitedTabs = {0};
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+      _visitedTabs.add(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final identity = widget.identity;
     final pages = <Widget>[
-      OverviewPage(
-        identity: identity,
-        onNavigate: (index) => setState(() => _selectedIndex = index),
-      ),
-      LeavePage(identity: identity),
-      PayslipsPage(identity: identity),
+      OverviewPage(identity: identity, onNavigate: _selectTab),
+      if (_visitedTabs.contains(1))
+        LeavePage(identity: identity)
+      else
+        const SizedBox.shrink(),
+      if (_visitedTabs.contains(2))
+        PayslipsPage(identity: identity)
+      else
+        const SizedBox.shrink(),
     ];
 
     return Scaffold(
@@ -120,9 +137,7 @@ class _EmployeePortalState extends State<EmployeePortal> {
         ),
         child: NavigationBar(
           selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) {
-            setState(() => _selectedIndex = index);
-          },
+          onDestinationSelected: _selectTab,
           height: 68,
           elevation: 0,
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -395,7 +410,7 @@ class _AgendaCard extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    DateFormat('MMM').format(start).toUpperCase(),
+                    _monthFormatter.format(start).toUpperCase(),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.secondary,
                       fontSize: 11,
@@ -404,7 +419,7 @@ class _AgendaCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    DateFormat('d').format(start),
+                    _dayFormatter.format(start),
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
@@ -726,186 +741,244 @@ class _LeavePageState extends State<LeavePage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      children: [
-        Text(
-          'Requests are sent to your company for review. A request is not '
-          'approved until its status changes.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.secondary,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Request leave',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              Text(
+                'Requests are sent to your company for review. A request is not '
+                'approved until its status changes.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.secondary,
+                  height: 1.45,
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _leaveType,
-                  decoration: const InputDecoration(labelText: 'Leave type'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'annual',
-                      child: Text('Annual leave'),
-                    ),
-                    DropdownMenuItem(value: 'sick', child: Text('Sick leave')),
-                    DropdownMenuItem(value: 'other', child: Text('Other')),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) {
-                          if (value != null) {
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Request leave',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: _leaveType,
+                        decoration: const InputDecoration(
+                          labelText: 'Leave type',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'annual',
+                            child: Text('Annual leave'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'sick',
+                            child: Text('Sick leave'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'other',
+                            child: Text('Other'),
+                          ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    _leaveType = value;
+                                    _message = null;
+                                  });
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 12),
+                      _DateField(
+                        label: 'First day',
+                        value: _startDate == null
+                            ? null
+                            : _formatDate(_isoDate(_startDate!)),
+                        onTap: _saving
+                            ? null
+                            : () => _pickDate(isStartDate: true),
+                      ),
+                      const SizedBox(height: 12),
+                      _DateField(
+                        label: 'Last day',
+                        value: _endDate == null
+                            ? null
+                            : _formatDate(_isoDate(_endDate!)),
+                        onTap: _saving
+                            ? null
+                            : () => _pickDate(isStartDate: false),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _reasonController,
+                        maxLines: 3,
+                        maxLength: 1000,
+                        enabled: !_saving,
+                        decoration: const InputDecoration(labelText: 'Reason'),
+                        onChanged: (_) {
+                          if (_error != null || _message != null) {
                             setState(() {
-                              _leaveType = value;
+                              _error = null;
                               _message = null;
                             });
                           }
                         },
-                ),
-                const SizedBox(height: 12),
-                _DateField(
-                  label: 'First day',
-                  value: _startDate == null
-                      ? null
-                      : _formatDate(_isoDate(_startDate!)),
-                  onTap: _saving ? null : () => _pickDate(isStartDate: true),
-                ),
-                const SizedBox(height: 12),
-                _DateField(
-                  label: 'Last day',
-                  value: _endDate == null
-                      ? null
-                      : _formatDate(_isoDate(_endDate!)),
-                  onTap: _saving ? null : () => _pickDate(isStartDate: false),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _reasonController,
-                  maxLines: 3,
-                  maxLength: 1000,
-                  enabled: !_saving,
-                  decoration: const InputDecoration(labelText: 'Reason'),
-                  onChanged: (_) {
-                    if (_error != null || _message != null) {
-                      setState(() {
-                        _error = null;
-                        _message = null;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _pickAttachment,
-                  icon: const Icon(IconsaxPlusLinear.attach_square),
-                  label: Text(
-                    _attachmentFile?.name ?? 'Add supporting document',
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _pickAttachment,
+                        icon: const Icon(IconsaxPlusLinear.attach_square),
+                        label: Text(
+                          _attachmentFile?.name ?? 'Add supporting document',
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Optional: PDF, JPEG, or PNG up to 5 MB.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      if (_attachmentFile != null)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _saving
+                                ? null
+                                : () => setState(() => _attachmentFile = null),
+                            child: const Text('Remove attachment'),
+                          ),
+                        ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 4),
+                        _InlineNotice(message: _error!, isError: true),
+                      ],
+                      if (_message != null) ...[
+                        const SizedBox(height: 4),
+                        _InlineNotice(message: _message!, isError: false),
+                      ],
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            shape: const RoundedRectangleBorder(),
+                          ),
+                          onPressed: _saving ? null : _submit,
+                          child: Text(
+                            _saving ? 'Submitting...' : 'Submit request',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Optional: PDF, JPEG, or PNG up to 5 MB.',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ),
-                if (_attachmentFile != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _saving
-                          ? null
-                          : () => setState(() => _attachmentFile = null),
-                      child: const Text('Remove attachment'),
-                    ),
-                  ),
-                if (_error != null) ...[
-                  const SizedBox(height: 4),
-                  _InlineNotice(message: _error!, isError: true),
-                ],
-                if (_message != null) ...[
-                  const SizedBox(height: 4),
-                  _InlineNotice(message: _message!, isError: false),
-                ],
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      shape: const RoundedRectangleBorder(),
-                    ),
-                    onPressed: _saving ? null : _submit,
-                    child: Text(_saving ? 'Submitting...' : 'Submit request'),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Your requests',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+            ]),
           ),
         ),
-        const SizedBox(height: 24),
-        const Text(
-          'Your requests',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 10),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _requestsStream,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return _MessageCard(
-                message:
-                    'Could not load your leave requests: ${snapshot.error}',
-                isError: true,
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(
+                    message:
+                        'Could not load your leave requests: ${snapshot.error}',
+                    isError: true,
+                  ),
+                ),
               );
             }
             if (!snapshot.hasData) {
-              return const _MessageCard(message: 'Loading requests...');
+              return const SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(message: 'Loading requests...'),
+                ),
+              );
             }
             try {
               final requests = snapshot.data!.docs
                   .map(LeaveRequest.fromDocument)
                   .toList();
               if (requests.isEmpty) {
-                return const _MessageCard(
-                  message: 'You have not submitted any leave requests.',
+                return const SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverToBoxAdapter(
+                    child: _MessageCard(
+                      message: 'You have not submitted any leave requests.',
+                    ),
+                  ),
                 );
               }
-              return Column(
-                children: [
-                  for (final request in requests)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _LeaveRequestCard(
-                        request: request,
-                        attachmentPath: request.attachment == null
-                            ? null
-                            : leaveAttachmentStoragePath(
-                                widget.identity.tenantId,
-                                widget.identity.employeeId,
-                                request.id,
-                              ),
-                      ),
-                    ),
-                ],
+              final requestIndexById = {
+                for (var index = 0; index < requests.length; index++)
+                  requests[index].id: index,
+              };
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final request = requests[index];
+                      return Padding(
+                        key: ValueKey(request.id),
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _LeaveRequestCard(
+                          request: request,
+                          attachmentPath: request.attachment == null
+                              ? null
+                              : leaveAttachmentStoragePath(
+                                  widget.identity.tenantId,
+                                  widget.identity.employeeId,
+                                  request.id,
+                                ),
+                        ),
+                      );
+                    },
+                    childCount: requests.length,
+                    findChildIndexCallback: (key) => key is ValueKey<String>
+                        ? requestIndexById[key.value]
+                        : null,
+                  ),
+                ),
               );
             } on FormatException catch (error) {
-              return _MessageCard(
-                message: 'Could not read a leave request: ${error.message}',
-                isError: true,
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(
+                    message: 'Could not read a leave request: ${error.message}',
+                    isError: true,
+                  ),
+                ),
               );
             }
           },
         ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
@@ -1157,58 +1230,99 @@ class _PayslipsPageState extends State<PayslipsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      children: [
-        Text(
-          'Only finalized payslips for your employee profile are shown here.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.secondary,
-            height: 1.45,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              Text(
+                'Only finalized payslips for your employee profile are shown here.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.secondary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ]),
           ),
         ),
-        const SizedBox(height: 16),
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _payslipsStream,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return _MessageCard(
-                message: 'Could not load your payslips: ${snapshot.error}',
-                isError: true,
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(
+                    message: 'Could not load your payslips: ${snapshot.error}',
+                    isError: true,
+                  ),
+                ),
               );
             }
             if (!snapshot.hasData) {
-              return const _MessageCard(message: 'Loading payslips...');
+              return const SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(message: 'Loading payslips...'),
+                ),
+              );
             }
             try {
               final payslips = snapshot.data!.docs
                   .map((document) => EmployeePayslip.fromMap(document.data()))
                   .toList();
               if (payslips.isEmpty) {
-                return const _MessageCard(
-                  message: 'No finalized payslips are available for your profile yet.',
+                return const SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverToBoxAdapter(
+                    child: _MessageCard(
+                      message: 'No finalized payslips are available for your profile yet.',
+                    ),
+                  ),
                 );
               }
-              return Column(
-                children: [
-                  for (final payslip in payslips)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _PayslipCard(
-                        payslip: payslip,
-                        companyName: widget.identity.companyName,
-                      ),
-                    ),
-                ],
+              final payslipIndexByPeriod = {
+                for (var index = 0; index < payslips.length; index++)
+                  payslips[index].period: index,
+              };
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final payslip = payslips[index];
+                      return Padding(
+                        key: ValueKey(payslip.period),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _PayslipCard(
+                          payslip: payslip,
+                          companyName: widget.identity.companyName,
+                        ),
+                      );
+                    },
+                    childCount: payslips.length,
+                    findChildIndexCallback: (key) => key is ValueKey<String>
+                        ? payslipIndexByPeriod[key.value]
+                        : null,
+                  ),
+                ),
               );
             } on FormatException catch (error) {
-              return _MessageCard(
-                message: 'Could not read a payslip: ${error.message}',
-                isError: true,
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _MessageCard(
+                    message: 'Could not read a payslip: ${error.message}',
+                    isError: true,
+                  ),
+                ),
               );
             }
           },
         ),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
@@ -1368,9 +1482,12 @@ class _PayslipCardState extends State<_PayslipCard> {
   @override
   Widget build(BuildContext context) {
     final payslip = widget.payslip;
-    final periodParts = payslip.period.split('-').map(int.parse).toList();
-    final period = DateFormat('MMMM yyyy')
-        .format(DateTime(periodParts[0], periodParts[1]));
+    final period = _payslipPeriodFormatter.format(
+      DateTime(
+        int.parse(payslip.period.substring(0, 4)),
+        int.parse(payslip.period.substring(5, 7)),
+      ),
+    );
     final deductionCents = payslip.grossCents - payslip.netCents;
     return Card(
       child: Padding(
@@ -1700,11 +1817,9 @@ String _isoDate(DateTime date) =>
     '${date.month.toString().padLeft(2, '0')}-'
     '${date.day.toString().padLeft(2, '0')}';
 
-String _formatDate(String value) =>
-    DateFormat('d MMM yyyy').format(_parseDate(value));
+String _formatDate(String value) => _dateFormatter.format(_parseDate(value));
 
-String _formatMoney(int cents) =>
-    'E ${NumberFormat('#,##0.00', 'en_US').format(cents / 100)}';
+String _formatMoney(int cents) => 'E ${_moneyFormatter.format(cents / 100)}';
 
 String _leaveTypeLabel(String leaveType) => switch (leaveType) {
   'annual' => 'Annual leave',

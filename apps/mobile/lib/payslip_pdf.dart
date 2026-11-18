@@ -4,11 +4,17 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'employee_portal.dart';
 
+final _payslipPeriodFormatter = DateFormat('MMMM yyyy');
+final _moneyFormatter = NumberFormat('#,##0.00', 'en_US');
+
 pw.Document createPayslipPdf(String companyName, EmployeePayslip payslip) {
   final document = pw.Document();
-  final periodParts = payslip.period.split('-').map(int.parse).toList();
-  final period = DateFormat('MMMM yyyy')
-      .format(DateTime(periodParts[0], periodParts[1]));
+  final period = _payslipPeriodFormatter.format(
+    DateTime(
+      int.parse(payslip.period.substring(0, 4)),
+      int.parse(payslip.period.substring(5, 7)),
+    ),
+  );
   final earnings = payslip.lines.where((line) => line.kind == 'earning');
   final deductions = payslip.lines.where((line) => line.kind == 'deduction');
 
@@ -102,5 +108,4 @@ pw.Widget _row(String label, String value, {bool bold = false}) {
   );
 }
 
-String _formatMoney(int cents) =>
-    'E ${NumberFormat('#,##0.00', 'en_US').format(cents / 100)}';
+String _formatMoney(int cents) => 'E ${_moneyFormatter.format(cents / 100)}';

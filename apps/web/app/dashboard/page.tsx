@@ -37,7 +37,13 @@ export default function DashboardPage() {
           collection(db, "tenants", tid, "employees"),
           (snap) => {
             setTotal(snap.size);
-            setActive(snap.docs.filter((d) => d.data().status === "active").length);
+            setActive(
+              snap.docs.reduce(
+                (count, employee) =>
+                  count + (employee.data().status === "active" ? 1 : 0),
+                0
+              )
+            );
           },
           (err) => setError(err.message)
         );
