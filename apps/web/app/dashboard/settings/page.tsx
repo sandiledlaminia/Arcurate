@@ -10,11 +10,12 @@ import {
   setDoc,
   updateDoc,
 } from "firebase/firestore";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { useRouter } from "next/navigation";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ThemeToggle from "@/components/ThemeToggle";
-import { auth, db } from "@/lib/firebase";
+import { auth, db, storage } from "@/lib/firebase";
 import {
   DEFAULT_CALENDAR_PREFERENCES,
   parseCalendarPreferences,
@@ -32,6 +33,7 @@ type CompanyProfile = {
   contactEmail: string;
   contactPhone: string;
   address: string;
+  logoUrl: string;
 };
 
 type PayrollDraft = {
@@ -54,6 +56,7 @@ const emptyProfile: CompanyProfile = {
   contactEmail: "",
   contactPhone: "",
   address: "",
+  logoUrl: "",
 };
 
 function settingsToDraft(settings: PayrollSettings): PayrollDraft {
@@ -214,6 +217,8 @@ export default function SettingsPage() {
   const [profileLoadError, setProfileLoadError] = useState("");
   const [profileError, setProfileError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState("");
 
   const [payrollDraft, setPayrollDraft] = useState<PayrollDraft | null>(null);
   const [payrollLoading, setPayrollLoading] = useState(true);
@@ -281,7 +286,11 @@ export default function SettingsPage() {
                 contactPhone:
                   typeof data.contactPhone === "string" ? data.contactPhone : "",
                 address: typeof data.address === "string" ? data.address : "",
+                logoUrl: typeof data.logoUrl === "string" ? data.logoUrl : "",
               });
+              setLogoPreview(
+                typeof data.logoUrl === "string" ? data.logoUrl : ""
+              );
               setProfileLoading(false);
               setProfileLoadError("");
             }, (error) => {
@@ -373,12 +382,27 @@ export default function SettingsPage() {
     setProfileError("");
     setProfileMessage("");
     try {
+      let logoUrl = profile.logoUrl;
+      if (logoFile) {
+        if (logoFile.size > 2 * 1024 * 1024) {
+          throw new Error("The company logo must be 2 MB or smaller.");
+        }
+        if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
+          throw new Error("Upload a JPG, PNG, or WebP company logo.");
+        }
+        const logoRef = ref(storage, `tenants/${tenantId}/branding/logo`);
+        await uploadBytes(logoRef, logoFile, { contentType: logoFile.type });
+        logoUrl = await getDownloadURL(logoRef);
+      }
       await updateDoc(doc(db, "tenants", tenantId), {
         name: profile.name.trim(),
         contactEmail: profile.contactEmail.trim(),
         contactPhone: profile.contactPhone.trim(),
         address: profile.address.trim(),
+        logoUrl,
       });
+      setProfile({ ...profile, logoUrl });
+      setLogoFile(null);
       setProfileMessage("Company profile saved.");
     } catch (error) {
       setProfileError(
@@ -501,6 +525,34 @@ export default function SettingsPage() {
           </p>
         ) : canEditProfile ? (
           <form onSubmit={saveProfile} className="space-y-4">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
+                {logoPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoPreview}
+                    alt="Company logo preview"
+                    className="h-full w-full object-contain p-2"
+                  />
+                ) : (
+                  <span className="text-xs text-muted">No logo</span>
+                )}
+              </div>
+              <Field label="Company logo">
+                <input
+                  className="field"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    setLogoFile(file);
+                    setLogoPreview(
+                      file ? URL.createObjectURL(file) : profile.logoUrl
+                    );
+                  }}
+                />
+              </Field>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Company name">
                 <input

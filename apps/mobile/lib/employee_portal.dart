@@ -258,14 +258,16 @@ class _AgendaState extends State<_Agenda> {
     super.initState();
     final db = FirebaseFirestore.instance;
     final identity = widget.identity;
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
     _leaveStream = db
         .collection('tenants')
         .doc(identity.tenantId)
         .collection('leaveRequests')
         .where('employeeId', isEqualTo: identity.employeeId)
-        .orderBy('createdAt', descending: true)
+        .where('status', isEqualTo: 'approved')
+        .where('endDate', isGreaterThanOrEqualTo: today)
+        .orderBy('endDate')
         .snapshots();
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
     _eventStream = db
         .collection('tenants')
         .doc(identity.tenantId)

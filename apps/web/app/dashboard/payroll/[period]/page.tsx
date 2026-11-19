@@ -26,6 +26,7 @@ function PayslipList() {
   const { period } = useParams<{ period: string }>();
   const [slips, setSlips] = useState<PayslipRow[]>([]);
   const [companyName, setCompanyName] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
 
@@ -42,6 +43,11 @@ function PayslipList() {
 
         const tenantSnap = await getDoc(doc(db, "tenants", tenantId));
         setCompanyName(tenantSnap.data()?.name ?? "");
+        setLogoUrl(
+          typeof tenantSnap.data()?.logoUrl === "string"
+            ? tenantSnap.data()?.logoUrl ?? ""
+            : ""
+        );
 
         const q = query(
           collection(db, "tenants", tenantId, "payRuns", period, "payslips"),
@@ -55,17 +61,19 @@ function PayslipList() {
           }))
         );
         setStatus("ready");
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load payslips."
+        );
         setStatus("error");
       }
     });
     return () => unsubscribe();
   }, [router, period]);
 
-  function handleDownload(slip: PayslipRow) {
+  async function handleDownload(slip: PayslipRow) {
     try {
-      downloadPayslipPdf(companyName, period, slip);
+      await downloadPayslipPdf(companyName, period, slip, logoUrl);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."

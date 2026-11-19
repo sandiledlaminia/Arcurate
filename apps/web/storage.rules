@@ -42,6 +42,15 @@ service firebase.storage {
             request.resource.contentType.matches('image/(jpeg|png|gif|webp)')));
     }
 
+    match /tenants/{tenantId}/branding/logo {
+      allow read: if isMember(tenantId);
+      allow write: if isMember(tenantId) &&
+        firestore.get(/databases/(default)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role == 'owner' &&
+        (request.resource == null ||
+          (request.resource.size <= 2 * 1024 * 1024 &&
+            request.resource.contentType.matches('image/(jpeg|png|webp)')));
+    }
+
     match /tenants/{tenantId}/employees/{employeeId}/leave-attachments/{requestId}/attachment {
       function leaveRequestPath() {
         return /databases/(default)/documents/tenants/$(tenantId)/leaveRequests/$(requestId);

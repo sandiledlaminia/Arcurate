@@ -241,7 +241,8 @@ portal:
 | Identity | `users/{uid}` | `tenantId`, `employeeId` |
 | Identity | `tenants/{tenantId}/employees/{employeeId}` | `fullName`, `jobTitle`, `status`, optional `photoUrl` (indicates a profile-photo object exists) |
 | Identity | `tenants/{tenantId}` | `name` |
-| Leave and agenda | `tenants/{tenantId}/leaveRequests` filtered by `employeeId`, ordered by `createdAt` descending | `employeeId`, `employeeName`, `requestedBy`, `leaveType`, `startDate`, `endDate`, `reason`, `status`, `createdAt`, optional attachment metadata |
+| Leave history | `tenants/{tenantId}/leaveRequests` filtered by `employeeId`, ordered by `createdAt` descending | `employeeId`, `employeeName`, `requestedBy`, `leaveType`, `startDate`, `endDate`, `reason`, `status`, `createdAt`, optional attachment metadata |
+| Leave agenda | `tenants/{tenantId}/leaveRequests` filtered by `employeeId`, `status == approved`, and `endDate >= today`, ordered by `endDate` | `employeeId`, `status`, `endDate`, `startDate`, `leaveType` |
 | Agenda | `tenants/{tenantId}/calendarEvents` with `endDate >= today`, ordered by `endDate` | `title`, `category`, `startDate`, `endDate` |
 | Payslips | `collectionGroup("payslips")` filtered by `employeeId` and `tenantId`, ordered by `period` descending | `fullName`, `jobTitle`, `period`, pay totals in integer cents, `ratesVersion`, optional `basicCents` and `lines` |
 | Profile photo | `tenants/{tenantId}/employees/{employeeId}/profile-photo` | Binary image stored by the web admin flow; own employee may read, managers may manage |
@@ -263,11 +264,22 @@ Payslip money values are integer cents. Required fields are `fullName`,
 `name`, `kind` (`earning` or `deduction`), `amountCents`, and optional boolean
 `taxable`.
 
-The web project maintains composite indexes for the leave and payslip queries
-in [`firestore.indexes.json`](../../arcurate_web/firestore.indexes.json).
+The web project maintains composite indexes for the leave-history, leave-agenda,
+and payslip queries in [`firestore.indexes.json`](../../web/firestore.indexes.json).
+The mobile leave-agenda query needs the composite index on `employeeId`,
+`status`, and `endDate`. After changing index definitions, deploy them from the
+web project directory:
+
+```powershell
+firebase deploy --only firestore:indexes --project ebox-d9faa
+```
+
+Index creation is asynchronous. Wait until the index is `READY` before
+restarting the mobile app; `flutter run` does not deploy Firestore indexes.
+
 Firestore and Storage rules live in
-[`firestore.rules`](../../arcurate_web/firestore.rules) and
-[`storage.rules`](../../arcurate_web/storage.rules). If a query, field, or
+[`firestore.rules`](../../web/firestore.rules) and
+[`storage.rules`](../../web/storage.rules). If a query, field, or
 Storage path changes, update the corresponding web writer/rules/indexes too.
 Deploy rule changes to the live project only after reviewing the access
 conditions; do not rely on client UI checks for access control.
@@ -313,8 +325,8 @@ conditions; do not rely on client UI checks for access control.
   provision Storage. Do not upgrade billing without explicit approval; after
   the bucket is created, deploy `storage.rules`.
 - **Missing index:** compare the query with the web project's
-  `firestore.indexes.json`; deploy index changes through the Firebase project
-  workflow.
+  `firestore.indexes.json`, deploy it with the command above, and wait for the
+  index to become `READY`. Restart the app after the index is ready.
 - **Unexpected records or uploads:** development is live-only. Leave requests,
   file uploads, and account changes affect production; use the designated test
   employee and clean up records only through approved application workflows.

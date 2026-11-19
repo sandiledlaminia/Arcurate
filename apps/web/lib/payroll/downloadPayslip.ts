@@ -38,25 +38,20 @@ function formatPeriod(period: string) {
 export function createPayslipPdf(
   companyName: string,
   period: string,
-  payslip: PayslipPdfData
+  payslip: PayslipPdfData,
+  logoDataUrl?: string
 ) {
   const pdf = new jsPDF();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const margin = 18;
   let y = 22;
 
-  const addSection = (label: string) => {
-    if (y > 265) {
-      pdf.addPage();
-      y = 20;
-    }
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(11);
-    pdf.text(label, margin, y);
-    y += 8;
-  };
-
-  const addRow = (label: string, value: string, bold = false) => {
+  const addRow = (
+    label: string,
+    value: string,
+    bold = false,
+    fill: "white" | "grey" = "white"
+  ) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal");
     pdf.setFontSize(10);
     const labelLines = pdf.splitTextToSize(
@@ -68,26 +63,43 @@ export function createPayslipPdf(
       pdf.addPage();
       y = 20;
     }
-    pdf.text(labelLines, margin, y);
-    pdf.text(value, pageWidth - margin, y, { align: "right" });
+    if (fill === "grey") {
+      pdf.setFillColor(238, 242, 246);
+      pdf.rect(margin, y - 5, pageWidth - 2 * margin, rowHeight + 1, "F");
+    }
+    pdf.setDrawColor(120);
+    pdf.rect(margin, y - 5, pageWidth - 2 * margin, rowHeight + 1);
+    pdf.line(pageWidth - margin - 48, y - 5, pageWidth - margin - 48, y + rowHeight - 4);
+    pdf.text(labelLines, margin + 3, y);
+    pdf.text(value, pageWidth - margin - 3, y, { align: "right" });
     y += rowHeight;
   };
 
+  pdf.setDrawColor(120);
+  pdf.rect(margin, 10, pageWidth - 2 * margin, 30);
+  if (logoDataUrl) {
+    try {
+      const format = logoDataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+      pdf.addImage(logoDataUrl, format, margin + 3, 13, 34, 24);
+    } catch {
+      // A missing or unsupported image should not prevent the payslip PDF.
+    }
+  }
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(18);
-  pdf.text(companyName || "Payslip", margin, y);
-  y += 9;
+  pdf.setFontSize(16);
+  pdf.text(companyName || "Payslip", pageWidth - margin - 3, 21, { align: "right" });
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(11);
-  pdf.text(`Payslip for ${formatPeriod(period)}`, margin, y);
-  y += 12;
+  pdf.text(`Payslip for ${formatPeriod(period)}`, pageWidth - margin - 3, 29, { align: "right" });
+  y = 48;
 
+  pdf.setDrawColor(120);
+  pdf.rect(margin, y - 5, pageWidth - 2 * margin, 18);
   pdf.setFont("helvetica", "bold");
-  pdf.text(`Employee: ${payslip.fullName}`, margin, y);
-  y += 7;
+  pdf.text(`Employee: ${payslip.fullName}`, margin + 3, y + 2);
   pdf.setFont("helvetica", "normal");
-  pdf.text(`Job title: ${payslip.jobTitle}`, margin, y);
-  y += 12;
+  pdf.text(`Job title: ${payslip.jobTitle}`, margin + 3, y + 9);
+  y += 20;
 
   if (payslip.ratesVersion.includes("EXAMPLE")) {
     pdf.setFont("helvetica", "bold");
@@ -102,7 +114,11 @@ export function createPayslipPdf(
     (line) => line.kind === "deduction"
   );
 
-  addSection("Earnings");
+  pdf.setFillColor(220, 226, 232);
+  pdf.rect(margin, y - 5, pageWidth - 2 * margin, 8, "FD");
+  pdf.setFont("helvetica", "bold");
+  pdf.text("Earnings", margin + 3, y);
+  y += 8;
   addRow("Basic salary", formatMoney(payslip.basicCents ?? payslip.grossCents));
   earningLines.forEach((line) => {
     addRow(
@@ -113,7 +129,11 @@ export function createPayslipPdf(
   addRow("Gross pay", formatMoney(payslip.grossCents), true);
 
   y += 5;
-  addSection("Deductions");
+  pdf.setFillColor(220, 226, 232);
+  pdf.rect(margin, y - 5, pageWidth - 2 * margin, 8, "FD");
+  pdf.setFont("helvetica", "bold");
+  pdf.text("Deductions", margin + 3, y);
+  y += 8;
   addRow("PAYE", formatMoney(payslip.payeCents));
   addRow(
     "Provident fund (employee)",
@@ -133,12 +153,30 @@ export function createPayslipPdf(
   return pdf;
 }
 
-export function downloadPayslipPdf(
+async function fetchLogoDataUrl(url: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return undefined;
+    const blob = await response.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export async function downloadPayslipPdf(
   companyName: string,
   period: string,
-  payslip: PayslipPdfData
+  payslip: PayslipPdfData,
+  logoUrl?: string
 ) {
-  const pdf = createPayslipPdf(companyName, period, payslip);
+  const logoDataUrl = logoUrl ? await fetchLogoDataUrl(logoUrl) : undefined;
+  const pdf = createPayslipPdf(companyName, period, payslip, logoDataUrl);
   const safeName = payslip.fullName.replace(/[^\w.-]+/g, "_");
   pdf.save(`payslip_${period}_${safeName}.pdf`);
 }

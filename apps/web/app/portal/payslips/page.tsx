@@ -41,7 +41,7 @@ function formatPeriod(period: string) {
 }
 
 export default function EmployeePayslipsPage() {
-  const { tenantId, employeeId, companyName } = useEmployeePortal();
+  const { tenantId, employeeId, companyName, logoUrl } = useEmployeePortal();
   const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,9 +73,9 @@ export default function EmployeePayslipsPage() {
     );
   }, [tenantId, employeeId]);
 
-  function handleDownload(payslip: Payslip) {
+  async function handleDownload(payslip: Payslip) {
     try {
-      downloadPayslipPdf(companyName, payslip.period, payslip);
+      await downloadPayslipPdf(companyName, payslip.period, payslip, logoUrl);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."

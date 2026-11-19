@@ -25,22 +25,56 @@ pw.Document createPayslipPdf(String companyName, EmployeePayslip payslip) {
       build: (context) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text(
-            companyName.isEmpty ? 'Payslip' : companyName,
-            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 8),
-          pw.Text(
-            'Payslip for $period',
-            style: const pw.TextStyle(fontSize: 13),
-          ),
-          pw.SizedBox(height: 18),
-          pw.Text(
-            'Employee: ${payslip.fullName}',
-            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 4),
-          pw.Text('Job title: ${payslip.jobTitle}'),
+      pw.Container(
+        decoration: pw.BoxDecoration(border: pw.Border.all()),
+        padding: const pw.EdgeInsets.all(12),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Container(
+              width: 120,
+              height: 50,
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey400),
+              ),
+              child: pw.Text(
+                'COMPANY LOGO',
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
+              ),
+            ),
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.end,
+              children: [
+                pw.Text(
+                  companyName.isEmpty ? 'Payslip' : companyName,
+                  style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text('Payslip for $period'),
+              ],
+            ),
+          ],
+        ),
+      ),
+      pw.SizedBox(height: 12),
+      pw.Table(
+        border: pw.TableBorder.all(),
+        columnWidths: const {
+          0: pw.FlexColumnWidth(2),
+          1: pw.FlexColumnWidth(3),
+        },
+        children: [
+          pw.TableRow(children: [
+            pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('Employee')),
+            pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(payslip.fullName)),
+          ]),
+          pw.TableRow(children: [
+            pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text('Job title')),
+            pw.Padding(padding: const pw.EdgeInsets.all(6), child: pw.Text(payslip.jobTitle)),
+          ]),
+        ],
+      ),
           if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE')) ...[
             pw.SizedBox(height: 14),
             pw.Text(
@@ -83,10 +117,18 @@ pw.Document createPayslipPdf(String companyName, EmployeePayslip payslip) {
 }
 
 pw.Widget _sectionTitle(String title) => pw.Padding(
-  padding: const pw.EdgeInsets.only(bottom: 8),
-  child: pw.Text(
-    title,
-    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+  padding: const pw.EdgeInsets.only(top: 10),
+  child: pw.Container(
+    width: double.infinity,
+    decoration: const pw.BoxDecoration(
+      color: PdfColors.grey300,
+      border: pw.Border(top: pw.BorderSide(), left: pw.BorderSide(), right: pw.BorderSide()),
+    ),
+    padding: const pw.EdgeInsets.all(6),
+    child: pw.Text(
+      title,
+      style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
+    ),
   ),
 );
 
@@ -95,8 +137,12 @@ pw.Widget _row(String label, String value, {bool bold = false}) {
     fontSize: 10,
     fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
   );
-  return pw.Padding(
-    padding: const pw.EdgeInsets.symmetric(vertical: 4),
+  return pw.Container(
+    decoration: pw.BoxDecoration(
+      border: pw.Border.all(color: PdfColors.grey700),
+      color: bold ? PdfColors.grey200 : PdfColors.white,
+    ),
+    padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 6),
     child: pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
