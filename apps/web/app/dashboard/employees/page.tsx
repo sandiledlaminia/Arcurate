@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -381,12 +381,16 @@ export default function EmployeesPage() {
     }
   }
 
-  // Worked out fresh on every draw, so nothing needs to be kept in sync.
-  const term = search.trim().toLowerCase();
-  const visible = employees.filter((emp) =>
-    `${emp.fullName} ${emp.jobTitle}`.toLowerCase().includes(term)
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return employees.filter((emp) =>
+      `${emp.fullName} ${emp.jobTitle}`.toLowerCase().includes(term)
+    );
+  }, [employees, search]);
+  const selected = useMemo(
+    () => employees.find((emp) => emp.id === selectedId) ?? null,
+    [employees, selectedId]
   );
-  const selected = employees.find((emp) => emp.id === selectedId) ?? null;
   const selectedEmail = selected
     ? emailDrafts[selected.id] ?? selected.email ?? ""
     : "";
@@ -497,10 +501,7 @@ export default function EmployeesPage() {
                 disabled={saving || !tenantId}
               >
                 {saving ? (
-                  <span className="inline-flex items-center gap-2">
-                    <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
-                    Saving...
-                  </span>
+                  <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
                 ) : (
                   "Save employee"
                 )}
@@ -646,10 +647,7 @@ export default function EmployeesPage() {
                     }
                   >
                     {emailSaving ? (
-                      <span className="inline-flex items-center gap-2">
-                        <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
-                        Saving...
-                      </span>
+                      <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
                     ) : (
                       "Save work email"
                     )}

@@ -15,6 +15,7 @@ import {
 import { Avatar, buttonBack } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 type PayItem = {
   name: string;
@@ -141,16 +142,10 @@ function EmployeeDetail() {
   }
 
   if (!employee) {
+    if (!error) return <ScreenLoading label="Loading employee details" />;
     return (
       <main className="flex items-center gap-3 text-sm text-muted">
-        {error ? (
-          <span className="text-red-600">{error}</span>
-        ) : (
-          <>
-            <SegmentedLoadingIndicator label="Loading employee details" />
-            <span>Loading...</span>
-          </>
-        )}
+        <span className="text-red-600">{error}</span>
       </main>
     );
   }
@@ -214,10 +209,7 @@ function EmployeeDetail() {
           disabled={saving || !tenantId}
         >
           {saving ? (
-            <span className="inline-flex items-center gap-2">
-              <SegmentedLoadingIndicator label="Saving employee pay item" segmentSize={3} />
-              Saving...
-            </span>
+            <SegmentedLoadingIndicator label="Saving employee pay item" segmentSize={3} />
           ) : (
             "Add item"
           )}
@@ -265,15 +257,12 @@ function EmployeeDetail() {
 }
 
 // The file's default export. Next.js loads THIS as the page.
-// Suspense shows "Loading..." while the address-dependent part is prepared.
+// Suspense shows the loading indicator while the address-dependent part is prepared.
 export default function EmployeeDetailPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex items-center gap-3 text-sm text-muted">
-          <SegmentedLoadingIndicator label="Loading employee details" />
-          <span>Loading...</span>
-        </main>
+        <ScreenLoading label="Loading employee details" />
       }
     >
       <EmployeeDetail />

@@ -25,6 +25,17 @@ bucket and the Console requires Blaze to set it up. There is no emulator mode
 or local seed-data workflow. Use a designated test account and avoid creating
 test records in production data.
 
+Firestore indexes are maintained in `firestore.indexes.json` and are not
+deployed by running either app. To deploy index changes to the shared Firebase
+project, run from `apps/web`:
+
+```powershell
+firebase deploy --only firestore:indexes --project ebox-d9faa
+```
+
+Index creation is asynchronous; queries that require a new index work after
+Firebase reports it as `READY`. The mobile app uses these same indexes.
+
 ## Shared UI
 
 Admin and employee portal loading states use

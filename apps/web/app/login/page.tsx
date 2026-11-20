@@ -62,10 +62,7 @@ export default function LoginPage() {
           disabled={loading}
         >
           {loading ? (
-            <span className="inline-flex items-center gap-2">
-              <SegmentedLoadingIndicator label="Logging in" segmentSize={3} />
-              Logging in...
-            </span>
+            <SegmentedLoadingIndicator label="Logging in" segmentSize={3} />
           ) : (
             "Log in"
           )}

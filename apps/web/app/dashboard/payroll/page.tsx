@@ -33,6 +33,13 @@ type Employee = {
   id: string;
   fullName: string;
   jobTitle: string;
+  idNumber?: string;
+  dateOfBirth?: string;
+  taxNumber?: string;
+  paypoint?: string;
+  startDate?: string;
+  grade?: string;
+  costCentre?: string;
   basicSalaryCents: number;
   status: string;
   payItems?: PayItemLine[];
@@ -224,6 +231,13 @@ export default function PayrollPage() {
             period,
             fullName: emp.fullName,
             jobTitle: emp.jobTitle,
+            ...(emp.idNumber ? { idNumber: emp.idNumber } : {}),
+            ...(emp.dateOfBirth ? { dateOfBirth: emp.dateOfBirth } : {}),
+            ...(emp.taxNumber ? { taxNumber: emp.taxNumber } : {}),
+            ...(emp.paypoint ? { paypoint: emp.paypoint } : {}),
+            ...(emp.startDate ? { startDate: emp.startDate } : {}),
+            ...(emp.grade ? { grade: emp.grade } : {}),
+            ...(emp.costCentre ? { costCentre: emp.costCentre } : {}),
             ...slip,
             ratesVersion: RATES_LABEL,
             createdAt: serverTimestamp(),
@@ -259,9 +273,8 @@ export default function PayrollPage() {
         </p>
       )}
       {!payrollSettings && !payrollSettingsError && (
-        <div className="mb-4 flex items-center gap-3 text-sm text-muted">
+        <div className="mb-4 flex justify-center py-4">
           <SegmentedLoadingIndicator label="Loading payroll assumptions" segmentSize={6} />
-          <span>Loading payroll assumptions...</span>
         </div>
       )}
 
@@ -353,10 +366,7 @@ export default function PayrollPage() {
         className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
       >
         {saving ? (
-          <span className="inline-flex items-center gap-2">
-            <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} />
-            Saving...
-          </span>
+          <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} />
         ) : (
           "Finalize payroll"
         )}

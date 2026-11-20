@@ -12,7 +12,7 @@ import {
   buttonSecondary,
 } from "@/components/ui";
 import { downloadPayslipPdf } from "@/lib/payroll/downloadPayslip";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 type PayItemLine = {
   name: string;
@@ -58,6 +58,7 @@ function PayslipView() {
   const router = useRouter();
   const { period, empId } = useParams<{ period: string; empId: string }>();
   const [companyName, setCompanyName] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
   const [slip, setSlip] = useState<Payslip | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -75,6 +76,11 @@ function PayslipView() {
 
         const tenantSnap = await getDoc(doc(db, "tenants", tenantId));
         setCompanyName(tenantSnap.data()?.name ?? "");
+        setLogoUrl(
+          typeof tenantSnap.data()?.logoUrl === "string"
+            ? tenantSnap.data()?.logoUrl ?? ""
+            : ""
+        );
 
         const slipSnap = await getDoc(
           doc(db, "tenants", tenantId, "payRuns", period, "payslips", empId)
@@ -82,8 +88,10 @@ function PayslipView() {
         if (!slipSnap.exists()) throw new Error("Payslip not found.");
         setSlip(slipSnap.data() as Payslip);
         setStatus("ready");
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load the payslip."
+        );
         setStatus("error");
       }
     });
@@ -92,10 +100,7 @@ function PayslipView() {
 
   if (status === "loading") {
     return (
-      <main className="flex items-center gap-3 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading payslip" />
-        <span>Loading...</span>
-      </main>
+      <ScreenLoading label="Loading payslip" />
     );
   }
   if (status === "error" || !slip)
@@ -107,9 +112,9 @@ function PayslipView() {
   const deductionLines = (slip.lines ?? []).filter((l) => l.kind === "deduction");
   const payslip = slip;
 
-  function handleDownload() {
+  async function handleDownload() {
     try {
-      downloadPayslipPdf(companyName, period, payslip);
+      await downloadPayslipPdf(companyName, period, payslip, logoUrl);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."
@@ -148,84 +153,110 @@ function PayslipView() {
         </div>
       )}
 
-      <div className="mb-6 border-b pb-4">
-        <h2 className="text-2xl font-bold">{companyName}</h2>
-        <p className="text-sm text-gray-600">
-          Payslip for {periodLabel(period)}
-        </p>
-      </div>
+      <table className="mb-6 w-full border border-line text-sm">
+        <tbody>
+          <tr>
+            <td className="w-40 border-r border-line p-3 align-middle">
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoUrl}
+                  alt={`${companyName} logo`}
+                  className="h-16 w-32 object-contain"
+                />
+              ) : (
+                <span className="text-xs text-muted">Company logo</span>
+              )}
+            </td>
+            <td className="p-3 text-right align-middle">
+              <h2 className="text-2xl font-bold">{companyName}</h2>
+              <p className="text-sm text-muted">Payslip for {periodLabel(period)}</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-      <div className="mb-6 text-sm">
-        <p>
-          <span className="text-gray-600">Employee: </span>
-          {slip.fullName}
-        </p>
-        <p>
-          <span className="text-gray-600">Job title: </span>
-          {slip.jobTitle}
-        </p>
-      </div>
+      <table className="mb-6 w-full border border-line text-sm">
+        <tbody>
+          <tr>
+            <td className="border-b border-r border-line px-3 py-2 text-muted">Employee</td>
+            <td className="border-b border-line px-3 py-2 font-medium">{slip.fullName}</td>
+          </tr>
+          <tr>
+            <td className="border-r border-line px-3 py-2 text-muted">Job title</td>
+            <td className="px-3 py-2">{slip.jobTitle}</td>
+          </tr>
+        </tbody>
+      </table>
 
-            <table className="mb-6 w-full text-sm">
+      <table className="mb-6 w-full border border-line text-sm">
         <tbody>
           <tr className="border-b font-semibold">
-            <td className="py-2" colSpan={2}>
+            <td className="border-b border-line px-3 py-2" colSpan={2}>
               Earnings
             </td>
           </tr>
           <tr>
-            <td className="py-1">Basic salary</td>
-            <td className="text-right">{formatMoney(basic)}</td>
+            <td className="border-b border-r border-line px-3 py-2">Basic salary</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(basic)}</td>
           </tr>
           {earningLines.map((line, i) => (
             <tr key={`e${i}`}>
-              <td className="py-1">
+              <td className="border-b border-r border-line px-3 py-2">
                 {line.name}
                 {!line.taxable && (
                   <span className="text-xs text-gray-500"> (not taxable)</span>
                 )}
               </td>
-              <td className="text-right">{formatMoney(line.amountCents)}</td>
+              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
             </tr>
           ))}
           <tr className="border-b font-semibold">
-            <td className="py-2">Gross pay</td>
-            <td className="text-right">{formatMoney(slip.grossCents)}</td>
+            <td className="border-b border-r border-line px-3 py-2">Gross pay</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.grossCents)}</td>
           </tr>
 
           <tr className="border-b font-semibold">
-            <td className="pt-4 pb-2" colSpan={2}>
+            <td className="border-b border-line px-3 py-2" colSpan={2}>
               Deductions
             </td>
           </tr>
           <tr>
-            <td className="py-1">PAYE</td>
-            <td className="text-right">{formatMoney(slip.payeCents)}</td>
+            <td className="border-b border-r border-line px-3 py-2">PAYE</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.payeCents)}</td>
           </tr>
           <tr>
-            <td className="py-1">Provident fund (employee)</td>
-            <td className="text-right">
+            <td className="border-b border-r border-line px-3 py-2">Provident fund (employee)</td>
+            <td className="border-b border-line px-3 py-2 text-right">
               {formatMoney(slip.employeeContributionCents)}
             </td>
           </tr>
           {deductionLines.map((line, i) => (
             <tr key={`d${i}`}>
-              <td className="py-1">{line.name}</td>
-              <td className="text-right">{formatMoney(line.amountCents)}</td>
+              <td className="border-b border-r border-line px-3 py-2">{line.name}</td>
+              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
             </tr>
           ))}
 
           <tr className="border-y-2 text-base font-bold">
-            <td className="py-3">Net pay</td>
-            <td className="text-right">{formatMoney(slip.netCents)}</td>
+            <td className="border-r border-line px-3 py-3">Net pay</td>
+            <td className="px-3 py-3 text-right">{formatMoney(slip.netCents)}</td>
           </tr>
         </tbody>
       </table>
 
-      <p className="text-xs text-gray-600">
-        Employer provident fund contribution (not deducted from pay):{" "}
-        {formatMoney(slip.employerContributionCents)}
-      </p>
+      <table className="w-full border border-line text-sm">
+        <tbody>
+          <tr>
+            <td className="border-r border-line px-3 py-2 text-muted">
+              Employer provident fund contribution (not deducted from pay)
+            </td>
+            <td className="px-3 py-2 text-right">
+              {formatMoney(slip.employerContributionCents)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </main>
   );
 }
@@ -234,10 +265,7 @@ export default function PayslipPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex items-center gap-3 text-sm text-muted">
-          <SegmentedLoadingIndicator label="Loading payslip" />
-          <span>Loading...</span>
-        </main>
+        <ScreenLoading label="Loading payslip" />
       }
     >
       <PayslipView />

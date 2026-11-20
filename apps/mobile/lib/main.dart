@@ -129,7 +129,7 @@ class _AuthGateState extends State<AuthGate> {
       stream: _userChanges,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _LoadingScreen(message: 'Loading your account...');
+          return const _LoadingScreen();
         }
         if (snapshot.hasError) {
           return _ErrorScreen(message: snapshot.error.toString());
@@ -191,9 +191,7 @@ class _EmployeeProfileGateState extends State<EmployeeProfileGate> {
       future: _identity,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _LoadingScreen(
-            message: 'Loading your employee profile...',
-          );
+          return const _LoadingScreen();
         }
         if (snapshot.hasError) {
           return _ErrorScreen(
@@ -377,14 +375,7 @@ class _SignInPageState extends State<SignInPage> {
                         shape: const RoundedRectangleBorder(),
                       ),
                       child: _isSubmitting
-                          ? const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SegmentedLoadingIndicator(segmentSize: 2),
-                                SizedBox(width: 8),
-                                Text('Logging in...'),
-                              ],
-                            )
+                          ? const SegmentedLoadingIndicator(segmentSize: 2)
                           : const Text('Log in'),
                     ),
                   ),
@@ -529,23 +520,12 @@ class _EmailVerificationPageState extends State<EmailVerificationPage> {
 }
 
 class _LoadingScreen extends StatelessWidget {
-  const _LoadingScreen({required this.message});
-
-  final String message;
+  const _LoadingScreen();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SegmentedLoadingIndicator(segmentSize: 8),
-            const SizedBox(height: 16),
-            Text(message),
-          ],
-        ),
-      ),
+    return const Scaffold(
+      body: Center(child: SegmentedLoadingIndicator(segmentSize: 8)),
     );
   }
 }

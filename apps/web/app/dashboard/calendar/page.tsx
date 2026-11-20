@@ -18,11 +18,11 @@ import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 import {
   addCalendarDays,
   calendarItemCategoryLabel,
   calendarItemColor,
-  calendarItemOnDate,
   formatCalendarDate,
   fromDateKey,
   makeCalendarItems,
@@ -152,6 +152,19 @@ export default function CalendarPage() {
       toDateKey(addCalendarDays(gridStart, index))
     );
   }, [selectedDate, view, visibleMonth, calendarPreferences.weekStartsOn]);
+  const itemsByDate = useMemo(() => {
+    const result = new Map(
+      visibleDates.map((date) => [date, [] as typeof calendarItems])
+    );
+    for (const item of calendarItems) {
+      for (const date of visibleDates) {
+        if (item.startDate <= date && date <= item.endDate) {
+          result.get(date)?.push(item);
+        }
+      }
+    }
+    return result;
+  }, [calendarItems, visibleDates]);
 
   function selectDate(date: string) {
     setSelectedDateOverride(date);
@@ -228,12 +241,7 @@ export default function CalendarPage() {
     !selectedDate ||
     !visibleMonth
   ) {
-    return (
-      <main className="flex items-center gap-3 border border-line bg-surface p-8 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading your calendar" />
-        <span>Loading your calendar...</span>
-      </main>
-    );
+    return <ScreenLoading label="Loading your calendar" />;
   }
 
   if (authError && !tenantId) {
@@ -367,9 +375,7 @@ export default function CalendarPage() {
                 dateObject.getFullYear() === visibleMonth.getFullYear();
               const isSelected = date === selectedDate;
               const isToday = date === todayKey;
-              const dayItems = calendarItems.filter((item) =>
-                calendarItemOnDate(item, date)
-              );
+              const dayItems = itemsByDate.get(date) ?? [];
 
               return (
                 <button

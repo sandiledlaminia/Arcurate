@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createPayslipPdf } from "./downloadPayslip";
+import {
+  calculateYearToDateTotals,
+  createPayslipPdf,
+} from "./downloadPayslip";
 
 describe("createPayslipPdf", () => {
   it("creates a valid PDF for a payslip", () => {
@@ -21,8 +24,69 @@ describe("createPayslipPdf", () => {
       employerContributionCents: 50000,
       netCents: 2420000,
       ratesVersion: "EXAMPLE",
+      yearToDate: {
+        grossCents: 2620000,
+        employeeContributionCents: 50000,
+        employerContributionCents: 50000,
+        otherDeductionsCents: 0,
+        payeCents: 150000,
+      },
     });
 
-    expect(pdf.output()).toMatch(/^%PDF-/);
+    const output = pdf.output();
+    expect(output).toMatch(/^%PDF-/);
+    expect(output).toContain("(EARNINGS)");
+    expect(output).toContain("(DEDUCTIONS)");
+    expect(output).toContain("(YTD TOTALS)");
+    expect(pdf.internal.pageSize.getWidth()).toBeGreaterThan(
+      pdf.internal.pageSize.getHeight()
+    );
+  });
+});
+
+describe("calculateYearToDateTotals", () => {
+  it("sums finalized payslips through the selected period in the same year", () => {
+    const makePayslip = (
+      period: string,
+      grossCents: number,
+      deductionCents: number
+    ) => ({
+      period,
+      fullName: "Asha Mkhonta",
+      jobTitle: "Accountant",
+      basicCents: grossCents,
+      grossCents,
+      payeCents: 100,
+      employeeContributionCents: 50,
+      employerContributionCents: 50,
+      netCents: grossCents - 200,
+      ratesVersion: "2026-v1",
+      lines: [
+        {
+          name: "Other deduction",
+          kind: "deduction" as const,
+          taxable: false,
+          amountCents: deductionCents,
+        },
+      ],
+    });
+
+    expect(
+      calculateYearToDateTotals(
+        [
+          makePayslip("2026-03", 1000, 25),
+          makePayslip("2026-10", 2000, 75),
+          makePayslip("2026-11", 3000, 125),
+          makePayslip("2025-12", 4000, 200),
+        ],
+        "2026-10"
+      )
+    ).toEqual({
+      grossCents: 3000,
+      employeeContributionCents: 100,
+      employerContributionCents: 100,
+      otherDeductionsCents: 100,
+      payeCents: 200,
+    });
   });
 });

@@ -13,6 +13,7 @@ import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { db } from "@/lib/firebase";
 import {
+  calculateYearToDateTotals,
   downloadPayslipPdf,
   type PayslipPdfData,
 } from "@/lib/payroll/downloadPayslip";
@@ -41,7 +42,7 @@ function formatPeriod(period: string) {
 }
 
 export default function EmployeePayslipsPage() {
-  const { tenantId, employeeId, companyName } = useEmployeePortal();
+  const { tenantId, employeeId, companyName, logoUrl } = useEmployeePortal();
   const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,9 +74,15 @@ export default function EmployeePayslipsPage() {
     );
   }, [tenantId, employeeId]);
 
-  function handleDownload(payslip: Payslip) {
+  async function handleDownload(payslip: Payslip) {
     try {
-      downloadPayslipPdf(companyName, payslip.period, payslip);
+      const yearToDate = calculateYearToDateTotals(payslips, payslip.period);
+      await downloadPayslipPdf(
+        companyName,
+        payslip.period,
+        { ...payslip, yearToDate },
+        logoUrl
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."
@@ -94,9 +101,8 @@ export default function EmployeePayslipsPage() {
         </p>
       )}
       {loading && (
-        <div className="flex items-center gap-3 text-sm text-muted">
+        <div className="flex justify-center py-4">
           <SegmentedLoadingIndicator label="Loading payslips" segmentSize={6} />
-          <span>Loading payslips...</span>
         </div>
       )}
       {!loading && payslips.length === 0 && !error && (

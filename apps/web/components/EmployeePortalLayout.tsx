@@ -17,7 +17,7 @@ import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 type PortalIdentity = {
   uid: string;
@@ -27,6 +27,7 @@ type PortalIdentity = {
   employeeName: string;
   jobTitle: string;
   companyName: string;
+  logoUrl: string;
 };
 
 const PortalContext = createContext<PortalIdentity | null>(null);
@@ -102,6 +103,7 @@ export default function EmployeePortalLayout({
           employeeName: employee.fullName,
           jobTitle: employee.jobTitle,
           companyName: tenantSnap.data()?.name ?? "",
+          logoUrl: typeof tenantSnap.data()?.logoUrl === "string" ? tenantSnap.data()?.logoUrl ?? "" : "",
         });
         unsubscribeTenant = onSnapshot(
           doc(db, "tenants", tenantId),
@@ -109,7 +111,14 @@ export default function EmployeePortalLayout({
             if (!active) return;
             setIdentity((current) =>
               current?.tenantId === tenantId
-                ? { ...current, companyName: snapshot.data()?.name ?? "" }
+                ? {
+                    ...current,
+                    companyName: snapshot.data()?.name ?? "",
+                    logoUrl:
+                      typeof snapshot.data()?.logoUrl === "string"
+                        ? snapshot.data()?.logoUrl ?? ""
+                        : "",
+                  }
                 : current
             );
           },
@@ -152,12 +161,7 @@ export default function EmployeePortalLayout({
   }
 
   if (loading) {
-    return (
-      <main className="flex items-center gap-3 p-8 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading your portal" />
-        <span>Loading your portal...</span>
-      </main>
-    );
+    return <ScreenLoading label="Loading your portal" />;
   }
 
   if (!identity) {

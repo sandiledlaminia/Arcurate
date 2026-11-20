@@ -7,6 +7,9 @@ void main() {
     final payslip = EmployeePayslip.fromMap({
       'fullName': 'Sarah Employee',
       'jobTitle': 'Accounts Executive',
+      'employeeId': '100548',
+      'idNumber': '0101267100010',
+      'startDate': '2025-12-01',
       'period': '2026-10',
       'basicCents': 425000,
       'grossCents': 425000,
@@ -26,6 +29,9 @@ void main() {
     });
 
     expect(payslip.fullName, 'Sarah Employee');
+    expect(payslip.employeeId, '100548');
+    expect(payslip.idNumber, '0101267100010');
+    expect(payslip.startDate, '2025-12-01');
     expect(payslip.period, '2026-10');
     expect(payslip.netCents, 323000);
     expect(payslip.lines.single.taxable, isFalse);
@@ -60,7 +66,17 @@ void main() {
       'employerContributionCents': 30000,
       'ratesVersion': '2026-v1',
     });
-    final bytes = await createPayslipPdf('Acme Company', payslip).save();
+    final bytes = await createPayslipPdf(
+      'Acme Company',
+      payslip,
+      yearToDate: {
+        'grossCents': 425000,
+        'employeeContributionCents': 30000,
+        'employerContributionCents': 30000,
+        'otherDeductionsCents': 0,
+        'payeCents': 72000,
+      },
+    ).save();
 
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
   });
