@@ -138,8 +138,10 @@ export default function EmployeesPage() {
           },
           (err) => setError(err.message)
         );
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "Could not load employees."
+        );
       }
     });
 
@@ -374,8 +376,10 @@ export default function EmployeesPage() {
       await updateDoc(doc(db, "tenants", tenantId, "employees", emp.id), {
         status: emp.status === "active" ? "inactive" : "active",
       });
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Could not update employee status."
+      );
     } finally {
       setStatusSaving(false);
     }

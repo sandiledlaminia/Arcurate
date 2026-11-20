@@ -202,7 +202,11 @@ export default function DashboardLayout({
   const sidebar = (
     <div className="flex h-full flex-col border-r border-line bg-surface p-5 text-main">
       <div className="mb-8 flex items-center gap-2 px-2 font-brand text-[29px] leading-none font-extrabold">
-        <span aria-hidden="true" className="flex text-violet-500">
+        <span
+          aria-hidden="true"
+          className="flex"
+          style={{ color: "var(--logo-color)" }}
+        >
           <HierarchySquare3 size={26} variant="Bold" color="currentColor" />
         </span>
         {APP_NAME.toLowerCase()}

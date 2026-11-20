@@ -1496,7 +1496,7 @@ Map<String, int> _yearToDateTotals(
           total +
           slip.lines
               .where((line) => line.kind == 'deduction')
-              .fold(0, (sum, line) => sum + line.amountCents),
+              .fold(0, (subtotal, line) => subtotal + line.amountCents),
     ),
     'payeCents': yearToDate.fold(0, (total, slip) => total + slip.payeCents),
   };

@@ -39,7 +39,8 @@ export default function SegmentedLoadingIndicator({
           style={{
             width: segmentSize,
             height: segmentSize,
-            backgroundColor: index < activeSegments ? "var(--ok)" : "var(--line)",
+            backgroundColor:
+              index < activeSegments ? "var(--logo-color)" : "var(--line)",
           }}
         />
       ))}

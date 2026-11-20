@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
@@ -45,6 +45,20 @@ type Employee = {
   payItems?: PayItemLine[];
 };
 
+function subscribeToPeriodChange(onStoreChange: () => void) {
+  const interval = window.setInterval(onStoreChange, 60_000);
+  return () => window.clearInterval(interval);
+}
+
+function getCurrentPeriod() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function getServerPeriod() {
+  return "";
+}
+
 function formatMoney(cents: number) {
   return (cents / 100).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -57,8 +71,22 @@ export default function PayrollPage() {
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [period, setPeriod] = useState("");
-  const [alreadyRun, setAlreadyRun] = useState(false);
+  const currentPeriod = useSyncExternalStore(
+    subscribeToPeriodChange,
+    getCurrentPeriod,
+    getServerPeriod
+  );
+  const [selectedPeriod, setSelectedPeriod] = useState<string | null>(null);
+  const period = selectedPeriod ?? currentPeriod;
+  const [payRunStatus, setPayRunStatus] = useState<{
+    tenantId: string;
+    period: string;
+    alreadyRun: boolean;
+  } | null>(null);
+  const alreadyRun =
+    payRunStatus?.tenantId === tenantId &&
+    payRunStatus.period === period &&
+    payRunStatus.alreadyRun;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -127,8 +155,10 @@ export default function PayrollPage() {
             setPayrollSettingsError(err.message);
           }
         );
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "Could not load payroll data."
+        );
       }
     });
 
@@ -139,21 +169,18 @@ export default function PayrollPage() {
     };
   }, [router]);
 
-    // Set the default month once the page is running in the browser.
-  useEffect(() => {
-    const now = new Date();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    setPeriod(`${now.getFullYear()}-${month}`);
-  }, []);
-
   // 2. Whenever the month changes, check whether that month was already run.
   useEffect(() => {
     if (!tenantId || !period) return;
-    setAlreadyRun(false);
-    setMessage("");
     getDoc(doc(db, "tenants", tenantId, "payRuns", period))
-      .then((snap) => setAlreadyRun(snap.exists()))
-      .catch((err) => setError(err.message));
+      .then((snap) =>
+        setPayRunStatus({ tenantId, period, alreadyRun: snap.exists() })
+      )
+      .catch((err: unknown) =>
+        setError(
+          err instanceof Error ? err.message : "Could not check payroll status."
+        )
+      );
   }, [tenantId, period]);
 
   // 3. Calculate a payslip for every active employee.
@@ -246,10 +273,10 @@ export default function PayrollPage() {
       }
 
       await batch.commit();
-      setAlreadyRun(true);
+      setPayRunStatus({ tenantId, period, alreadyRun: true });
       setMessage(`Payroll for ${period} was finalized and saved.`);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not finalize payroll.");
     } finally {
       setSaving(false);
     }
@@ -287,7 +314,10 @@ export default function PayrollPage() {
           type="month"
           className="rounded border p-2"
           value={period}
-          onChange={(e) => setPeriod(e.target.value)}
+          onChange={(e) => {
+            setSelectedPeriod(e.target.value);
+            setMessage("");
+          }}
         />
       </div>
 

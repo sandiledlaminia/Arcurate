@@ -621,7 +621,7 @@ PreferredSizeWidget _portalAppBar(
           color: Theme.of(context).colorScheme.primary,
           alignment: Alignment.center,
           child: Icon(
-            IconsaxPlusBold.category_2,
+            IconsaxPlusBold.hierarchy_square_3,
             size: 18,
             color: Theme.of(context).colorScheme.onPrimary,
           ),
