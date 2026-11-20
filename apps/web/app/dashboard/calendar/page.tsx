@@ -18,6 +18,7 @@ import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 import {
   addCalendarDays,
   calendarItemCategoryLabel,
@@ -240,12 +241,7 @@ export default function CalendarPage() {
     !selectedDate ||
     !visibleMonth
   ) {
-    return (
-      <main className="flex items-center gap-3 border border-line bg-surface p-8 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading your calendar" />
-        <span>Loading your calendar...</span>
-      </main>
-    );
+    return <ScreenLoading label="Loading your calendar" />;
   }
 
   if (authError && !tenantId) {

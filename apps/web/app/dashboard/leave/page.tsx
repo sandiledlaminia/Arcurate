@@ -183,9 +183,8 @@ export default function LeavePage() {
         </p>
       )}
       {loading && (
-        <div className="flex items-center gap-3 text-sm text-muted">
+        <div className="flex justify-center py-4">
           <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
-          <span>Loading leave requests...</span>
         </div>
       )}
       {!loading && requests.length === 0 && !error && (
@@ -242,10 +241,7 @@ export default function LeavePage() {
                   className={buttonPrimary}
                 >
                   {savingId === request.id ? (
-                    <span className="inline-flex items-center gap-2">
-                      <SegmentedLoadingIndicator label="Saving leave decision" segmentSize={3} />
-                      Saving...
-                    </span>
+                    <SegmentedLoadingIndicator label="Saving leave decision" segmentSize={3} />
                   ) : (
                     "Approve"
                   )}

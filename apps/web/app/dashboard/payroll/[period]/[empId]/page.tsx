@@ -12,7 +12,7 @@ import {
   buttonSecondary,
 } from "@/components/ui";
 import { downloadPayslipPdf } from "@/lib/payroll/downloadPayslip";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 type PayItemLine = {
   name: string;
@@ -100,10 +100,7 @@ function PayslipView() {
 
   if (status === "loading") {
     return (
-      <main className="flex items-center gap-3 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading payslip" />
-        <span>Loading...</span>
-      </main>
+      <ScreenLoading label="Loading payslip" />
     );
   }
   if (status === "error" || !slip)
@@ -268,10 +265,7 @@ export default function PayslipPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex items-center gap-3 text-sm text-muted">
-          <SegmentedLoadingIndicator label="Loading payslip" />
-          <span>Loading...</span>
-        </main>
+        <ScreenLoading label="Loading payslip" />
       }
     >
       <PayslipView />

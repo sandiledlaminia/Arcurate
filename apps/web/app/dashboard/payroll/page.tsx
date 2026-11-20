@@ -273,9 +273,8 @@ export default function PayrollPage() {
         </p>
       )}
       {!payrollSettings && !payrollSettingsError && (
-        <div className="mb-4 flex items-center gap-3 text-sm text-muted">
+        <div className="mb-4 flex justify-center py-4">
           <SegmentedLoadingIndicator label="Loading payroll assumptions" segmentSize={6} />
-          <span>Loading payroll assumptions...</span>
         </div>
       )}
 
@@ -367,10 +366,7 @@ export default function PayrollPage() {
         className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
       >
         {saving ? (
-          <span className="inline-flex items-center gap-2">
-            <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} />
-            Saving...
-          </span>
+          <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} />
         ) : (
           "Finalize payroll"
         )}

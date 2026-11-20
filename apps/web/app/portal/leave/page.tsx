@@ -294,10 +294,7 @@ export default function EmployeeLeavePage() {
           <div className="flex items-end">
             <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving}>
               {saving ? (
-                <span className="inline-flex items-center gap-2">
-                  <SegmentedLoadingIndicator label="Submitting leave request" segmentSize={3} />
-                  Submitting...
-                </span>
+                <SegmentedLoadingIndicator label="Submitting leave request" segmentSize={3} />
               ) : (
                 "Submit request"
               )}
@@ -315,9 +312,8 @@ export default function EmployeeLeavePage() {
       <section>
         <h2 className="mb-4 text-lg font-semibold">Your requests</h2>
         {loading && (
-          <div className="flex items-center gap-3 text-sm text-muted">
+          <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
-            <span>Loading requests...</span>
           </div>
         )}
         {!loading && requests.length === 0 && !error && (

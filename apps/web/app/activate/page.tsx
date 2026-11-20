@@ -12,6 +12,7 @@ import Link from "next/link";
 import { auth, db } from "@/lib/firebase";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 function EmployeeActivationForm() {
   const router = useRouter();
@@ -205,12 +206,7 @@ function EmployeeActivationForm() {
 export default function EmployeeActivationPage() {
   return (
     <Suspense
-      fallback={
-        <main className="flex items-center gap-3 p-8 text-sm text-muted">
-          <SegmentedLoadingIndicator label="Loading account activation" />
-          <span>Loading...</span>
-        </main>
-      }
+      fallback={<ScreenLoading label="Loading account activation" />}
     >
       <EmployeeActivationForm />
     </Suspense>

@@ -1,10 +1,5 @@
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 export default function PortalLoading() {
-  return (
-    <main className="flex items-center gap-3 p-8 text-sm text-muted">
-      <SegmentedLoadingIndicator label="Loading the self-service portal" />
-      <span>Loading...</span>
-    </main>
-  );
+  return <ScreenLoading label="Loading the self-service portal" />;
 }

@@ -101,9 +101,8 @@ export default function EmployeePayslipsPage() {
         </p>
       )}
       {loading && (
-        <div className="flex items-center gap-3 text-sm text-muted">
+        <div className="flex justify-center py-4">
           <SegmentedLoadingIndicator label="Loading payslips" segmentSize={6} />
-          <span>Loading payslips...</span>
         </div>
       )}
       {!loading && payslips.length === 0 && !error && (
