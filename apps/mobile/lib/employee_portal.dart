@@ -1317,6 +1317,7 @@ class _PayslipsPageState extends State<PayslipsPage> {
                         child: _PayslipCard(
                           payslip: payslip,
                           companyName: widget.identity.companyName,
+                          yearToDate: _yearToDateTotals(payslips, payslip),
                         ),
                       );
                     },
@@ -1350,6 +1351,14 @@ class EmployeePayslip {
   const EmployeePayslip({
     required this.fullName,
     required this.jobTitle,
+    this.employeeId,
+    this.idNumber,
+    this.dateOfBirth,
+    this.taxNumber,
+    this.paypoint,
+    this.startDate,
+    this.grade,
+    this.costCentre,
     required this.period,
     required this.grossCents,
     required this.netCents,
@@ -1368,6 +1377,15 @@ class EmployeePayslip {
         throw FormatException('Missing or invalid $key.');
       }
       return value;
+    }
+
+    String? optionalString(String key) {
+      final value = data[key];
+      if (value == null) return null;
+      if (value is! String) {
+        throw FormatException('Invalid $key.');
+      }
+      return value.isEmpty ? null : value;
     }
 
     int requiredInt(String key) {
@@ -1421,6 +1439,14 @@ class EmployeePayslip {
     return EmployeePayslip(
       fullName: requiredString('fullName'),
       jobTitle: requiredString('jobTitle'),
+      employeeId: optionalString('employeeId'),
+      idNumber: optionalString('idNumber'),
+      dateOfBirth: optionalString('dateOfBirth'),
+      taxNumber: optionalString('taxNumber'),
+      paypoint: optionalString('paypoint'),
+      startDate: optionalString('startDate'),
+      grade: optionalString('grade'),
+      costCentre: optionalString('costCentre'),
       period: period,
       grossCents: grossCents,
       netCents: requiredInt('netCents'),
@@ -1435,6 +1461,14 @@ class EmployeePayslip {
 
   final String fullName;
   final String jobTitle;
+  final String? employeeId;
+  final String? idNumber;
+  final String? dateOfBirth;
+  final String? taxNumber;
+  final String? paypoint;
+  final String? startDate;
+  final String? grade;
+  final String? costCentre;
   final String period;
   final int grossCents;
   final int netCents;
@@ -1444,6 +1478,38 @@ class EmployeePayslip {
   final String ratesVersion;
   final int basicCents;
   final List<PayslipLine> lines;
+}
+
+Map<String, int> _yearToDateTotals(
+  List<EmployeePayslip> payslips,
+  EmployeePayslip current,
+) {
+  final year = current.period.substring(0, 4);
+  final yearToDate = payslips.where(
+    (payslip) =>
+        payslip.period.startsWith('$year-') &&
+        payslip.period.compareTo(current.period) <= 0,
+  );
+  return {
+    'grossCents': yearToDate.fold(0, (total, slip) => total + slip.grossCents),
+    'employeeContributionCents': yearToDate.fold(
+      0,
+      (total, slip) => total + slip.employeeContributionCents,
+    ),
+    'employerContributionCents': yearToDate.fold(
+      0,
+      (total, slip) => total + slip.employerContributionCents,
+    ),
+    'otherDeductionsCents': yearToDate.fold(
+      0,
+      (total, slip) =>
+          total +
+          slip.lines
+              .where((line) => line.kind == 'deduction')
+              .fold(0, (sum, line) => sum + line.amountCents),
+    ),
+    'payeCents': yearToDate.fold(0, (total, slip) => total + slip.payeCents),
+  };
 }
 
 class PayslipLine {
@@ -1461,10 +1527,15 @@ class PayslipLine {
 }
 
 class _PayslipCard extends StatefulWidget {
-  const _PayslipCard({required this.payslip, required this.companyName});
+  const _PayslipCard({
+    required this.payslip,
+    required this.companyName,
+    required this.yearToDate,
+  });
 
   final EmployeePayslip payslip;
   final String companyName;
+  final Map<String, int> yearToDate;
 
   @override
   State<_PayslipCard> createState() => _PayslipCardState();
@@ -1477,7 +1548,11 @@ class _PayslipCardState extends State<_PayslipCard> {
   Future<void> _savePdf() async {
     setState(() => _exporting = true);
     try {
-      final document = createPayslipPdf(widget.companyName, widget.payslip);
+      final document = createPayslipPdf(
+        widget.companyName,
+        widget.payslip,
+        yearToDate: widget.yearToDate,
+      );
       final safeName = widget.payslip.fullName.replaceAll(
         RegExp(r'[^\w.-]+'),
         '_',

@@ -13,6 +13,7 @@ import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { db } from "@/lib/firebase";
 import {
+  calculateYearToDateTotals,
   downloadPayslipPdf,
   type PayslipPdfData,
 } from "@/lib/payroll/downloadPayslip";
@@ -75,7 +76,13 @@ export default function EmployeePayslipsPage() {
 
   async function handleDownload(payslip: Payslip) {
     try {
-      await downloadPayslipPdf(companyName, payslip.period, payslip, logoUrl);
+      const yearToDate = calculateYearToDateTotals(payslips, payslip.period);
+      await downloadPayslipPdf(
+        companyName,
+        payslip.period,
+        { ...payslip, yearToDate },
+        logoUrl
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."
