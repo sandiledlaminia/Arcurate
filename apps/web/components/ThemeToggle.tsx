@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Moon, Sun1 } from "iconsax-react";
+import { Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
 
@@ -45,9 +45,9 @@ export default function ThemeToggle() {
         }`}
       >
         {isDark ? (
-          <Moon size={14} variant="Bold" color="currentColor" />
+          <Moon size={14} />
         ) : (
-          <Sun1 size={14} variant="Bold" color="currentColor" />
+          <Sun size={14} />
         )}
       </span>
     </button>

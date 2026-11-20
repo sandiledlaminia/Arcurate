@@ -28,7 +28,7 @@ import {
   uploadBytes,
   type StorageReference,
 } from "firebase/storage";
-import { Add, SearchNormal1 } from "iconsax-react";
+import { Plus, Search } from "lucide-react";
 import { auth, db, storage } from "@/lib/firebase";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
@@ -405,7 +405,7 @@ export default function EmployeesPage() {
           onClick={() => setShowForm((open) => !open)}
           className={buttonPrimary}
         >
-          <Add size={18} color="currentColor" />
+          <Plus size={18} />
           {showForm ? "Close form" : "Add employee"}
         </button>
       </div>
@@ -515,7 +515,7 @@ export default function EmployeesPage() {
         <Card>
           <div className="relative mb-4">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-              <SearchNormal1 size={16} color="currentColor" />
+              <Search size={16} />
             </span>
             <input
               className="field field-with-icon"

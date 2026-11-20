@@ -83,7 +83,7 @@ The earlier `PROJECT-GUIDE.md` is useful for foundational ideas, but it was writ
 - **Typography:** Inter is loaded and used throughout the app. Plus Jakarta Sans Bold is reserved for the lowercase Arcurate wordmark. Space Mono is not the current font.
 - **Dashboard:** The authenticated dashboard shell owns navigation, page title, theme switch, company identity, and logout. `/dashboard` itself is an overview, not the old login/company-name page.
 - **Payroll input:** `calculatePayslip` receives a basic salary and recurring `items`; it calculates gross pay. The old `grossCents`-only engine interface is obsolete.
-- **Icon library:** The project uses `iconsax-react`; icons explicitly receive `color="currentColor"`.
+- **Icon library:** The project uses `lucide-react` for all icons except the logo mark, which stays on `iconsax-react` (`HierarchySquare3`).
 - **Employee portal:** `/activate`, `/portal`, `/portal/leave`, and `/portal/payslips` now exist. Portal activation, leave submission/review, payslip access, and real-time updates are implemented.
 - **Calendar:** `/dashboard/calendar` is now an interactive HR event calendar. Leave requests are represented as date ranges; approved and pending requests are visible, and declined requests are excluded from the agenda.
 - **Dashboard alignment:** Both overview pages use matching left/right section headings and start their primary cards at the same vertical position. The admin page uses the same standard right-side content gutter as the employee portal; it does not extend the agenda cards to the viewport edge.
