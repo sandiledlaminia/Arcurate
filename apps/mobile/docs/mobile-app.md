@@ -136,8 +136,9 @@ employee because uploads are production data.
   upload/delete, and authenticated file reads.
 - `lib/widgets/segmented_loading_indicator.dart` — reusable 10-square loading
   indicator; segments fill in order and loop until the operation completes.
-- `iconsax_plus` — Iconsax linear icons for inactive tabs and UI actions, with
-  bold icons for selected tabs. The bottom navigation uses a rounded,
+- `iconsax_plus` — used only for the Arcurate logo mark in the app bar.
+- `lucide_icons_flutter` — Lucide icons for all other UI icons and actions.
+  The bottom navigation uses a rounded,
   theme-tinted selection indicator with a 240 ms transition.
 - `lib/payslip_pdf.dart` — payslip PDF document generation.
 - `lib/firebase_options.dart` — generated Firebase platform options.

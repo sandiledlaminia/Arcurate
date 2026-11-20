@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:iconsax_plus/iconsax_plus.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
@@ -114,14 +114,14 @@ class _EmployeePortalState extends State<EmployeePortal> {
             onPressed: widget.onToggleTheme,
             icon: Icon(
               Theme.of(context).brightness == Brightness.light
-                  ? IconsaxPlusLinear.moon
-                  : IconsaxPlusLinear.sun_1,
+                  ? LucideIcons.moon
+                  : LucideIcons.sun,
             ),
           ),
           IconButton(
             tooltip: 'Log out',
             onPressed: () => FirebaseAuth.instance.signOut(),
-            icon: const Icon(IconsaxPlusLinear.logout),
+            icon: const Icon(LucideIcons.logOut),
           ),
         ],
         bottom: PreferredSize(
@@ -151,18 +151,15 @@ class _EmployeePortalState extends State<EmployeePortal> {
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: const [
             NavigationDestination(
-              icon: Icon(IconsaxPlusLinear.category_2),
-              selectedIcon: Icon(IconsaxPlusBold.category_2),
+              icon: Icon(LucideIcons.layoutDashboard),
               label: 'Overview',
             ),
             NavigationDestination(
-              icon: Icon(IconsaxPlusLinear.calendar_1),
-              selectedIcon: Icon(IconsaxPlusBold.calendar_1),
+              icon: Icon(LucideIcons.calendar),
               label: 'Leave',
             ),
             NavigationDestination(
-              icon: Icon(IconsaxPlusLinear.wallet_2),
-              selectedIcon: Icon(IconsaxPlusBold.wallet_2),
+              icon: Icon(LucideIcons.wallet),
               label: 'Payslips',
             ),
           ],
@@ -212,7 +209,7 @@ class OverviewPage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         PortalActionCard(
-          icon: IconsaxPlusLinear.calendar_1,
+          icon: LucideIcons.calendar,
           title: 'Request time off',
           description:
               'Submit leave dates and follow each request as it is reviewed.',
@@ -221,7 +218,7 @@ class OverviewPage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         PortalActionCard(
-          icon: IconsaxPlusLinear.wallet_2,
+          icon: LucideIcons.wallet,
           title: 'View payslips',
           description:
               'Review finalized payslips and save a copy for your records.',
@@ -523,7 +520,7 @@ class PortalActionCard extends StatelessWidget {
                     action,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  const Icon(IconsaxPlusLinear.arrow_right, size: 18),
+                  const Icon(LucideIcons.arrowRight, size: 18),
                 ],
               ),
             ],
@@ -848,7 +845,7 @@ class _LeavePageState extends State<LeavePage> {
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: _saving ? null : _pickAttachment,
-                        icon: const Icon(IconsaxPlusLinear.attach_square),
+                        icon: const Icon(LucideIcons.paperclip),
                         label: Text(
                           _attachmentFile?.name ?? 'Add supporting document',
                         ),
@@ -1014,7 +1011,7 @@ class _DateField extends StatelessWidget {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(IconsaxPlusLinear.calendar_1, size: 18),
+          suffixIcon: const Icon(LucideIcons.calendar, size: 18),
         ),
         child: Text(
           value ?? 'Choose date',
@@ -1204,7 +1201,7 @@ class _LeaveAttachmentButtonState extends State<_LeaveAttachmentButton> {
           onPressed: _loading ? null : _openAttachment,
           icon: _loading
               ? const SegmentedLoadingIndicator(segmentSize: 2)
-              : const Icon(IconsaxPlusLinear.attach_square),
+              : const Icon(LucideIcons.paperclip),
           label: Text(_loading ? 'Opening...' : 'View supporting document'),
         ),
         if (_error != null) _InlineNotice(message: _error!, isError: true),
@@ -1499,7 +1496,7 @@ Map<String, int> _yearToDateTotals(
           total +
           slip.lines
               .where((line) => line.kind == 'deduction')
-              .fold(0, (sum, line) => sum + line.amountCents),
+              .fold(0, (subtotal, line) => subtotal + line.amountCents),
     ),
     'payeCents': yearToDate.fold(0, (total, slip) => total + slip.payeCents),
   };
@@ -1610,7 +1607,7 @@ class _PayslipCardState extends State<_PayslipCard> {
                   onPressed: _exporting ? null : _savePdf,
                   icon: _exporting
                       ? const SegmentedLoadingIndicator(segmentSize: 1.2)
-                      : const Icon(IconsaxPlusLinear.document_download),
+                      : const Icon(LucideIcons.download),
                   style: IconButton.styleFrom(
                     side: BorderSide(color: Theme.of(context).dividerColor),
                     shape: const RoundedRectangleBorder(),
@@ -1663,8 +1660,8 @@ class _PayslipCardState extends State<_PayslipCard> {
                     ),
                     Icon(
                       _expanded
-                          ? IconsaxPlusLinear.arrow_up
-                          : IconsaxPlusLinear.arrow_down,
+                          ? LucideIcons.chevronUp
+                          : LucideIcons.chevronDown,
                     ),
                   ],
                 ),
@@ -1799,7 +1796,7 @@ class _EmployeeAvatarState extends State<_EmployeeAvatar> {
                 ? null
                 : snapshot.connectionState == ConnectionState.waiting
                 ? const SegmentedLoadingIndicator(segmentSize: 1)
-                : const Icon(IconsaxPlusLinear.profile_circle, size: 20),
+                : const Icon(LucideIcons.circleUser, size: 20),
           ),
         );
       },

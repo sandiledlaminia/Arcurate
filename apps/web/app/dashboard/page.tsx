@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
-import { Clock, People, ProfileDelete, ProfileTick } from "iconsax-react";
+import { Clock, UserCheck, UserX, Users } from "lucide-react";
 import { auth, db } from "@/lib/firebase";
 import { Card, StatCard, buttonPrimary, buttonSecondary } from "@/components/ui";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
@@ -79,28 +79,28 @@ export default function DashboardPage() {
                 label="Present today"
                 value="—"
                 note="Attendance tracking isn't set up yet."
-                icon={<Clock size={22} variant="Bold" color="currentColor" />}
+                icon={<Clock size={22} />}
               />
               <StatCard
                 tone="accent"
                 label="Total employees"
                 value={total ?? "-"}
                 note="Everyone registered in your company."
-                icon={<People size={22} variant="Bold" color="currentColor" />}
+                icon={<Users size={22} />}
               />
               <StatCard
                 tone="ok"
                 label="Active employees"
                 value={active ?? "-"}
                 note="Included in each payroll run."
-                icon={<ProfileTick size={22} variant="Bold" color="currentColor" />}
+                icon={<UserCheck size={22} />}
               />
               <StatCard
                 tone="danger"
                 label="Inactive employees"
                 value={inactive ?? "-"}
                 note="Not included in payroll runs."
-                icon={<ProfileDelete size={22} variant="Bold" color="currentColor" />}
+                icon={<UserX size={22} />}
               />
             </div>
 

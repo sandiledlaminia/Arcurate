@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Clock, Wallet2 } from "iconsax-react";
+import { Clock, Wallet } from "lucide-react";
 import { Card } from "@/components/ui";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
@@ -25,7 +25,7 @@ export default function EmployeePortalHome() {
         <div className="grid gap-4 md:grid-cols-2">
           <Link href="/portal/leave" className="block">
             <Card className="h-full transition-colors hover-tint">
-              <Clock size={24} variant="Bold" color="currentColor" />
+              <Clock size={24} />
               <h3 className="mt-5 text-lg font-semibold">Request time off</h3>
               <p className="mt-2 text-sm text-muted">
                 Submit leave dates and follow each request as it is reviewed.
@@ -35,7 +35,7 @@ export default function EmployeePortalHome() {
           </Link>
           <Link href="/portal/payslips" className="block">
             <Card className="h-full transition-colors hover-tint">
-              <Wallet2 size={24} variant="Bold" color="currentColor" />
+              <Wallet size={24} />
               <h3 className="mt-5 text-lg font-semibold">View payslips</h3>
               <p className="mt-2 text-sm text-muted">
                 Review finalized payslips and download a copy for your records.

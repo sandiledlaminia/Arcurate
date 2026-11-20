@@ -41,8 +41,10 @@ export default function SignupPage() {
 
       await batch.commit();
       setMessage("Account and company created!");
-    } catch (err: any) {
-      setMessage(err.message);
+    } catch (err: unknown) {
+      setMessage(
+        err instanceof Error ? err.message : "Could not create the account."
+      );
     } finally {
       setLoading(false);
     }
