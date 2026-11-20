@@ -86,8 +86,10 @@ function EmployeeDetail() {
           },
           (err) => setError(err.message)
         );
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(
+          err instanceof Error ? err.message : "Could not load employee details."
+        );
       }
     });
 
@@ -122,8 +124,8 @@ function EmployeeDetail() {
       });
       setName("");
       setAmount("");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not add the pay item.");
     } finally {
       setSaving(false);
     }
@@ -136,8 +138,10 @@ function EmployeeDetail() {
       await updateDoc(doc(db, "tenants", tenantId, "employees", empId), {
         payItems: arrayRemove(item),
       });
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Could not remove the pay item."
+      );
     }
   }
 

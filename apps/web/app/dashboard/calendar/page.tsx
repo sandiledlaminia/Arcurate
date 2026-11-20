@@ -18,6 +18,7 @@ import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import { X } from "lucide-react";
 import ScreenLoading from "@/components/ScreenLoading";
 import {
   addCalendarDays,
@@ -476,9 +477,9 @@ export default function CalendarPage() {
                 aria-label="Close dialog"
                 onClick={() => setEventDialogOpen(false)}
                 disabled={savingEvent}
-                className="px-2 text-xl text-muted hover-tint"
+                className="flex h-8 w-8 items-center justify-center text-muted hover-tint"
               >
-                ×
+                <X size={18} />
               </button>
             </div>
             <form onSubmit={handleCreateEvent} className="space-y-4">

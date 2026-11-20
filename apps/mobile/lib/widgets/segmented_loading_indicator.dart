@@ -13,7 +13,7 @@ class SegmentedLoadingIndicator extends StatefulWidget {
 class _SegmentedLoadingIndicatorState extends State<SegmentedLoadingIndicator>
     with SingleTickerProviderStateMixin {
   static const _segmentCount = 10;
-  static const _activeColor = Color(0xFF0F7B4F);
+  static const _activeColor = Color(0xFF8B5CF6);
   static const _cycleDuration = Duration(milliseconds: 1320);
 
   late final AnimationController _controller;

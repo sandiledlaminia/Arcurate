@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:iconsax_plus/iconsax_plus.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'employee_storage.dart';
@@ -620,7 +621,7 @@ PreferredSizeWidget _portalAppBar(
           color: Theme.of(context).colorScheme.primary,
           alignment: Alignment.center,
           child: Icon(
-            IconsaxPlusBold.category_2,
+            IconsaxPlusBold.hierarchy_square_3,
             size: 18,
             color: Theme.of(context).colorScheme.onPrimary,
           ),
@@ -638,15 +639,15 @@ PreferredSizeWidget _portalAppBar(
         onPressed: onToggleTheme,
         icon: Icon(
           Theme.of(context).brightness == Brightness.light
-              ? IconsaxPlusLinear.moon
-              : IconsaxPlusLinear.sun_1,
+              ? LucideIcons.moon
+              : LucideIcons.sun,
         ),
       ),
       if (onSignOut != null)
         IconButton(
           tooltip: 'Log out',
           onPressed: onSignOut,
-          icon: const Icon(IconsaxPlusLinear.logout),
+          icon: const Icon(LucideIcons.logOut),
         ),
     ],
     bottom: PreferredSize(

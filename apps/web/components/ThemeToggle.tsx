@@ -1,19 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Moon, Sun1 } from "iconsax-react";
+import { useSyncExternalStore } from "react";
+import { Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
 
-export default function ThemeToggle() {
-  // null means "not known yet". The server cannot know which theme the
-  // visitor uses, so we find out once the page is running in the browser.
-  const [theme, setTheme] = useState<Theme | null>(null);
+function subscribeToTheme(onStoreChange: () => void) {
+  const observer = new MutationObserver(onStoreChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
 
-  useEffect(() => {
-    const current = document.documentElement.getAttribute("data-theme");
-    setTheme(current === "light" ? "light" : "dark");
-  }, []);
+function getThemeSnapshot(): Theme {
+  return document.documentElement.getAttribute("data-theme") === "light"
+    ? "light"
+    : "dark";
+}
+
+function getServerThemeSnapshot(): null {
+  return null;
+}
+
+export default function ThemeToggle() {
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
 
   function toggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
@@ -23,10 +39,8 @@ export default function ThemeToggle() {
     } catch {
       // Storage can be blocked. The theme still changes for this visit.
     }
-    setTheme(next);
   }
 
-  // An empty box the same size as the switch, so nothing jumps when it appears.
   if (theme === null) return <div className="h-8 w-16" />;
 
   const isDark = theme === "dark";
@@ -45,9 +59,9 @@ export default function ThemeToggle() {
         }`}
       >
         {isDark ? (
-          <Moon size={14} variant="Bold" color="currentColor" />
+          <Moon size={14} />
         ) : (
-          <Sun1 size={14} variant="Bold" color="currentColor" />
+          <Sun size={14} />
         )}
       </span>
     </button>

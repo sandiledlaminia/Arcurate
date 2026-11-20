@@ -8,17 +8,17 @@ import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import {
   Briefcase,
   Calendar,
-  ChartSquare,
+  ChartColumn,
   Clock,
-  DocumentText,
-  Element3,
-  HambergerMenu,
-  HierarchySquare3,
-  Logout,
-  People,
-  Setting2,
-  Wallet2,
-} from "iconsax-react";
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Settings,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { HierarchySquare3 } from "iconsax-react";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import { Avatar } from "@/components/ui";
@@ -28,29 +28,29 @@ import ScreenLoading from "@/components/ScreenLoading";
 const navGroups = [
   {
     label: "Overview",
-    items: [{ href: "/dashboard", label: "Dashboard", icon: Element3 }],
+    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
   },
   {
     label: "People",
     items: [
-      { href: "/dashboard/employees", label: "Users", icon: People },
+      { href: "/dashboard/employees", label: "Users", icon: Users },
       { href: "/dashboard/leave", label: "Leave & Day Offs", icon: Clock },
       { href: "/dashboard/recruitment", label: "Recruitment", icon: Briefcase },
-      { href: "/dashboard/performance", label: "Performance", icon: ChartSquare },
+      { href: "/dashboard/performance", label: "Performance", icon: ChartColumn },
     ],
   },
   {
     label: "Operations",
     items: [
-      { href: "/dashboard/documents", label: "Documents", icon: DocumentText },
-      { href: "/dashboard/payroll", label: "Payroll", icon: Wallet2 },
+      { href: "/dashboard/documents", label: "Documents", icon: FileText },
+      { href: "/dashboard/payroll", label: "Payroll", icon: Wallet },
     ],
   },
   {
     label: "Company",
     items: [
       { href: "/dashboard/calendar", label: "Calendar", icon: Calendar },
-      { href: "/dashboard/settings", label: "Settings", icon: Setting2 },
+      { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
@@ -90,11 +90,7 @@ function NavLinks({ onNavigate }: { onNavigate: () => void }) {
                       : "border-transparent text-muted hover-tint"
                   }`}
                 >
-                  <Icon
-                    size={18}
-                    variant={active ? "Bold" : "Linear"}
-                    color="currentColor"
-                  />
+                  <Icon size={18} strokeWidth={active ? 2.5 : 2} />
                   {label}
                 </Link>
               );
@@ -206,7 +202,11 @@ export default function DashboardLayout({
   const sidebar = (
     <div className="flex h-full flex-col border-r border-line bg-surface p-5 text-main">
       <div className="mb-8 flex items-center gap-2 px-2 font-brand text-[29px] leading-none font-extrabold">
-        <span aria-hidden="true" className="flex text-violet-500">
+        <span
+          aria-hidden="true"
+          className="flex"
+          style={{ color: "var(--logo-color)" }}
+        >
           <HierarchySquare3 size={26} variant="Bold" color="currentColor" />
         </span>
         {APP_NAME.toLowerCase()}
@@ -225,7 +225,7 @@ export default function DashboardLayout({
           onClick={handleLogout}
           className="flex w-full items-center gap-2 border-l-4 border-transparent px-4 py-2 text-sm text-muted hover-tint"
         >
-          <Logout size={16} color="currentColor" />
+          <LogOut size={16} />
           Log out
         </button>
       </div>
@@ -261,7 +261,7 @@ export default function DashboardLayout({
                 onClick={() => setMenuOpen(true)}
                 aria-label="Open menu"
               >
-                <HambergerMenu size={22} color="currentColor" />
+                <Menu size={22} />
               </button>
               <Suspense fallback={<h1 className="text-xl font-semibold">Dashboard</h1>}>
                 <CurrentPageHeading />
@@ -274,7 +274,7 @@ export default function DashboardLayout({
                 title="View company calendar"
                 className="flex h-8 w-8 items-center justify-center border border-line bg-surface text-muted hover-tint"
               >
-                <Calendar size={18} color="currentColor" />
+                <Calendar size={18} />
               </Link>
               <ThemeToggle />
               <Avatar name={companyName || email} />

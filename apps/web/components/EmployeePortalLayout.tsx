@@ -6,13 +6,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
-import {
-  Clock,
-  Element3,
-  HierarchySquare3,
-  Logout,
-  Wallet2,
-} from "iconsax-react";
+import { Clock, LayoutDashboard, LogOut, Wallet } from "lucide-react";
+import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
@@ -41,9 +36,9 @@ export function useEmployeePortal() {
 }
 
 const navigation = [
-  { href: "/portal", label: "Overview", icon: Element3 },
+  { href: "/portal", label: "Overview", icon: LayoutDashboard },
   { href: "/portal/leave", label: "Leave requests", icon: Clock },
-  { href: "/portal/payslips", label: "Payslips", icon: Wallet2 },
+  { href: "/portal/payslips", label: "Payslips", icon: Wallet },
 ];
 
 const pageTitles: Record<string, string> = {
@@ -199,11 +194,7 @@ export default function EmployeePortalLayout({
                       : "border-transparent text-muted hover-tint"
                   }`}
                 >
-                  <Icon
-                    size={18}
-                    variant={active ? "Bold" : "Linear"}
-                    color="currentColor"
-                  />
+                  <Icon size={18} strokeWidth={active ? 2.5 : 2} />
                   {label}
                 </Link>
               );
@@ -222,7 +213,7 @@ export default function EmployeePortalLayout({
               onClick={handleLogout}
               className="flex w-full items-center gap-2 border-l-4 border-transparent px-3 py-2 text-sm text-muted hover-tint"
             >
-              <Logout size={16} color="currentColor" />
+              <LogOut size={16} />
               Log out
             </button>
           </div>
@@ -245,7 +236,7 @@ export default function EmployeePortalLayout({
                 title="Log out"
                 className="flex h-8 w-8 items-center justify-center border border-line bg-surface text-muted hover-tint md:hidden"
               >
-                <Logout size={16} color="currentColor" />
+                <LogOut size={16} />
               </button>
             </div>
           </header>

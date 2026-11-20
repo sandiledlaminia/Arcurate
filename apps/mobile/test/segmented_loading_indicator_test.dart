@@ -27,12 +27,12 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 150));
     var colors = segmentColors();
-    expect(colors.first, const Color(0xFF0F7B4F));
+    expect(colors.first, const Color(0xFF8B5CF6));
     expect(colors.skip(1), everyElement(inactiveColor));
 
     await tester.pump(const Duration(milliseconds: 1050));
     colors = segmentColors();
-    expect(colors, everyElement(const Color(0xFF0F7B4F)));
+    expect(colors, everyElement(const Color(0xFF8B5CF6)));
 
     await tester.pump(const Duration(milliseconds: 150));
     expect(segmentColors(), everyElement(inactiveColor));
