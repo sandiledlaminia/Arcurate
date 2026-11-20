@@ -501,10 +501,7 @@ export default function EmployeesPage() {
                 disabled={saving || !tenantId}
               >
                 {saving ? (
-                  <span className="inline-flex items-center gap-2">
-                    <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
-                    Saving...
-                  </span>
+                  <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
                 ) : (
                   "Save employee"
                 )}
@@ -650,10 +647,7 @@ export default function EmployeesPage() {
                     }
                   >
                     {emailSaving ? (
-                      <span className="inline-flex items-center gap-2">
-                        <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
-                        Saving...
-                      </span>
+                      <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
                     ) : (
                       "Save work email"
                     )}

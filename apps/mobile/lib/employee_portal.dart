@@ -888,14 +888,7 @@ class _LeavePageState extends State<LeavePage> {
                           ),
                           onPressed: _saving ? null : _submit,
                           child: _saving
-                              ? const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    SegmentedLoadingIndicator(segmentSize: 2),
-                                    SizedBox(width: 8),
-                                    Text('Submitting...'),
-                                  ],
-                                )
+                          ? const SegmentedLoadingIndicator(segmentSize: 2)
                               : const Text('Submit request'),
                         ),
                       ),
@@ -1861,18 +1854,17 @@ class _MessageCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (isLoading) ...[
-              const Center(child: SegmentedLoadingIndicator(segmentSize: 4)),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              message,
-              style: TextStyle(
-                color: isError
-                    ? Theme.of(context).colorScheme.error
-                    : Theme.of(context).colorScheme.secondary,
+            if (isLoading)
+              const Center(child: SegmentedLoadingIndicator(segmentSize: 4))
+            else
+              Text(
+                message,
+                style: TextStyle(
+                  color: isError
+                      ? Theme.of(context).colorScheme.error
+                      : Theme.of(context).colorScheme.secondary,
+                ),
               ),
-            ),
           ],
         ),
       ),

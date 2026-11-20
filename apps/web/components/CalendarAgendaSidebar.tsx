@@ -227,12 +227,11 @@ export default function CalendarAgendaSidebar({
         </div>
         <div className="px-4">
           {loading && (
-            <div className="flex items-center gap-3 py-4 text-sm text-muted">
+            <div className="flex justify-center py-4">
               <SegmentedLoadingIndicator
                 label="Loading the agenda"
                 segmentSize={6}
               />
-              <span>Loading the agenda...</span>
             </div>
           )}
           {!loading && selectedDayItems.length === 0 && (
@@ -262,12 +261,11 @@ export default function CalendarAgendaSidebar({
         </div>
         <div className="px-4">
           {loading && (
-            <div className="flex items-center gap-3 py-4 text-sm text-muted">
+            <div className="flex justify-center py-4">
               <SegmentedLoadingIndicator
                 label="Loading upcoming items"
                 segmentSize={6}
               />
-              <span>Loading upcoming items...</span>
             </div>
           )}
           {!loading && upcomingItems.length === 0 && (

@@ -17,7 +17,7 @@ import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 
 type PortalIdentity = {
   uid: string;
@@ -161,12 +161,7 @@ export default function EmployeePortalLayout({
   }
 
   if (loading) {
-    return (
-      <main className="flex items-center gap-3 p-8 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading your portal" />
-        <span>Loading your portal...</span>
-      </main>
-    );
+    return <ScreenLoading label="Loading your portal" />;
   }
 
   if (!identity) {

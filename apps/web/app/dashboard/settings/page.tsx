@@ -14,6 +14,7 @@ import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { useRouter } from "next/navigation";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import ScreenLoading from "@/components/ScreenLoading";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db, storage } from "@/lib/firebase";
 import {
@@ -191,10 +192,7 @@ function SaveButton({ saving, label = "Save changes" }: { saving: boolean; label
   return (
     <button type="submit" className={buttonPrimary} disabled={saving}>
       {saving ? (
-        <span className="inline-flex items-center gap-2">
-          <SegmentedLoadingIndicator label="Saving settings" segmentSize={3} />
-          Saving...
-        </span>
+        <SegmentedLoadingIndicator label="Saving settings" segmentSize={3} />
       ) : (
         label
       )}
@@ -477,12 +475,7 @@ export default function SettingsPage() {
   const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
 
   if (pageLoading) {
-    return (
-      <main className="flex items-center gap-3 border border-line bg-surface p-8 text-sm text-muted">
-        <SegmentedLoadingIndicator label="Loading company settings" />
-        <span>Loading company settings...</span>
-      </main>
-    );
+    return <ScreenLoading label="Loading company settings" />;
   }
 
   if (pageError) {
@@ -515,9 +508,8 @@ export default function SettingsPage() {
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
       >
         {profileLoading ? (
-          <div className="flex items-center gap-3 text-sm text-muted">
+          <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading company profile" segmentSize={6} />
-            <span>Loading company profile...</span>
           </div>
         ) : profileLoadError ? (
           <p role="alert" className="text-sm text-danger">
@@ -632,9 +624,8 @@ export default function SettingsPage() {
           </p>
         </div>
         {payrollLoading ? (
-          <div className="flex items-center gap-3 text-sm text-muted">
+          <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading payroll settings" segmentSize={6} />
-            <span>Loading payroll settings...</span>
           </div>
         ) : payrollLoadError ? (
           <p role="alert" className="text-sm text-danger">
@@ -860,9 +851,8 @@ export default function SettingsPage() {
         description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
       >
         {calendarLoading ? (
-          <div className="flex items-center gap-3 text-sm text-muted">
+          <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading calendar preferences" segmentSize={6} />
-            <span>Loading calendar preferences...</span>
           </div>
         ) : calendarLoadError ? (
           <p role="alert" className="text-sm text-danger">
