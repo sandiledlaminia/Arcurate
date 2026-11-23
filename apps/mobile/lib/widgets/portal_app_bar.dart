@@ -1,23 +1,22 @@
+import 'package:iconsax_plus/iconsax_plus.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'employee_avatar.dart';
 
 class PortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   const PortalAppBar({
     super.key,
-    required this.title,
-    required this.companyName,
     required this.notification,
     required this.onToggleTheme,
-    required this.onLogout,
-    this.avatar,
+    required this.onOpenProfile,
+    this.profilePhotoPath,
   });
 
-  final String title;
-  final String companyName;
   final Widget notification;
-  final Widget? avatar;
+  final String? profilePhotoPath;
   final VoidCallback onToggleTheme;
-  final VoidCallback onLogout;
+  final VoidCallback onOpenProfile;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + 1);
@@ -25,76 +24,62 @@ class PortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return AppBar(
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (companyName.isNotEmpty)
-            Text(
-              companyName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.secondary,
-                fontSize: 12,
-                fontWeight: FontWeight.normal,
-              ),
-            ),
-        ],
-      ),
+      titleSpacing: 16,
+      title: const _BrandLogo(),
       actions: [
-        IconButtonTheme(
-          data: IconButtonThemeData(
-            style: IconButton.styleFrom(
-              minimumSize: const Size(32, 32),
-              fixedSize: const Size(32, 32),
-              padding: EdgeInsets.zero,
-              tapTargetSize: MaterialTapTargetSize.padded,
-              iconSize: 16,
-              foregroundColor: scheme.secondary,
-              backgroundColor: scheme.surface,
-              shape: RoundedRectangleBorder(
-                side: BorderSide(color: scheme.outline),
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              notification,
-              ?avatar,
-              IconButton(
-                tooltip: 'Toggle theme',
-                onPressed: onToggleTheme,
-                icon: Icon(
-                  theme.brightness == Brightness.light
-                      ? LucideIcons.moon
-                      : LucideIcons.sun,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Log out',
-                onPressed: onLogout,
-                icon: const Icon(LucideIcons.logOut),
-              ),
-              const SizedBox(width: 8),
-            ],
+        notification,
+        IconButton(
+          tooltip: 'Toggle theme',
+          onPressed: onToggleTheme,
+          icon: Icon(
+            theme.brightness == Brightness.light
+                ? LucideIcons.moon
+                : LucideIcons.sun,
           ),
         ),
+        IconButton(
+          tooltip: 'Profile',
+          onPressed: onOpenProfile,
+          icon: EmployeeAvatar(path: profilePhotoPath, radius: 14),
+        ),
+        const SizedBox(width: 4),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(color: theme.dividerColor, height: 1),
+      ),
+    );
+  }
+}
+
+class _BrandLogo extends StatelessWidget {
+  const _BrandLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Align(
+      alignment: Alignment.centerLeft,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(IconsaxPlusBold.hierarchy_square_3, size: 26),
+            SizedBox(width: 8),
+            Text(
+              'arcurate',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

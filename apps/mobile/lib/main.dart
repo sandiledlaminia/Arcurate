@@ -13,6 +13,7 @@ import 'attendance.dart';
 import 'employee_portal.dart';
 import 'firebase_options.dart';
 import 'sign_in_validation.dart';
+import 'widgets/app_fields.dart';
 import 'widgets/particle_background.dart';
 import 'widgets/segmented_loading_indicator.dart';
 
@@ -125,24 +126,96 @@ ThemeData _buildTheme(Brightness brightness) {
       ),
     ),
     dividerTheme: DividerThemeData(color: scheme.outline, thickness: 1),
+    // Mirrors the web `.field` class: square, thin border, 44px tall, 14px text.
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: isDark ? const Color(0xFF111214) : const Color(0xFFF5F5F5),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: scheme.outline),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      hintStyle: TextStyle(
+        color: scheme.secondary.withValues(alpha: 0.7),
+        fontSize: 14,
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: scheme.outline),
+      errorStyle: TextStyle(color: scheme.error, fontSize: 12),
+      border: _fieldBorder(scheme.outline),
+      enabledBorder: _fieldBorder(scheme.outline),
+      disabledBorder: _fieldBorder(scheme.outline.withValues(alpha: 0.55)),
+      focusedBorder: _fieldBorder(scheme.primary, width: 2),
+      errorBorder: _fieldBorder(scheme.error),
+      focusedErrorBorder: _fieldBorder(scheme.error, width: 2),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: _squareBorder(scheme.outline),
+      titleTextStyle: TextStyle(
+        color: scheme.onSurface,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: _squareBorder(scheme.outline),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: scheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: _squareBorder(scheme.outline),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(shape: const RoundedRectangleBorder()),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: const RoundedRectangleBorder(),
+        side: BorderSide(color: scheme.outline),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(shape: const RoundedRectangleBorder()),
+    ),
+    // The selected destination uses the light grey primary, never black.
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: isDark
+          ? const Color(0xFF111214)
+          : const Color(0xFFF5F5F5),
+      indicatorColor: scheme.primary.withValues(alpha: 0.14),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.secondary,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontSize: 12,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w600
+              : FontWeight.w500,
+          color: states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.secondary,
+        ),
       ),
     ),
   );
 }
+
+OutlineInputBorder _fieldBorder(Color color, {double width = 1}) =>
+    OutlineInputBorder(
+      borderRadius: BorderRadius.zero,
+      borderSide: BorderSide(color: color, width: width),
+    );
+
+RoundedRectangleBorder _squareBorder(Color color) => RoundedRectangleBorder(
+  borderRadius: BorderRadius.zero,
+  side: BorderSide(color: color),
+);
 
 class AuthGate extends StatefulWidget {
   const AuthGate({
@@ -446,23 +519,19 @@ class _SignInPageState extends State<SignInPage> {
                                   ),
                                 ),
                                 const SizedBox(height: 24),
-                                TextFormField(
+                                AppTextField(
+                                  label: 'Email',
                                   controller: _emailController,
                                   keyboardType: TextInputType.emailAddress,
                                   autofillHints: const [AutofillHints.username],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Email',
-                                  ),
                                   validator: validateSignInEmail,
                                 ),
-                                const SizedBox(height: 12),
-                                TextFormField(
+                                const SizedBox(height: 14),
+                                AppTextField(
+                                  label: 'Password',
                                   controller: _passwordController,
                                   obscureText: true,
                                   autofillHints: const [AutofillHints.password],
-                                  decoration: const InputDecoration(
-                                    labelText: 'Password',
-                                  ),
                                   validator: (value) =>
                                       value == null || value.isEmpty
                                       ? 'Enter your password.'

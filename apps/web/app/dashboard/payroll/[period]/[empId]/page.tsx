@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -160,10 +161,12 @@ function PayslipView() {
           <tr>
             <td className="w-40 border-r border-line p-3 align-middle">
               {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={logoUrl}
                   alt={`${companyName} logo`}
+                  width={128}
+                  height={64}
+                  unoptimized
                   className="h-16 w-32 object-contain"
                 />
               ) : (

@@ -12,7 +12,9 @@ import {
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { Card, Field, buttonPrimary } from "@/components/ui";
+
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ScreenLoading from "@/components/ScreenLoading";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -529,10 +531,12 @@ export default function SettingsPage() {
             <div className="flex flex-wrap items-end gap-4">
               <div className="flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
                 {logoPreview ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={logoPreview}
                     alt="Company logo preview"
+                    width={128}
+                    height={96}
+                    unoptimized
                     className="h-full w-full object-contain p-2"
                   />
                 ) : (

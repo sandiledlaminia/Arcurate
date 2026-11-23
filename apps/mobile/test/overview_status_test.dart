@@ -45,7 +45,7 @@ void main() {
 
   test('payslip status checks the current month, not an older payslip', () {
     final now = DateTime(2026, 1, 12);
-    expect(currentPayslipSummary(['2025-12'], now), 'Not yet available');
+    expect(currentPayslipSummary(['2025-12'], now), 'Not processed');
     expect(currentPayslipSummary(['2025-12', '2026-01'], now), 'Ready to view');
   });
 }

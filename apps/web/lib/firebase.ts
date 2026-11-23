@@ -21,3 +21,8 @@ const app = getApps().length
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
+
+// By default a failing upload is retried silently for 10 minutes, which leaves
+// "Save" spinning forever. Give up after 30 seconds so the user sees an error.
+storage.maxUploadRetryTime = 30_000;
+storage.maxOperationRetryTime = 30_000;

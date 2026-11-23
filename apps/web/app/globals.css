@@ -120,6 +120,61 @@ body {
 .tone-ok { color: var(--ok); border-color: var(--ok); }
 .tone-danger { color: var(--danger); border-color: var(--danger); }
 
+/* Tinted overview cards. violet and teal match the leave and payslip cards on
+   mobile; blue and amber are the extra two. Each class sets three values the
+   stat card reads: background, border and icon colour. */
+.tint-violet {
+  --tint-bg: #ede5ff;
+  --tint-line: #d8c8f6;
+  --tint-icon: #6d3fd1;
+}
+.tint-teal {
+  --tint-bg: #dcf1ed;
+  --tint-line: #bce0d9;
+  --tint-icon: #0f766e;
+}
+.tint-blue {
+  --tint-bg: #e1ecfb;
+  --tint-line: #bfd3f2;
+  --tint-icon: #2563eb;
+}
+.tint-amber {
+  --tint-bg: #fbefd5;
+  --tint-line: #ebd59c;
+  --tint-icon: #b45309;
+}
+:root[data-theme="dark"] .tint-violet {
+  --tint-bg: #32254a;
+  --tint-line: #604b85;
+  --tint-icon: #b79cf2;
+}
+:root[data-theme="dark"] .tint-teal {
+  --tint-bg: #1f393a;
+  --tint-line: #3b6763;
+  --tint-icon: #5fd0c4;
+}
+:root[data-theme="dark"] .tint-blue {
+  --tint-bg: #1e2d45;
+  --tint-line: #3d5a8a;
+  --tint-icon: #7ab0ff;
+}
+:root[data-theme="dark"] .tint-amber {
+  --tint-bg: #3d2f17;
+  --tint-line: #7a5c25;
+  --tint-icon: #f2b24c;
+}
+.stat-card {
+  background-color: var(--tint-bg);
+  border-color: var(--tint-line);
+}
+.stat-icon {
+  color: var(--tint-icon);
+  border-color: var(--tint-line);
+}
+.stat-card .text-muted {
+  color: color-mix(in srgb, var(--text) 70%, var(--tint-bg));
+}
+
 /* ================= Form fields ================= */
 /* The :is(...) list means: apply this to our .field class AND to the
    inputs on older pages (they carry the class "border"), so everything
