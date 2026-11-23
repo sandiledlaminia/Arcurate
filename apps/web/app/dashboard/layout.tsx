@@ -35,6 +35,7 @@ const navGroups = [
     items: [
       { href: "/dashboard/employees", label: "Users", icon: Users },
       { href: "/dashboard/leave", label: "Leave & Day Offs", icon: Clock },
+      { href: "/dashboard/attendance", label: "Attendance", icon: Clock },
       { href: "/dashboard/recruitment", label: "Recruitment", icon: Briefcase },
       { href: "/dashboard/performance", label: "Performance", icon: ChartColumn },
     ],
@@ -124,6 +125,7 @@ function getPageTitle(pathname: string) {
   }
 
   const titles: Record<string, string> = {
+    attendance: "Attendance",
     calendar: "Company calendar",
     documents: "Documents",
     leave: "Leave & Day Offs",
