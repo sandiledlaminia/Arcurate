@@ -7,8 +7,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'employee_storage.dart';
+import 'overview_status.dart';
 import 'payslip_pdf.dart';
 import 'widgets/segmented_loading_indicator.dart';
 
@@ -69,7 +71,7 @@ class _EmployeePortalState extends State<EmployeePortal> {
   Widget build(BuildContext context) {
     final identity = widget.identity;
     final pages = <Widget>[
-      OverviewPage(identity: identity, onNavigate: _selectTab),
+      OverviewPage(identity: identity),
       if (_visitedTabs.contains(1))
         LeavePage(identity: identity)
       else
@@ -91,10 +93,14 @@ class _EmployeePortalState extends State<EmployeePortal> {
             Text(
               const ['My portal', 'Leave requests', 'Payslips'][_selectedIndex],
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             if (identity.companyName.isNotEmpty)
               Text(
                 identity.companyName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.secondary,
                   fontSize: 12,
@@ -104,6 +110,7 @@ class _EmployeePortalState extends State<EmployeePortal> {
           ],
         ),
         actions: [
+          _NotificationButton(identity: identity),
           if (identity.profilePhotoPath != null)
             Padding(
               padding: const EdgeInsets.only(right: 4),
@@ -169,18 +176,334 @@ class _EmployeePortalState extends State<EmployeePortal> {
   }
 }
 
-class OverviewPage extends StatelessWidget {
-  const OverviewPage({
-    super.key,
-    required this.identity,
-    required this.onNavigate,
-  });
+class _PortalNotification {
+  const _PortalNotification(this.id, this.message, this.date);
+  final String id;
+  final String message;
+  final DateTime date;
+}
 
+class _NotificationButton extends StatefulWidget {
+  const _NotificationButton({required this.identity});
   final EmployeeIdentity identity;
-  final ValueChanged<int> onNavigate;
+
+  @override
+  State<_NotificationButton> createState() => _NotificationButtonState();
+}
+
+class _NotificationButtonState extends State<_NotificationButton> {
+  late final Future<SharedPreferences> _preferences;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _leave;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _events;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _payslips;
+  Set<String>? _seen;
+
+  String get _preferenceKey =>
+      'notifications:${widget.identity.uid}:${widget.identity.tenantId}:${widget.identity.employeeId}';
+
+  @override
+  void initState() {
+    super.initState();
+    final identity = widget.identity;
+    final tenant = FirebaseFirestore.instance
+        .collection('tenants')
+        .doc(identity.tenantId);
+    _preferences = SharedPreferences.getInstance();
+    _leave = tenant
+        .collection('leaveRequests')
+        .where('employeeId', isEqualTo: identity.employeeId)
+        .snapshots();
+    _events = tenant.collection('calendarEvents').snapshots();
+    _payslips = FirebaseFirestore.instance
+        .collectionGroup('payslips')
+        .where('employeeId', isEqualTo: identity.employeeId)
+        .where('tenantId', isEqualTo: identity.tenantId)
+        .orderBy('period', descending: true)
+        .snapshots();
+  }
+
+  DateTime _timestamp(Map<String, dynamic> data, String field) {
+    final value = data[field];
+    if (value is! Timestamp) {
+      throw FormatException('Missing or invalid $field.');
+    }
+    return value.toDate();
+  }
+
+  List<_PortalNotification> _notifications(
+    QuerySnapshot<Map<String, dynamic>> leave,
+    QuerySnapshot<Map<String, dynamic>> events,
+    QuerySnapshot<Map<String, dynamic>> payslips,
+  ) {
+    final items = <_PortalNotification>[];
+    for (final doc in leave.docs) {
+      final data = doc.data();
+      final status = data['status'];
+      if (status != 'approved' && status != 'declined') continue;
+      final request = LeaveRequest.fromDocument(doc);
+      items.add(
+        _PortalNotification(
+          'leave:${doc.id}:$status',
+          '${_leaveTypeLabel(request.leaveType)} request $status',
+          _timestamp(data, 'reviewedAt'),
+        ),
+      );
+    }
+    for (final doc in events.docs) {
+      final event = _AgendaEntry.fromDocument(doc);
+      items.add(
+        _PortalNotification(
+          'event:${doc.id}',
+          'Company event: ${event.title}',
+          _timestamp(doc.data(), 'createdAt'),
+        ),
+      );
+    }
+    for (final doc in payslips.docs) {
+      final data = doc.data();
+      final period = data['period'];
+      if (period is! String ||
+          !RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(period)) {
+        throw const FormatException('Invalid payslip period.');
+      }
+      final date = DateTime(
+        int.parse(period.substring(0, 4)),
+        int.parse(period.substring(5)),
+      );
+      items.add(
+        _PortalNotification(
+          'payslip:${doc.reference.path}',
+          '${_payslipPeriodFormatter.format(date)} payslip is ready',
+          _timestamp(data, 'createdAt'),
+        ),
+      );
+    }
+    items.sort((a, b) => b.date.compareTo(a.date));
+    return items;
+  }
+
+  Future<void> _open(
+    SharedPreferences preferences,
+    List<_PortalNotification> items,
+  ) async {
+    final previous =
+        _seen ??
+        preferences.getStringList(_preferenceKey)?.toSet() ??
+        <String>{};
+    final next = {...previous, ...items.map((item) => item.id)};
+    try {
+      final saved = await preferences.setStringList(
+        _preferenceKey,
+        next.toList(),
+      );
+      if (!saved) throw StateError('Could not save notification read state.');
+      if (!mounted) return;
+      setState(() => _seen = next);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not mark notifications as read: $error')),
+      );
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Notifications'),
+        content: SizedBox(
+          width: 360,
+          child: items.isEmpty
+              ? const Text('No notifications yet.')
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.message),
+                      subtitle: Text(_dateFormatter.format(item.date)),
+                      trailing: previous.contains(item.id)
+                          ? null
+                          : const Icon(LucideIcons.dot),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorButton(String message) => IconButton(
+    tooltip: 'Notification error',
+    icon: const Icon(LucideIcons.bellOff),
+    onPressed: () => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Notifications unavailable'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<SharedPreferences>(
+      future: _preferences,
+      builder: (context, preferences) {
+        if (preferences.hasError) {
+          return _errorButton(
+            'Could not load notification read state: ${preferences.error}',
+          );
+        }
+        if (!preferences.hasData) {
+          return const IconButton(
+            onPressed: null,
+            icon: Icon(LucideIcons.bell),
+          );
+        }
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _leave,
+          builder: (context, leave) {
+            if (leave.hasError) {
+              return _errorButton(
+                'Could not load leave notifications: ${leave.error}',
+              );
+            }
+            if (!leave.hasData) {
+              return const IconButton(
+                onPressed: null,
+                icon: Icon(LucideIcons.bell),
+              );
+            }
+            return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _events,
+              builder: (context, events) {
+                if (events.hasError) {
+                  return _errorButton(
+                    'Could not load company notifications: ${events.error}',
+                  );
+                }
+                if (!events.hasData) {
+                  return const IconButton(
+                    onPressed: null,
+                    icon: Icon(LucideIcons.bell),
+                  );
+                }
+                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _payslips,
+                  builder: (context, payslips) {
+                    if (payslips.hasError) {
+                      return _errorButton(
+                        'Could not load payslip notifications: ${payslips.error}',
+                      );
+                    }
+                    if (!payslips.hasData) {
+                      return const IconButton(
+                        onPressed: null,
+                        icon: Icon(LucideIcons.bell),
+                      );
+                    }
+                    try {
+                      final items = _notifications(
+                        leave.data!,
+                        events.data!,
+                        payslips.data!,
+                      );
+                      final seen =
+                          _seen ??
+                          preferences.data!
+                              .getStringList(_preferenceKey)
+                              ?.toSet() ??
+                          <String>{};
+                      final unread = items.any(
+                        (item) => !seen.contains(item.id),
+                      );
+                      return IconButton(
+                        tooltip: unread
+                            ? 'Notifications (new)'
+                            : 'Notifications',
+                        onPressed: () => _open(preferences.data!, items),
+                        icon: Badge(
+                          isLabelVisible: unread,
+                          smallSize: 8,
+                          child: const Icon(LucideIcons.bell),
+                        ),
+                      );
+                    } on FormatException catch (error) {
+                      return _errorButton(
+                        'Could not read notifications: ${error.message}',
+                      );
+                    }
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class OverviewPage extends StatefulWidget {
+  const OverviewPage({super.key, required this.identity});
+
+  final EmployeeIdentity identity;
+
+  @override
+  State<OverviewPage> createState() => _OverviewPageState();
+}
+
+class _OverviewPageState extends State<OverviewPage> {
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _leaveStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _eventStream;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _payslipsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    final identity = widget.identity;
+    final tenant = FirebaseFirestore.instance
+        .collection('tenants')
+        .doc(identity.tenantId);
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    _leaveStream = tenant
+        .collection('leaveRequests')
+        .where('employeeId', isEqualTo: identity.employeeId)
+        .where('status', isEqualTo: 'approved')
+        .where('endDate', isGreaterThanOrEqualTo: today)
+        .orderBy('endDate')
+        .snapshots();
+    _eventStream = tenant
+        .collection('calendarEvents')
+        .where('endDate', isGreaterThanOrEqualTo: today)
+        .orderBy('endDate')
+        .snapshots();
+    _payslipsStream = FirebaseFirestore.instance
+        .collectionGroup('payslips')
+        .where('employeeId', isEqualTo: identity.employeeId)
+        .where('tenantId', isEqualTo: identity.tenantId)
+        .orderBy('period', descending: true)
+        .snapshots();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final identity = widget.identity;
     final firstName = identity.employeeName.trim().split(RegExp(r'\s+')).first;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
@@ -208,22 +531,15 @@ class OverviewPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        PortalActionCard(
-          icon: LucideIcons.calendar,
-          title: 'Request time off',
-          description:
-              'Submit leave dates and follow each request as it is reviewed.',
-          action: 'Open leave requests',
-          onTap: () => onNavigate(1),
-        ),
-        const SizedBox(height: 12),
-        PortalActionCard(
-          icon: LucideIcons.wallet,
-          title: 'View payslips',
-          description:
-              'Review finalized payslips and save a copy for your records.',
-          action: 'Open payslips',
-          onTap: () => onNavigate(2),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _leaveSummary()),
+              const SizedBox(width: 12),
+              Expanded(child: _payslipSummary()),
+            ],
+          ),
         ),
         const SizedBox(height: 28),
         const Text(
@@ -233,6 +549,134 @@ class OverviewPage extends StatelessWidget {
         const SizedBox(height: 12),
         _Agenda(identity: identity),
       ],
+    );
+  }
+
+  Widget _leaveSummary() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _leaveStream,
+      builder: (context, leave) {
+        if (leave.hasError) {
+          return _summaryCard(
+            'Leave',
+            'Could not load leave: ${leave.error}',
+            true,
+          );
+        }
+        if (!leave.hasData) return _summaryCard('Leave', 'Loading...', true);
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _eventStream,
+          builder: (context, events) {
+            if (events.hasError) {
+              return _summaryCard(
+                'Leave',
+                'Could not load holidays: ${events.error}',
+                true,
+              );
+            }
+            if (!events.hasData) {
+              return _summaryCard('Leave', 'Loading...', true);
+            }
+            try {
+              final days = <UpcomingDay>[
+                ...leave.data!.docs
+                    .map(LeaveRequest.fromDocument)
+                    .map(
+                      (request) => UpcomingDay(
+                        label: _leaveTypeLabel(request.leaveType),
+                        start: _parseDate(request.startDate),
+                        end: _parseDate(request.endDate),
+                      ),
+                    ),
+                ...events.data!.docs
+                    .map(_AgendaEntry.fromDocument)
+                    .where((event) => event.status == 'holiday')
+                    .map(
+                      (event) => UpcomingDay(
+                        label: 'Holiday: ${event.title}',
+                        start: _parseDate(event.startDate),
+                        end: _parseDate(event.endDate),
+                      ),
+                    ),
+              ];
+              return _summaryCard(
+                'Leave',
+                upcomingDaySummary(days, DateTime.now()),
+                true,
+              );
+            } on FormatException catch (error) {
+              return _summaryCard(
+                'Leave',
+                'Could not read agenda: ${error.message}',
+                true,
+              );
+            }
+          },
+        );
+      },
+    );
+  }
+
+  Widget _payslipSummary() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _payslipsStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _summaryCard(
+            'Payslip',
+            'Could not load payslips: ${snapshot.error}',
+            false,
+          );
+        }
+        if (!snapshot.hasData) {
+          return _summaryCard('Payslip', 'Loading...', false);
+        }
+        final periods = <String>[];
+        for (final document in snapshot.data!.docs) {
+          final period = document.data()['period'];
+          if (period is! String ||
+              !RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(period)) {
+            return _summaryCard(
+              'Payslip',
+              'Could not read payslip period.',
+              false,
+            );
+          }
+          periods.add(period);
+        }
+        return _summaryCard(
+          'Payslip',
+          '${_payslipPeriodFormatter.format(DateTime.now())}\n${currentPayslipSummary(periods, DateTime.now())}',
+          false,
+        );
+      },
+    );
+  }
+
+  Widget _summaryCard(String title, String description, bool isLeave) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isLeave
+            ? (dark ? const Color(0xFF32254A) : const Color(0xFFEDE5FF))
+            : (dark ? const Color(0xFF1F393A) : const Color(0xFFDCF1ED)),
+        border: Border.all(
+          color: isLeave
+              ? (dark ? const Color(0xFF604B85) : const Color(0xFFD8C8F6))
+              : (dark ? const Color(0xFF3B6763) : const Color(0xFFBCE0D9)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(isLeave ? LucideIcons.calendar : LucideIcons.wallet, size: 20),
+          const SizedBox(height: 12),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 5),
+          Text(description, style: const TextStyle(fontSize: 12, height: 1.4)),
+        ],
+      ),
     );
   }
 }
@@ -462,69 +906,6 @@ class _AgendaCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class PortalActionCard extends StatelessWidget {
-  const PortalActionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.action,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final String action;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.none,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 24),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                description,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.secondary,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    action,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const Icon(LucideIcons.arrowRight, size: 18),
-                ],
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -885,7 +1266,7 @@ class _LeavePageState extends State<LeavePage> {
                           ),
                           onPressed: _saving ? null : _submit,
                           child: _saving
-                          ? const SegmentedLoadingIndicator(segmentSize: 2)
+                              ? const SegmentedLoadingIndicator(segmentSize: 2)
                               : const Text('Submit request'),
                         ),
                       ),

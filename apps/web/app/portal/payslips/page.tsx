@@ -19,7 +19,7 @@ import {
 } from "@/lib/payroll/downloadPayslip";
 
 type Payslip = PayslipPdfData & {
-  id: string;
+  documentPath: string;
   employeeId: string;
   tenantId: string;
   period: string;
@@ -60,8 +60,8 @@ export default function EmployeePayslipsPage() {
       (snapshot) => {
         setPayslips(
           snapshot.docs.map((item) => ({
-            id: item.id,
-            ...(item.data() as Omit<Payslip, "id">),
+            ...(item.data() as Omit<Payslip, "documentPath">),
+            documentPath: item.ref.path,
           }))
         );
         setError("");
@@ -114,7 +114,7 @@ export default function EmployeePayslipsPage() {
       )}
       <div className="space-y-4">
         {payslips.map((payslip) => (
-          <Card key={payslip.id}>
+          <Card key={payslip.documentPath}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold">

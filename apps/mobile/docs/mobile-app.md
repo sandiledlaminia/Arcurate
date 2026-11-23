@@ -8,17 +8,25 @@ in the web app.
 ## Employee features
 
 - **Sign-in:** Firebase email/password authentication. Access requires a
-  verified email and an active employee profile linked to the account.
-- **Overview:** Employee and company details, upcoming company calendar events,
-  and approved future leave.
+  verified email and an active employee profile linked to the account. The
+  centered sign-in screen shares the web branding and particle background;
+  particles react to touch and respect reduced-motion settings.
+- **Overview:** Employee and company details, compact read-only summaries of
+  approved leave and public holidays and the current month's payslip, plus
+  upcoming company calendar events. No off-day schedule is inferred.
+- **Notifications:** The header shows in-app notifications for reviewed leave,
+  finalized payslips, and new company calendar events. Opening the list marks
+  the displayed items read on that device, per employee; existing records
+  initially appear unread. This is not a push notification or an app-release
+  feed, and read state does not sync between devices.
 - **Leave requests:** View request history and submit annual, sick, or other
   leave with a date range, reason, and optional PDF/JPEG/PNG attachment up to
   5 MB. New requests are saved as `pending` and appear in the live request list.
 - **Profile photo:** View the signed-in employee's photo from Firebase Storage.
 - **Payslips:** View finalized payslips, pay breakdowns, and example-rate
   warnings. The download action opens the platform print/save PDF flow.
-- **Appearance:** Toggle between light and dark themes; sign out from the
-  portal header.
+- **Appearance:** Dark theme is the default; toggle between light and dark
+  themes and sign out from the portal header.
 
 The app does not create employee accounts. Accounts and employee-to-tenant
 links are managed by the web app.
@@ -136,6 +144,7 @@ employee because uploads are production data.
   upload/delete, and authenticated file reads.
 - `lib/widgets/segmented_loading_indicator.dart` — reusable 10-square loading
   indicator; segments fill in order and loop until the operation completes.
+- `lib/widgets/particle_background.dart` — touch-reactive sign-in background.
 - `iconsax_plus` — used only for the Arcurate logo mark in the app bar.
 - `lucide_icons_flutter` — Lucide icons for all other UI icons and actions.
   The bottom navigation uses a rounded,
@@ -158,8 +167,9 @@ employee because uploads are production data.
 6. Only an active employee with a valid profile reaches `EmployeePortal`.
 
 The portal's `IndexedStack` contains Overview, Leave, and Payslips tabs. Leave
-and Payslips are created on first visit, so their Firestore streams do not load
-until needed; visited tabs stay mounted to preserve form and expansion state.
+and Payslips are created on first visit; visited tabs stay mounted to preserve
+form and expansion state. The overview and notification icon also subscribe to
+the employee's leave and payslip data and the company calendar.
 History rows are built as they scroll into view. Theme selection and the
 selected tab are in-memory only; neither is persisted across app restarts.
 Firebase stream errors and data-format errors are shown in the UI rather than
@@ -177,12 +187,12 @@ replaced with sample data.
 | `AuthGate` | Keeps one auth stream for the lifetime of the gate and routes auth states to sign-in, email verification, or profile loading. |
 | `EmployeeProfileGate` / `_EmployeeProfileGateState` | Loads employee identity once, shows progress/errors, and retries profile reads. |
 | `loadEmployeeIdentity(User)` | Reads the signed-in user's link, active employee, and tenant/company name. |
-| `SignInPage` / `_SignInPageState` | Owns the form/controllers; validates email syntax locally and maps Firebase sign-in failures to clear, account-enumeration-safe messages. |
+| `SignInPage` / `_SignInPageState` | Shows the brand and particle background, owns the form/controllers, validates email syntax locally, and maps Firebase sign-in failures to clear, account-enumeration-safe messages. |
 | `EmailVerificationPage` / `_EmailVerificationPageState` | `_sendVerification()` resends the email; `_checkVerification()` reloads the Firebase user/token and lets `AuthGate` advance when verified. |
 | `_LoadingScreen` | Shared blocking progress UI. |
 | `_ErrorScreen` | Shared profile/auth error UI with optional retry and sign-out actions. |
 | `_InlineMessage` | Shared inline success/error text for sign-in and verification. |
-| `_portalAppBar()` | Shared branded header and theme control for signed-out/verification screens. |
+| `_portalAppBar()` | Branded header and theme control for the verification screen. |
 
 `loadEmployeeIdentity()` expects `users/{uid}` to contain string `tenantId` and
 `employeeId`; the employee document must have `status == "active"` plus string
@@ -195,11 +205,11 @@ profile is an error, not a demo fallback.
 | --- | --- |
 | `EmployeeIdentity` | Immutable identity passed from the auth/profile gate to portal screens, including the optional profile-photo Storage path. |
 | `EmployeePortal` / `_EmployeePortalState` | Owns the selected tab, top bar, sign-out action, and bottom navigation. |
-| `OverviewPage` | Shows the personalized greeting and shortcuts to Leave/Payslips. |
+| `OverviewPage` | Shows the personalized greeting and read-only leave/holiday and current-month payslip summaries. Navigation remains in the bottom bar. |
+| `_NotificationButton` | Lists leave decisions, payslips, and company events; stores read identifiers locally per employee. |
 | `_Agenda` / `_AgendaState` | Subscribes to employee leave and upcoming company calendar streams, keeps only approved future leave, combines/sorts entries by start date, and shows up to four. |
 | `_AgendaEntry` | Normalizes a leave request or company event for the agenda. |
 | `_AgendaCard` | Displays agenda title, dates, and status/category. |
-| `PortalActionCard` | Reusable tappable overview shortcut card. |
 | `LeavePage` / `_LeavePageState` | Owns the live leave stream, reason controller, and selected `PlatformFile`; `_pickDate()` and `_pickAttachment()` gather validated input, `_submit()` uploads an optional attachment then writes the request, and local state drives progress/feedback. |
 | `_DateField` | Read-only date-picker field used by the leave form. |
 | `LeaveRequest` | Parses and validates a Firestore leave-request document and optional attachment metadata. |
@@ -340,7 +350,8 @@ conditions; do not rely on client UI checks for access control.
 provide Firebase access; `file_picker` selects optional leave documents;
 `material_ui` supplies the Flutter UI API used by this project; `intl` formats
 dates and currency; `pdf` builds payslip documents; and `printing` opens the
-native print/save UI.
+native print/save UI. `shared_preferences` stores notification read state
+locally on the device.
 
 Run `flutter analyze` and `flutter test` after code changes. The current unit
 tests cover the payslip model/PDF bytes and attachment validation. Auth,

@@ -11,6 +11,7 @@ import 'employee_storage.dart';
 import 'employee_portal.dart';
 import 'firebase_options.dart';
 import 'sign_in_validation.dart';
+import 'widgets/particle_background.dart';
 import 'widgets/segmented_loading_indicator.dart';
 
 Future<void> main() async {
@@ -27,7 +28,7 @@ class ArcurateApp extends StatefulWidget {
 }
 
 class _ArcurateAppState extends State<ArcurateApp> {
-  ThemeMode _themeMode = ThemeMode.light;
+  ThemeMode _themeMode = ThemeMode.dark;
 
   void _toggleTheme() {
     setState(() {
@@ -313,76 +314,158 @@ class _SignInPageState extends State<SignInPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _portalAppBar(context, onToggleTheme: widget.onToggleTheme),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Employee self-service',
-                    style: TextStyle(
-                      color: Color(0xFF71717A),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+      body: ParticleBackground(
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 56, 24, 56),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 384),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                IconsaxPlusBold.hierarchy_square_3,
+                                color: Color(0xFF8B5CF6),
+                                size: 30,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'arcurate',
+                                style: TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'For seamless, spot on & accurate Operations for your business.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.secondary,
+                            fontSize: 14,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                          ),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  'Employee self-service',
+                                  style: TextStyle(
+                                    color: Color(0xFF71717A),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Log in',
+                                  style: TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Use your employee account to access your portal.',
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                TextFormField(
+                                  controller: _emailController,
+                                  keyboardType: TextInputType.emailAddress,
+                                  autofillHints: const [AutofillHints.username],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Email',
+                                  ),
+                                  validator: validateSignInEmail,
+                                ),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _passwordController,
+                                  obscureText: true,
+                                  autofillHints: const [AutofillHints.password],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Password',
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.isEmpty
+                                      ? 'Enter your password.'
+                                      : null,
+                                  onFieldSubmitted: (_) => _signIn(),
+                                ),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 12),
+                                  _InlineMessage(
+                                    message: _error!,
+                                    isError: true,
+                                  ),
+                                ],
+                                const SizedBox(height: 18),
+                                SizedBox(
+                                  height: 48,
+                                  child: FilledButton(
+                                    onPressed: _isSubmitting ? null : _signIn,
+                                    style: FilledButton.styleFrom(
+                                      shape: const RoundedRectangleBorder(),
+                                    ),
+                                    child: _isSubmitting
+                                        ? const SegmentedLoadingIndicator(
+                                            segmentSize: 2,
+                                          )
+                                        : const Text('Log in'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Log in',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Use your employee account to access your portal.',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.secondary,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.username],
-                    decoration: const InputDecoration(labelText: 'Email'),
-                    validator: validateSignInEmail,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(labelText: 'Password'),
-                    validator: (value) => value == null || value.isEmpty
-                        ? 'Enter your password.'
-                        : null,
-                    onFieldSubmitted: (_) => _signIn(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    _InlineMessage(message: _error!, isError: true),
-                  ],
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: _isSubmitting ? null : _signIn,
-                      style: FilledButton.styleFrom(
-                        shape: const RoundedRectangleBorder(),
-                      ),
-                      child: _isSubmitting
-                          ? const SegmentedLoadingIndicator(segmentSize: 2)
-                          : const Text('Log in'),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              Positioned(
+                top: 4,
+                right: 8,
+                child: IconButton(
+                  tooltip: 'Toggle theme',
+                  onPressed: widget.onToggleTheme,
+                  icon: Icon(
+                    Theme.of(context).brightness == Brightness.light
+                        ? LucideIcons.moon
+                        : LucideIcons.sun,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
