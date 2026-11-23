@@ -95,11 +95,14 @@ pw.Document createPayslipPdf(
               ),
             ],
           ),
-          if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE'))
+          if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE') ||
+              payslip.ratesVersion.toUpperCase().contains('ESTIMATE'))
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 5),
               child: pw.Text(
-                'EXAMPLE RATES - not a valid payslip',
+                payslip.ratesVersion.toUpperCase().contains('EXAMPLE')
+                    ? 'EXAMPLE RATES - not a valid payslip'
+                    : 'PAYROLL ESTIMATE - verify before real pay',
                 style: pw.TextStyle(
                   fontSize: 8,
                   fontWeight: pw.FontWeight.bold,

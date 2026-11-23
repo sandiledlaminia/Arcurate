@@ -44,7 +44,8 @@ service cloud.firestore {
       let d = request.resource.data;
       return d.keys().hasAll([
           'schemaVersion', 'firstBracketUpToCents', 'secondBracketUpToCents',
-          'firstBracketRate', 'secondBracketRate', 'topBracketRate',
+          'firstBracketRate', 'secondBracketRate', 'thirdBracketUpToCents',
+          'thirdBracketRate', 'topBracketRate',
           'annualRebateCents', 'employeeContributionRate',
           'employeeContributionCeilingCents', 'employerContributionRate',
           'employerContributionCeilingCents', 'contributionBase',
@@ -52,21 +53,26 @@ service cloud.firestore {
         ])
         && d.keys().hasOnly([
           'schemaVersion', 'firstBracketUpToCents', 'secondBracketUpToCents',
-          'firstBracketRate', 'secondBracketRate', 'topBracketRate',
+          'firstBracketRate', 'secondBracketRate', 'thirdBracketUpToCents',
+          'thirdBracketRate', 'topBracketRate',
           'annualRebateCents', 'employeeContributionRate',
           'employeeContributionCeilingCents', 'employerContributionRate',
           'employerContributionCeilingCents', 'contributionBase',
           'contributionReducesTaxable', 'updatedBy', 'updatedAt'
         ])
-        && d.schemaVersion == 1
+        && d.schemaVersion == 2
         && d.firstBracketUpToCents is int
         && d.firstBracketUpToCents > 0
         && d.firstBracketUpToCents <= 100000000000
         && d.secondBracketUpToCents is int
         && d.secondBracketUpToCents > d.firstBracketUpToCents
         && d.secondBracketUpToCents <= 100000000000
+        && d.thirdBracketUpToCents is int
+        && d.thirdBracketUpToCents > d.secondBracketUpToCents
+        && d.thirdBracketUpToCents <= 100000000000
         && validRate(d.firstBracketRate)
         && validRate(d.secondBracketRate)
+        && validRate(d.thirdBracketRate)
         && validRate(d.topBracketRate)
         && d.annualRebateCents is int
         && d.annualRebateCents >= 0
@@ -257,14 +263,14 @@ service cloud.firestore {
       }
 
       match /settings/{settingsId} {
-        allow read: if (settingsId == 'payroll' && canRunPayroll(tenantId))
+        allow read: if (settingsId == 'payroll' && canManageEmployees(tenantId))
           || (
             settingsId == 'calendar'
             && (isMember(tenantId) || isEmployeeOfTenant(tenantId))
           );
         allow create, update: if (
             settingsId == 'payroll'
-            && canRunPayroll(tenantId)
+            && canManageEmployees(tenantId)
             && validPayrollSettings()
           ) || (
             settingsId == 'calendar'

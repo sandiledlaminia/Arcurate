@@ -2,7 +2,9 @@
 
 A study guide for the payroll and HR app, written so you can understand every layer and fix problems without outside help.
 
-> **Historical foundation guide:** this document describes an earlier, smaller version of the app and intentionally preserves its original learning walkthrough. The current feature inventory, security model, portal, calendar, UI, testing status, and limitations are documented in [PROJECT-GUIDE-2.md](./PROJECT-GUIDE-2.md). Read that guide whenever this one says a feature is not built or shows an older route/data model.
+> **Historical foundation guide:** this document describes an earlier, smaller version of the app and preserves its learning walkthrough. Its examples, file maps, feature lists, and decisions are not a current operational reference. Start with the [repository reading path](../../README.md) and use [PROJECT-GUIDE-2.md](./PROJECT-GUIDE-2.md) for current behavior.
+>
+> **Live-data warning:** the current apps connect to live Firebase. Starting an emulator or setting `NEXT_PUBLIC_USE_EMULATORS` does **not** redirect them. Do not follow historical emulator instructions or submit exercise data through the apps.
 
 **Last updated:** 2026-11-06
 **Status at the time of this document:** Learning build on local Firebase emulators with EXAMPLE tax rates. Not ready for real pay.
@@ -97,28 +99,10 @@ ebox/
 
 ## 4. Running the project
 
-You need **three terminals** open in the project folder. Open extra ones with the `+` icon in the VS Code terminal panel.
-
-| Terminal | Command | Purpose |
-|---|---|---|
-| 1 | `firebase emulators:start` | The fake Firebase (Auth and Firestore) |
-| 2 | `npm run dev` | The website itself |
-| 3 | `npm test` | Run the payroll tests (when you want to) |
-
-**Addresses**
-
-| Address | What it is |
-|---|---|
-| `http://localhost:3000` | Your app |
-| `http://localhost:3000/signup` | Create a company |
-| `http://localhost:4000` | Emulator dashboard (inspect users and data here) |
-
-**Important behaviours**
-
-- **Emulator data disappears when you stop the emulators.** Every fresh start means signing up again. This is normal.
-- **Restart `npm run dev` after editing `.env.local`.** Next.js only reads it at startup.
-- **Rules reload automatically** when you save `firestore.rules` while the emulators run.
-- **Stopping a terminal:** press Ctrl+C.
+The original emulator workflow is no longer configured. For current setup
+and live-data precautions, see the [web README](./README.md#getting-started)
+and [Firebase environment notes](./PROJECT-GUIDE-2.md#firebase-environment).
+Running an emulator alone does not route the app's requests to it.
 
 ---
 
@@ -201,7 +185,8 @@ A folder name in square brackets is a variable part of the address. `[period]` a
 
 ### 6.1 `.env.local`
 
-Holds your Firebase web keys as `NEXT_PUBLIC_FIREBASE_*` variables, plus `NEXT_PUBLIC_USE_EMULATORS=true`.
+Holds the Firebase web configuration as `NEXT_PUBLIC_FIREBASE_*` variables.
+The previously used `NEXT_PUBLIC_USE_EMULATORS` switch no longer has any effect.
 
 - The name must be exactly `.env.local` (leading dot), in the project root next to `package.json`.
 - No spaces around `=`, no quotes around values.
@@ -214,11 +199,11 @@ Connects the app to Firebase once, so every other file can import `auth` and `db
 
 - `getApps().length ? getApp() : initializeApp(...)` reuses an existing connection instead of connecting twice (Next.js reloads files often).
 - `auth` is for logging in and creating users. `db` is for reading and writing data.
-- The final block points both at the **emulators** when `NEXT_PUBLIC_USE_EMULATORS` is `true`. This is the safety switch that keeps test data out of your real project. Ports 9099 (Auth) and 8080 (Firestore) must match `firebase.json`.
+- The current client connects to the configured Firebase project directly; it does not connect to emulators.
 
 ### 6.3 `firebase.json`
 
-Tells Firebase which rules file to use and which emulators to start (Auth on 9099, Firestore on 8080, the UI on 4000). **An emulator not listed here will not start**. That was the cause of the "Authentication is off" problem.
+Points Firebase to the repository's rules and indexes. It no longer configures an emulator suite.
 
 ### 6.4 `firestore.rules`
 
@@ -304,7 +289,7 @@ Rounding happens **once, at the end of each calculation**, not at every step, so
 
 ### 6.11 `lib/payroll/exampleRates.ts`
 
-The single place where rates live. **All figures are EXAMPLES, not real Eswatini rates.** `RATES_LABEL` (`"EXAMPLE-RATES-NOT-FOR-REAL-PAY"`) is saved on every payslip, so you can always tell which rates produced it, and the printed payslip shows a warning when it contains "EXAMPLE". When real rates are collected, you edit this file and the engine stays unchanged.
+Defines the ERS-based default assumptions and 2026 ENPF ceiling. New payslips are marked as estimates, and old example-rate snapshots retain their warning. See the [payroll notes](README.md#payroll-estimates) for sources and limitations; saved company settings can override the defaults.
 
 ### 6.12 `lib/payroll/engine.test.ts`
 
@@ -325,7 +310,7 @@ Details worth knowing:
 - Each payslip copies the name and job title and spreads all calculated values, so it is a snapshot.
 - Limited to 400 employees per save (batches cap at 500 writes). Larger companies need several batches.
 - The default month is set in a `useEffect` using **local** time (`getFullYear`, `getMonth`). Using `toISOString()` would give UTC and pick the wrong month near midnight in Eswatini (UTC+2).
-- A permanent yellow banner warns that the rates are examples.
+- A permanent banner warns that payroll results are estimates requiring verification.
 
 ### 6.14 `app/dashboard/payroll/[period]/page.tsx`
 
@@ -419,17 +404,15 @@ How to read any error:
 - *Cause:* init stopped before linking the project.
 - *Fix:* `firebase use --add`, pick the project, alias `default`. Check `.firebaserc` now exists.
 
-**Emulator UI shows only Firestore; Authentication is off**
-- *Cause:* `auth` was missing from `firebase.json`. Emulators not listed there don't start.
-- *Fix:* add the `"auth": { "port": 9099 }` entry under `"emulators"`, restart the emulators.
+**Looking for the old emulator workflow**
+- The current app does not connect to emulators. See the [current Firebase notes](./PROJECT-GUIDE-2.md#firebase-environment).
 
 **Red mark on a page file; "cannot find module @/lib/firebase"**
 - *Cause:* `lib/firebase.ts` didn't exist. `@/` means the project root, and there is no `src` folder.
 - *Fix:* create the `lib` folder next to `app` and put `firebase.ts` in it.
 
-**`localhost:3000` shows the default Next.js page**
-- *Cause:* not an error. The home address loads `app/page.tsx`. Other pages live at their own addresses (`/signup`).
-- *Fix:* visit the right address, or edit `app/page.tsx`.
+**`localhost:3000` opens signup**
+- The home address redirects to `/signup`. Existing users can follow the login link.
 
 **`npm i -D vitest` fails with `ERESOLVE`**
 - *Cause:* two packages declare conflicting version ranges (peer dependencies).
@@ -456,9 +439,8 @@ How to read any error:
 
 ### General method for "it worked yesterday"
 
-- Are the emulators running? (Terminal 1)
+- Is the intended Firebase project configured? The current app uses live Firebase.
 - Did you restart `npm run dev` after changing `.env.local`?
-- Did the emulators restart? Their data resets, so sign up again.
 - Did you save every file? (Unsaved files show a dot on the tab.)
 - Is a brand-new account missing data? Accounts must be created through `/signup`, which creates all three records.
 
@@ -467,19 +449,23 @@ How to read any error:
 | Message | Usual cause |
 |---|---|
 | "Missing or insufficient permissions" | A rule rejected the read or write. Check the rules file is saved, you're logged into the right company, and the data passes `validEmployee()`. |
-| `auth/email-already-in-use` | That email already exists. Use another, or delete the user in the emulator UI. |
-| `auth/network-request-failed`, or the page hangs on "Loading..." | The Auth emulator isn't running or `.env.local` isn't being read. |
+| `auth/email-already-in-use` | The email already exists. Verify which account is intended; do not delete live users as a troubleshooting shortcut. |
+| `auth/network-request-failed`, or the page hangs on "Loading..." | Check connectivity and the Firebase configuration in `.env.local`. |
 | "The query requires an index" | Firestore needs an index. The error contains a link to create it. |
 
 ---
 
 ## 10. Known limitations (be honest about these)
 
+**Historical list:** several items below describe the earlier build, not the
+current app. For the current limitations and payroll safety requirements, read
+[the current guide](./PROJECT-GUIDE-2.md#12-current-limitations-and-safety-notes).
+
 **Before ANY real use**
 
 1. **The rates are examples.** Collect from ERS and ENPF: PAYE bands, rebates, the calculation method (annualized or a monthly table), provident fund employee and employer rates and ceiling, whether contributions reduce taxable pay, and any other employer levies. Verify the engine against two or three real, anonymized payslips to the cent.
 2. **Payroll is calculated in the browser.** The rules check *who* saves a run but not *whether the maths is right*, so someone with the owner role could tamper with the page code and save different numbers. Before real use, move the calculation into a **Cloud Function** (server side). This needs the Firebase Blaze plan.
-3. **Security rules must be tested and deployed to the real project** (`firebase deploy --only firestore:rules`). Right now they only run in the emulator.
+3. **Security rules must be reviewed, tested and deployed to the intended project.** Repository changes do not deploy themselves; verify the deployed version before relying on it.
 4. **The payslip is not legally complete.** A real one will likely need employer registration details, employee tax or ID numbers, pay frequency and year-to-date totals. Confirm requirements first.
 5. **Employee personal data is sensitive** (ID numbers, salaries). Plan access control, audit logging and data protection before storing real people's data.
 
@@ -549,7 +535,6 @@ Add an `it("states what should be true", () => { expect(...).toBe(...) })` insid
 ## 13. Command cheat sheet
 
 ```
-firebase emulators:start      start fake Firebase (Auth, Firestore, UI)
 npm run dev                   start the website
 npm test                      run payroll tests
 node -v                       check Node version
@@ -559,6 +544,9 @@ npm i <package>               install a package
 npm i -D <package>            install a development-only package
 Ctrl+C                        stop whatever is running in a terminal
 ```
+
+These commands must be run from `apps/web`. `npm run dev` connects to the
+configured live project, not an emulator.
 
 ---
 

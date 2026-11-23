@@ -7,10 +7,16 @@ import {
 } from "./settings";
 
 describe("payroll settings", () => {
-  it("round-trips the example defaults through the saved document shape", () => {
+  it("round-trips the four-band defaults through the saved document shape", () => {
     const defaults = createDefaultPayrollSettings();
     expect(parsePayrollSettings(serializePayrollSettings(defaults))).toEqual(
       defaults
+    );
+  });
+
+  it("replaces legacy example settings with the new defaults", () => {
+    expect(parsePayrollSettings({ schemaVersion: 1 })).toEqual(
+      createDefaultPayrollSettings()
     );
   });
 
@@ -27,8 +33,11 @@ describe("payroll settings", () => {
   });
 
   it("does not silently replace malformed saved settings with defaults", () => {
-    expect(() => parsePayrollSettings({ schemaVersion: 2 })).toThrow(
+    expect(() => parsePayrollSettings({ schemaVersion: 3 })).toThrow(
       /unsupported format/
+    );
+    expect(() => parsePayrollSettings({ schemaVersion: 2 })).toThrow(
+      /invalid/
     );
   });
 });

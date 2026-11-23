@@ -3,6 +3,9 @@
 Flutter employee self-service app connected to the existing Firebase project
 `ebox-d9faa`.
 
+For the project-wide reading path, start with the
+[repository README](../../README.md).
+
 ## Firebase setup
 
 Android is registered as `com.arcurate.mobile`. To regenerate the Android

@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import AuthBackground from "@/components/AuthBackground";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,7 +40,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm p-8">
+    <AuthBackground>
       <h1 className="mb-6 text-2xl font-bold">Log in</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <input
@@ -69,6 +71,12 @@ export default function LoginPage() {
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}
-    </main>
+      <p className="mt-4 text-sm text-muted">
+        Need a company account?{" "}
+        <Link href="/signup" className="text-main underline">
+          Sign up
+        </Link>
+      </p>
+    </AuthBackground>
   );
 }

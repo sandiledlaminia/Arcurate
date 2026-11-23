@@ -51,10 +51,12 @@ export function calculatePayslip(input: PayslipInput): Payslip {
   let extraTaxableEarningsCents = 0;
   let extraNonTaxableEarningsCents = 0;
   let otherDeductionsCents = 0;
+  let allowableDeductionsCents = 0;
 
   for (const item of input.items) {
     if (item.kind === "deduction") {
       otherDeductionsCents += item.amountCents;
+      if (item.reducesTaxable) allowableDeductionsCents += item.amountCents;
     } else if (item.taxable) {
       extraTaxableEarningsCents += item.amountCents;
     } else {
@@ -80,10 +82,11 @@ export function calculatePayslip(input: PayslipInput): Payslip {
   );
 
   // 4. Taxable pay: basic + taxable allowances (non-taxable ones are left out).
-  const taxableBeforeContribution = input.basicCents + extraTaxableEarningsCents;
-  const taxableCents = input.contributionReducesTaxable
-    ? taxableBeforeContribution - employeeContributionCents
-    : taxableBeforeContribution;
+  const taxableCents = Math.max(
+    0,
+    input.basicCents + extraTaxableEarningsCents - allowableDeductionsCents -
+      (input.contributionReducesTaxable ? employeeContributionCents : 0)
+  );
 
   // 5. Tax, then net pay. Deductions come off after tax.
   const payeCents = calculatePaye(taxableCents, input.periodsPerYear, input.paye);

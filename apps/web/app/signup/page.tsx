@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import AuthBackground from "@/components/AuthBackground";
 
 export default function SignupPage() {
   const [companyName, setCompanyName] = useState("");
@@ -51,7 +53,7 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm p-8">
+    <AuthBackground>
       <h1 className="mb-6 text-2xl font-bold">Create your company</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <input
@@ -92,6 +94,12 @@ export default function SignupPage() {
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}
-    </main>
+      <p className="mt-4 text-sm text-muted">
+        Already have an account?{" "}
+        <Link href="/login" className="text-main underline">
+          Log in
+        </Link>
+      </p>
+    </AuthBackground>
   );
 }

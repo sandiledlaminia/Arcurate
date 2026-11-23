@@ -107,6 +107,7 @@ function PayslipView() {
     return <main className="text-red-600">{error}</main>;
 
   const isExample = slip.ratesVersion.includes("EXAMPLE");
+  const isEstimate = slip.ratesVersion.includes("ESTIMATE");
   const basic = slip.basicCents ?? slip.grossCents;
   const earningLines = (slip.lines ?? []).filter((l) => l.kind === "earning");
   const deductionLines = (slip.lines ?? []).filter((l) => l.kind === "deduction");
@@ -146,10 +147,11 @@ function PayslipView() {
       </div>
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
-      {isExample && (
+      {(isExample || isEstimate) && (
         <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-          EXAMPLE RATES. This payslip is for testing only and is not a valid
-          payslip.
+          {isExample
+            ? "EXAMPLE RATES. This payslip is for testing only and is not a valid payslip."
+            : "PAYROLL ESTIMATE. Verify the assumptions and eligibility before real pay."}
         </div>
       )}
 

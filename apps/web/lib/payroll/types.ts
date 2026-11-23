@@ -22,6 +22,7 @@ export type PayItemLine = {
   name: string;
   kind: "earning" | "deduction";
   taxable: boolean; // only matters for earnings
+  reducesTaxable?: boolean; // only for allowable deductions
   amountCents: number; // always positive: "kind" says whether it adds or subtracts
 };
 
@@ -33,7 +34,7 @@ export type PayslipInput = {
   employeeContribution: ContributionRule;
   employerContribution: ContributionRule;
   // Does the employee's contribution reduce the income that gets taxed?
-  // A rule to confirm with ERS, so it is a setting, not an assumption.
+  // The ERS guide and online calculator differ on this treatment.
   contributionReducesTaxable: boolean;
   // Is the provident fund worked out on basic salary only, or on all earnings?
   // A rule to confirm with ENPF.

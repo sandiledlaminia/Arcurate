@@ -42,6 +42,8 @@ type PayrollDraft = {
   firstBracketRate: string;
   secondBracketLimit: string;
   secondBracketRate: string;
+  thirdBracketLimit: string;
+  thirdBracketRate: string;
   topBracketRate: string;
   annualRebate: string;
   employeeContributionRate: string;
@@ -61,9 +63,9 @@ const emptyProfile: CompanyProfile = {
 };
 
 function settingsToDraft(settings: PayrollSettings): PayrollDraft {
-  const [first, second, top] = settings.paye.brackets;
-  if (!first || !second || !top || first.upTo === null || second.upTo === null) {
-    throw new Error("The saved tax table does not have the expected three bands.");
+  const [first, second, third, top] = settings.paye.brackets;
+  if (!first || !second || !third || !top || first.upTo === null || second.upTo === null || third.upTo === null) {
+    throw new Error("The saved tax table does not have the expected four bands.");
   }
   const money = (cents: number | null) =>
     cents === null ? "" : (cents / 100).toFixed(2);
@@ -74,6 +76,8 @@ function settingsToDraft(settings: PayrollSettings): PayrollDraft {
     firstBracketRate: rate(first.rate),
     secondBracketLimit: money(second.upTo),
     secondBracketRate: rate(second.rate),
+    thirdBracketLimit: money(third.upTo),
+    thirdBracketRate: rate(third.rate),
     topBracketRate: rate(top.rate),
     annualRebate: money(settings.paye.annualRebateCents),
     employeeContributionRate: rate(settings.employeeContribution.rate),
@@ -113,10 +117,11 @@ function parsePercent(value: string, label: string) {
 function draftToSettings(draft: PayrollDraft): PayrollSettings {
   const firstLimit = parseMoney(draft.firstBracketLimit, "First tax band limit");
   const secondLimit = parseMoney(draft.secondBracketLimit, "Second tax band limit");
+  const thirdLimit = parseMoney(draft.thirdBracketLimit, "Third tax band limit");
   const annualRebate = parseMoney(draft.annualRebate, "Annual rebate");
 
-  if (firstLimit === null || secondLimit === null || annualRebate === null) {
-    throw new Error("Enter values for both tax band limits and the annual rebate.");
+  if (firstLimit === null || secondLimit === null || thirdLimit === null || annualRebate === null) {
+    throw new Error("Enter values for all three tax band limits and the annual rebate.");
   }
 
   const settings: PayrollSettings = {
@@ -129,6 +134,10 @@ function draftToSettings(draft: PayrollDraft): PayrollSettings {
         {
           upTo: secondLimit,
           rate: parsePercent(draft.secondBracketRate, "Second tax rate"),
+        },
+        {
+          upTo: thirdLimit,
+          rate: parsePercent(draft.thirdBracketRate, "Third tax rate"),
         },
         {
           upTo: null,
@@ -324,7 +333,7 @@ export default function SettingsPage() {
             ),
           ];
 
-          if (currentRole === "owner" || currentRole === "payroll") {
+          if (currentRole === "owner" || currentRole === "payroll" || currentRole === "hr") {
             listeners.push(onSnapshot(
               doc(db, "tenants", currentTenantId, "settings", "payroll"),
               (snapshot) => {
@@ -471,7 +480,7 @@ export default function SettingsPage() {
   }
 
   const canEditProfile = role === "owner";
-  const canEditPayroll = role === "owner" || role === "payroll";
+  const canEditPayroll = role === "owner" || role === "payroll" || role === "hr";
   const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
 
   if (pageLoading) {
@@ -498,7 +507,7 @@ export default function SettingsPage() {
           Workspace settings
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Configure company details, example payroll assumptions, calendar behavior,
+          Configure company details, payroll assumptions, calendar behavior,
           and your personal appearance.
         </p>
       </div>
@@ -616,11 +625,22 @@ export default function SettingsPage() {
         description="These controls change the calculation inputs for future payroll previews and runs."
       >
         <div className="border border-line bg-page p-4 text-sm">
-          <p className="font-semibold">EXAMPLE RATES — NOT FOR REAL PAY</p>
+          <p className="font-semibold">PAYROLL ESTIMATES — VERIFY BEFORE REAL PAY</p>
           <p className="mt-1 text-muted">
-            Values are editable for safe experimentation only. They are not verified
-            Eswatini tax or provident-fund settings. Finalized payroll remains
-            unchanged; each new run stores the settings used for its calculations.
+            Defaults use the ERS published 2013/14 four-band table and ordinary rebate,
+            and the 2026 ENPF ceiling. Legacy example settings are replaced by
+            these defaults; save this form to retain changes. The contribution
+            base, eligibility, non-cash benefits, other reliefs and rates for the
+            pay period must be verified with ERS and ENPF. Rates are not
+            effective-dated. This is not a complete payroll system.
+            Finalized payroll remains unchanged.
+          </p>
+          <p className="mt-2">
+            <a className="underline" href="https://www.ers.org.sz/IncomeTax/Paye" target="_blank" rel="noreferrer">ERS PAYE guide</a>
+            {" · "}
+            <a className="underline" href="https://www.ers.org.sz/Calculator" target="_blank" rel="noreferrer">ERS calculator</a>
+            {" · "}
+            <a className="underline" href="https://enpf.co.sz/" target="_blank" rel="noreferrer">ENPF notice</a>
           </p>
         </div>
         {payrollLoading ? (
@@ -688,6 +708,33 @@ export default function SettingsPage() {
                   required
                 />
               </Field>
+              <Field label="Tax band 3 limit (E/year)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={payrollDraft.thirdBracketLimit}
+                  onChange={(event) =>
+                    updatePayrollDraft("thirdBracketLimit", event.target.value)
+                  }
+                  required
+                />
+              </Field>
+              <Field label="Tax band 3 rate (%)">
+                <input
+                  className="field"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={payrollDraft.thirdBracketRate}
+                  onChange={(event) =>
+                    updatePayrollDraft("thirdBracketRate", event.target.value)
+                  }
+                  required
+                />
+              </Field>
               <Field label="Top tax rate (%)">
                 <input
                   className="field"
@@ -734,7 +781,7 @@ export default function SettingsPage() {
               </Field>
               <Field
                 label="Employee monthly ceiling (E)"
-                hint="Leave blank for no ceiling."
+                hint="Maximum monthly wage subject to the rate, not the contribution amount. 2026: E4,300. Leave blank for no ceiling."
               >
                 <input
                   className="field"
@@ -769,7 +816,7 @@ export default function SettingsPage() {
               </Field>
               <Field
                 label="Employer monthly ceiling (E)"
-                hint="Leave blank for no ceiling."
+                hint="Maximum monthly wage subject to the rate, not the contribution amount. 2026: E4,300. Leave blank for no ceiling."
               >
                 <input
                   className="field"
@@ -813,10 +860,12 @@ export default function SettingsPage() {
                   className="mt-1"
                 />
                 <span>
-                  Employee contribution reduces taxable pay
+                  Deduct employee ENPF from taxable pay
                   <span className="mt-1 block text-xs text-muted">
-                    This policy is unverified. Keep it disabled unless a qualified
-                    payroll professional confirms otherwise.
+                    On follows the ERS PAYE guide. Off matches the online
+                    calculator&apos;s observed treatment; the calculator displays
+                    E215 ENPF but does not subtract it from taxable pay. Confirm
+                    the appropriate treatment with ERS.
                   </span>
                 </span>
               </label>
@@ -840,8 +889,8 @@ export default function SettingsPage() {
           </form>
         ) : (
           <p className="text-sm text-muted">
-            Payroll settings are read-only for your role. Ask the owner or payroll
-            administrator to change them.
+            Payroll settings are restricted to the owner, payroll administrator
+            or HR.
           </p>
         )}
       </SettingsSection>
