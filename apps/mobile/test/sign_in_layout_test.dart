@@ -1,4 +1,5 @@
 import 'package:arcurate_mobile/main.dart';
+import 'package:arcurate_mobile/widgets/app_fields.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,11 +28,12 @@ void main() {
     expect(slogan.bottom, lessThan(form.top));
     expect((logo.top + form.bottom) / 2, closeTo(400, 30));
 
-    await tester.tap(find.widgetWithText(TextFormField, 'Email'));
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Email'),
-      'test@example.com',
+    final emailField = find.descendant(
+      of: find.widgetWithText(AppTextField, 'EMAIL'),
+      matching: find.byType(TextFormField),
     );
+    await tester.tap(emailField);
+    await tester.enterText(emailField, 'test@example.com');
     expect(find.text('test@example.com'), findsOneWidget);
 
     tester.view.physicalSize = const Size(320, 420);

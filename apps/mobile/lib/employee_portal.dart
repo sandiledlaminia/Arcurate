@@ -1,8 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -12,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'employee_storage.dart';
 import 'overview_status.dart';
 import 'payslip_pdf.dart';
+import 'profile_page.dart';
+import 'widgets/app_fields.dart';
 import 'widgets/portal_app_bar.dart';
 import 'widgets/segmented_loading_indicator.dart';
 
@@ -85,18 +84,14 @@ class _EmployeePortalState extends State<EmployeePortal> {
 
     return Scaffold(
       appBar: PortalAppBar(
-        title: const [
-          'My portal',
-          'Leave requests',
-          'Payslips',
-        ][_selectedIndex],
-        companyName: identity.companyName,
         notification: _NotificationButton(identity: identity),
-        avatar: identity.profilePhotoPath == null
-            ? null
-            : _EmployeeAvatar(path: identity.profilePhotoPath!),
+        profilePhotoPath: identity.profilePhotoPath,
         onToggleTheme: widget.onToggleTheme,
-        onLogout: () => FirebaseAuth.instance.signOut(),
+        onOpenProfile: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ProfilePage(identity: identity),
+          ),
+        ),
       ),
       body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: Container(
@@ -110,9 +105,6 @@ class _EmployeePortalState extends State<EmployeePortal> {
           onDestinationSelected: _selectTab,
           height: 68,
           elevation: 0,
-          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-          indicatorColor: Theme.of(context).colorScheme.primary
-              .withValues(alpha: 0.12),
           indicatorShape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -270,36 +262,101 @@ class _NotificationButtonState extends State<_NotificationButton> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Notifications'),
-        content: SizedBox(
-          width: 360,
-          child: items.isEmpty
-              ? const Text('No notifications yet.')
-              : ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(item.message),
-                      subtitle: Text(_dateFormatter.format(item.date)),
-                      trailing: previous.contains(item.id)
-                          ? null
-                          : const Icon(LucideIcons.dot),
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
           ),
-        ],
-      ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+          contentPadding: EdgeInsets.zero,
+          actionsPadding: const EdgeInsets.all(12),
+          title: const Text('Notifications'),
+          content: SizedBox(
+            width: 360,
+            child: items.isEmpty
+                ? Container(
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: scheme.outline)),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'No notifications yet.',
+                      style: TextStyle(color: scheme.secondary),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      final isNew = !previous.contains(item.id);
+                      return Container(
+                        decoration: index == 0
+                            ? BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(color: scheme.outline),
+                                ),
+                              )
+                            : null,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.message,
+                                    style: TextStyle(
+                                      fontWeight: isNew
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    _dateFormatter.format(item.date),
+                                    style: TextStyle(
+                                      color: scheme.secondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isNew)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 6,
+                                  left: 12,
+                                ),
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -312,7 +369,7 @@ class _NotificationButtonState extends State<_NotificationButton> {
         title: const Text('Notifications unavailable'),
         content: Text(message),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
@@ -608,7 +665,7 @@ class _OverviewPageState extends State<OverviewPage> {
         }
         return _summaryCard(
           'Payslip',
-          '${_payslipPeriodFormatter.format(DateTime.now())}\n${currentPayslipSummary(periods, DateTime.now())}',
+          currentPayslipSummary(periods, DateTime.now()),
           false,
         );
       },
@@ -809,32 +866,34 @@ class _AgendaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final start = _parseDate(entry.startDate);
-    final isSingleDay = entry.startDate == entry.endDate;
+    final range = entry.startDate == entry.endDate
+        ? _formatDate(entry.startDate)
+        : '${_formatDate(entry.startDate)} – ${_formatDate(entry.endDate)}';
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 44,
+              width: 36,
               child: Column(
                 children: [
                   Text(
                     _monthFormatter.format(start).toUpperCase(),
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.secondary,
-                      fontSize: 11,
+                      color: scheme.secondary,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     _dayFormatter.format(start),
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
+                      height: 1.2,
                     ),
                   ),
                 ],
@@ -847,26 +906,29 @@ class _AgendaCard extends StatelessWidget {
                 children: [
                   Text(
                     entry.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    isSingleDay
-                        ? _formatDate(entry.startDate)
-                        : '${_formatDate(entry.startDate)} – '
-                              '${_formatDate(entry.endDate)}',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.secondary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  StatusChip(
-                    label: _capitalize(entry.status),
-                    approved: entry.status == 'approved' || entry.isEvent,
+                  const SizedBox(height: 2),
+                  Text(
+                    entry.isEvent
+                        ? '${_capitalize(entry.status)} · $range'
+                        : range,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: scheme.secondary, fontSize: 12),
                   ),
                 ],
               ),
             ),
+            if (!entry.isEvent) ...[
+              const SizedBox(width: 8),
+              _StatusMark(status: entry.status),
+            ],
           ],
         ),
       ),
@@ -1119,11 +1181,9 @@ class _LeavePageState extends State<LeavePage> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        initialValue: _leaveType,
-                        decoration: const InputDecoration(
-                          labelText: 'Leave type',
-                        ),
+                      AppDropdownField<String>(
+                        label: 'Leave type',
+                        value: _leaveType,
                         items: const [
                           DropdownMenuItem(
                             value: 'annual',
@@ -1149,9 +1209,10 @@ class _LeavePageState extends State<LeavePage> {
                                 }
                               },
                       ),
-                      const SizedBox(height: 12),
-                      _DateField(
+                      const SizedBox(height: 14),
+                      AppPickerField(
                         label: 'First day',
+                        placeholder: 'Choose date',
                         value: _startDate == null
                             ? null
                             : _formatDate(_isoDate(_startDate!)),
@@ -1159,9 +1220,10 @@ class _LeavePageState extends State<LeavePage> {
                             ? null
                             : () => _pickDate(isStartDate: true),
                       ),
-                      const SizedBox(height: 12),
-                      _DateField(
+                      const SizedBox(height: 14),
+                      AppPickerField(
                         label: 'Last day',
+                        placeholder: 'Choose date',
                         value: _endDate == null
                             ? null
                             : _formatDate(_isoDate(_endDate!)),
@@ -1169,13 +1231,13 @@ class _LeavePageState extends State<LeavePage> {
                             ? null
                             : () => _pickDate(isStartDate: false),
                       ),
-                      const SizedBox(height: 12),
-                      TextField(
+                      const SizedBox(height: 14),
+                      AppTextField(
+                        label: 'Reason',
                         controller: _reasonController,
                         maxLines: 3,
                         maxLength: 1000,
                         enabled: !_saving,
-                        decoration: const InputDecoration(labelText: 'Reason'),
                         onChanged: (_) {
                           if (_error != null || _message != null) {
                             setState(() {
@@ -1336,39 +1398,6 @@ class _LeavePageState extends State<LeavePage> {
   }
 }
 
-class _DateField extends StatelessWidget {
-  const _DateField({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: const Icon(LucideIcons.calendar, size: 18),
-        ),
-        child: Text(
-          value ?? 'Choose date',
-          style: TextStyle(
-            color: value == null
-                ? Theme.of(context).colorScheme.secondary
-                : Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class LeaveRequest {
   const LeaveRequest({
     required this.id,
@@ -1440,7 +1469,7 @@ class _LeaveRequestCard extends StatelessWidget {
     final days = end.difference(start).inDays + 1;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1453,31 +1482,39 @@ class _LeaveRequestCard extends StatelessWidget {
                     children: [
                       Text(
                         _leaveTypeLabel(request.leaveType),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 2),
                       Text(
                         '${_formatDate(request.startDate)} – '
                         '${_formatDate(request.endDate)} · $days '
                         '${days == 1 ? 'day' : 'days'}',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.secondary,
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
+                      if (request.reason.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          request.reason,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                StatusChip(
-                  label: _capitalize(request.status),
-                  approved: request.status == 'approved',
-                ),
+                const SizedBox(width: 8),
+                _StatusMark(status: request.status),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(request.reason),
             if (request.attachment != null && attachmentPath != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               _LeaveAttachmentButton(
                 path: attachmentPath!,
                 attachment: request.attachment!,
@@ -1486,6 +1523,27 @@ class _LeaveRequestCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Check for approved, cross for declined, clock while still pending.
+class _StatusMark extends StatelessWidget {
+  const _StatusMark({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icon, color) = switch (status) {
+      'approved' => (LucideIcons.check, const Color(0xFF0F7B4F)),
+      'declined' || 'denied' || 'rejected' => (LucideIcons.x, scheme.error),
+      _ => (LucideIcons.clock, scheme.secondary),
+    };
+    return Tooltip(
+      message: _capitalize(status),
+      child: Icon(icon, size: 20, color: color),
     );
   }
 }
@@ -1881,7 +1939,7 @@ class _PayslipCardState extends State<_PayslipCard> {
   Future<void> _savePdf() async {
     setState(() => _exporting = true);
     try {
-      final document = createPayslipPdf(
+      final document = await createPayslipPdf(
         widget.companyName,
         widget.payslip,
         yearToDate: widget.yearToDate,
@@ -1915,34 +1973,35 @@ class _PayslipCardState extends State<_PayslipCard> {
       ),
     );
     final deductionCents = payslip.grossCents - payslip.netCents;
+    final scheme = Theme.of(context).colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+                  child: InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
                         period,
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        payslip.jobTitle,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.secondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _expanded ? 'Collapse payslip' : 'Expand payslip',
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  icon: Icon(
+                    _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                   ),
                 ),
                 IconButton(
@@ -1951,93 +2010,88 @@ class _PayslipCardState extends State<_PayslipCard> {
                   icon: _exporting
                       ? const SegmentedLoadingIndicator(segmentSize: 1.2)
                       : const Icon(LucideIcons.download),
-                  style: IconButton.styleFrom(
-                    side: BorderSide(color: Theme.of(context).dividerColor),
-                    shape: const RoundedRectangleBorder(),
-                  ),
                 ),
               ],
             ),
-            if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE') ||
-                payslip.ratesVersion.toUpperCase().contains('ESTIMATE')) ...[
-              const SizedBox(height: 12),
-              _MessageCard(
-                message: payslip.ratesVersion.toUpperCase().contains('EXAMPLE')
-                    ? 'Example rates were used. This is for testing only.'
-                    : 'Payroll estimate. Verify assumptions and eligibility before real pay.',
-              ),
-            ],
-            const SizedBox(height: 16),
-            Divider(color: Theme.of(context).dividerColor),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _PayMetric(
-                    label: 'Gross pay',
-                    value: _formatMoney(payslip.grossCents),
-                  ),
-                ),
-                Expanded(
-                  child: _PayMetric(
-                    label: 'Deductions',
-                    value: _formatMoney(deductionCents),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            _PayMetric(
-              label: 'Net pay',
-              value: _formatMoney(payslip.netCents),
-              emphasized: true,
-            ),
-            const SizedBox(height: 14),
-            InkWell(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            if (_expanded)
+              Padding(
+                padding: const EdgeInsets.only(right: 10, bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Payslip breakdown',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    Text(
+                      payslip.jobTitle,
+                      style: TextStyle(color: scheme.secondary, fontSize: 13),
                     ),
-                    Icon(
-                      _expanded
-                          ? LucideIcons.chevronUp
-                          : LucideIcons.chevronDown,
+                    if (payslip.ratesVersion.toUpperCase().contains(
+                          'EXAMPLE',
+                        ) ||
+                        payslip.ratesVersion.toUpperCase().contains(
+                          'ESTIMATE',
+                        )) ...[
+                      const SizedBox(height: 12),
+                      _MessageCard(
+                        message:
+                            payslip.ratesVersion.toUpperCase().contains(
+                              'EXAMPLE',
+                            )
+                            ? 'Example rates were used. This is for testing only.'
+                            : 'Payroll estimate. Verify assumptions and eligibility before real pay.',
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _PayMetric(
+                            label: 'Gross pay',
+                            value: _formatMoney(payslip.grossCents),
+                          ),
+                        ),
+                        Expanded(
+                          child: _PayMetric(
+                            label: 'Deductions',
+                            value: _formatMoney(deductionCents),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _PayMetric(
+                      label: 'Net pay',
+                      value: _formatMoney(payslip.netCents),
+                      emphasized: true,
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(),
+                    const SizedBox(height: 6),
+                    _BreakdownRow(
+                      label: 'Basic salary',
+                      value: _formatMoney(payslip.basicCents),
+                    ),
+                    for (final line in payslip.lines)
+                      _BreakdownRow(
+                        label:
+                            '${line.name}${line.kind == 'earning' && !line.taxable ? ' (not taxable)' : ''}',
+                        value: _formatMoney(line.amountCents),
+                      ),
+                    _BreakdownRow(
+                      label: 'PAYE',
+                      value: _formatMoney(payslip.payeCents),
+                    ),
+                    _BreakdownRow(
+                      label: 'Provident fund (employee)',
+                      value: _formatMoney(payslip.employeeContributionCents),
+                    ),
+                    _BreakdownRow(
+                      label: 'Provident fund (employer)',
+                      value: _formatMoney(payslip.employerContributionCents),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (_expanded) ...[
-              const SizedBox(height: 10),
-              _BreakdownRow(
-                label: 'Basic salary',
-                value: _formatMoney(payslip.basicCents),
-              ),
-              for (final line in payslip.lines)
-                _BreakdownRow(
-                  label:
-                      '${line.name}${line.kind == 'earning' && !line.taxable ? ' (not taxable)' : ''}',
-                  value: _formatMoney(line.amountCents),
-                ),
-              _BreakdownRow(
-                label: 'PAYE',
-                value: _formatMoney(payslip.payeCents),
-              ),
-              _BreakdownRow(
-                label: 'Provident fund (employee)',
-                value: _formatMoney(payslip.employeeContributionCents),
-              ),
-              _BreakdownRow(
-                label: 'Provident fund (employer)',
-                value: _formatMoney(payslip.employerContributionCents),
-              ),
-            ],
           ],
         ),
       ),
@@ -2101,78 +2155,6 @@ class _BreakdownRow extends StatelessWidget {
           ),
           Text(value),
         ],
-      ),
-    );
-  }
-}
-
-class _EmployeeAvatar extends StatefulWidget {
-  const _EmployeeAvatar({required this.path});
-
-  final String path;
-
-  @override
-  State<_EmployeeAvatar> createState() => _EmployeeAvatarState();
-}
-
-class _EmployeeAvatarState extends State<_EmployeeAvatar> {
-  late final Future<Uint8List?> _photo;
-
-  @override
-  void initState() {
-    super.initState();
-    _photo = readStorageFile(widget.path);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List?>(
-      future: _photo,
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        return Tooltip(
-          message: snapshot.hasError
-              ? 'Could not load profile photo'
-              : 'Employee profile photo',
-          child: CircleAvatar(
-            radius: 18,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            backgroundImage: bytes == null ? null : MemoryImage(bytes),
-            child: bytes != null
-                ? null
-                : snapshot.connectionState == ConnectionState.waiting
-                ? const SegmentedLoadingIndicator(segmentSize: 1)
-                : const Icon(LucideIcons.circleUser, size: 20),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.label, this.approved = false});
-
-  final String label;
-  final bool approved;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = approved
-        ? const Color(0xFF0F7B4F)
-        : label.toLowerCase() == 'declined'
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.secondary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(border: Border.all(color: color)),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
       ),
     );
   }

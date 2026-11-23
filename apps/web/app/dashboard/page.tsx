@@ -75,28 +75,28 @@ export default function DashboardPage() {
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <StatCard
-                tone="accent"
+                tone="violet"
                 label="Present today"
                 value="—"
                 note="Attendance tracking isn't set up yet."
                 icon={<Clock size={22} />}
               />
               <StatCard
-                tone="accent"
+                tone="teal"
                 label="Total employees"
                 value={total ?? "-"}
                 note="Everyone registered in your company."
                 icon={<Users size={22} />}
               />
               <StatCard
-                tone="ok"
+                tone="blue"
                 label="Active employees"
                 value={active ?? "-"}
                 note="Included in each payroll run."
                 icon={<UserCheck size={22} />}
               />
               <StatCard
-                tone="danger"
+                tone="amber"
                 label="Inactive employees"
                 value={inactive ?? "-"}
                 note="Not included in payroll runs."

@@ -249,8 +249,18 @@ export default function EmployeesPage() {
           }`;
         }
       }
+      const reason = err instanceof Error ? err.message : "Could not add employee.";
+      const photoFailed =
+        photoFile !== null &&
+        !photoUploaded &&
+        typeof err === "object" &&
+        err !== null &&
+        "code" in err &&
+        String((err as { code: unknown }).code).startsWith("storage/");
       setError(
-        `${err instanceof Error ? err.message : "Could not add employee."}${cleanupMessage}`
+        photoFailed
+          ? `The profile photo could not be uploaded, so the employee was not saved. Remove the photo to save without it, or check that Firebase Storage is set up for this project. (${reason})${cleanupMessage}`
+          : `${reason}${cleanupMessage}`
       );
     } finally {
       setSaving(false);
@@ -484,6 +494,17 @@ export default function EmployeesPage() {
                     photoUrl={photoPreviewUrl ?? undefined}
                   />
                   <span className="truncate">{photoFile.name}</span>
+                  <button
+                    type="button"
+                    className="ml-auto shrink-0 underline hover-tint"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setPhotoPreviewUrl(null);
+                      if (photoInputRef.current) photoInputRef.current.value = "";
+                    }}
+                  >
+                    Remove photo
+                  </button>
                 </div>
               )}
             </Field>

@@ -29,11 +29,12 @@ export function Card({
   );
 }
 
-// Each tone points at a theme class, written out in full.
+// Each tone points at a tint class in globals.css, written out in full.
 const statTones = {
-  accent: "tone-accent",
-  ok: "tone-ok",
-  danger: "tone-danger",
+  violet: "tint-violet",
+  teal: "tint-teal",
+  blue: "tint-blue",
+  amber: "tint-amber",
 };
 
 // A summary box: icon, label, big number, short note.
@@ -51,11 +52,9 @@ export function StatCard({
   icon: ReactNode;
 }) {
   return (
-    <div className="border border-line bg-surface p-5">
+    <div className={`stat-card border p-5 ${statTones[tone]}`}>
       <div className="flex items-center gap-3">
-        <div
-          className={`flex h-11 w-11 items-center justify-center border ${statTones[tone]}`}
-        >
+        <div className="stat-icon flex h-11 w-11 items-center justify-center border">
           {icon}
         </div>
         <div>

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -6,12 +7,28 @@ import 'employee_portal.dart';
 
 final _moneyFormatter = NumberFormat('#,##0.00', 'en_US');
 
-pw.Document createPayslipPdf(
+Future<pw.Font>? _regularFont;
+Future<pw.Font>? _boldFont;
+
+// Embedded TTF fonts avoid the non-Unicode Helvetica default in the pdf package.
+Future<pw.ThemeData> _payslipTheme() async {
+  _regularFont ??= _loadFont('assets/fonts/Roboto-Regular.ttf');
+  _boldFont ??= _loadFont('assets/fonts/Roboto-Bold.ttf');
+  return pw.ThemeData.withFont(
+    base: await _regularFont!,
+    bold: await _boldFont!,
+  );
+}
+
+Future<pw.Font> _loadFont(String assetPath) async =>
+    pw.Font.ttf(await rootBundle.load(assetPath));
+
+Future<pw.Document> createPayslipPdf(
   String companyName,
   EmployeePayslip payslip, {
   Map<String, int>? yearToDate,
-}) {
-  final document = pw.Document();
+}) async {
+  final document = pw.Document(theme: await _payslipTheme());
   final earnings = payslip.lines.where((line) => line.kind == 'earning');
   final deductions = payslip.lines.where((line) => line.kind == 'deduction');
   final ytd = yearToDate ?? const <String, int>{};

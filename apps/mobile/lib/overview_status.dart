@@ -35,5 +35,5 @@ String currentPayslipSummary(Iterable<String> periods, DateTime now) {
   final period =
       '${now.year.toString().padLeft(4, '0')}-'
       '${now.month.toString().padLeft(2, '0')}';
-  return periods.contains(period) ? 'Ready to view' : 'Not yet available';
+  return periods.contains(period) ? 'Ready to view' : 'Not processed';
 }

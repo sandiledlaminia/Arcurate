@@ -3,6 +3,8 @@ import 'package:arcurate_mobile/payslip_pdf.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('parses finalized payslip data in the web portal format', () {
     final payslip = EmployeePayslip.fromMap({
       'fullName': 'Sarah Employee',
@@ -66,7 +68,7 @@ void main() {
       'employerContributionCents': 30000,
       'ratesVersion': '2026-v1',
     });
-    final bytes = await createPayslipPdf(
+    final document = await createPayslipPdf(
       'Acme Company',
       payslip,
       yearToDate: {
@@ -76,7 +78,8 @@ void main() {
         'otherDeductionsCents': 0,
         'payeCents': 72000,
       },
-    ).save();
+    );
+    final bytes = await document.save();
 
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
   });
