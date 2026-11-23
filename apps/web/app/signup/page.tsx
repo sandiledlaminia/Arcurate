@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
@@ -93,6 +94,12 @@ export default function SignupPage() {
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}
+      <p className="mt-4 text-sm text-muted">
+        Already have an account?{" "}
+        <Link href="/login" className="text-main underline">
+          Log in
+        </Link>
+      </p>
     </AuthBackground>
   );
 }

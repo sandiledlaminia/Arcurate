@@ -23,10 +23,12 @@ in the web app.
   leave with a date range, reason, and optional PDF/JPEG/PNG attachment up to
   5 MB. New requests are saved as `pending` and appear in the live request list.
 - **Profile photo:** View the signed-in employee's photo from Firebase Storage.
-- **Payslips:** View finalized payslips, pay breakdowns, and example-rate
-  warnings. The download action opens the platform print/save PDF flow.
+- **Payslips:** View finalized payslips, pay breakdowns, and warnings for
+  example-rate and estimated payroll. The download action opens the platform
+  print/save PDF flow.
 - **Appearance:** Dark theme is the default; toggle between light and dark
-  themes and sign out from the portal header.
+  themes and sign out from the portal header. Header actions use bordered,
+  compact square controls inspired by the web layout.
 
 The app does not create employee accounts. Accounts and employee-to-tenant
 links are managed by the web app.
@@ -60,8 +62,9 @@ The profile photo object is at
 `tenants/{tenantId}/employees/{employeeId}/profile-photo`. Employee accounts
 may read their own photo and supporting documents; tenant owners/HR may read
 leave attachments. Only company managers can upload employee profile photos.
-The Firestore rules supporting attachment metadata have been deployed.
-[`storage.rules`](../../arcurate_web/storage.rules) contains the intended
+The attachment metadata rules were previously documented as deployed; verify
+the current live rules before relying on them.
+[`storage.rules`](../../web/storage.rules) contains the intended
 Storage permissions but is not deployed because the project has no Storage
 bucket yet. Firebase Authentication and deployed Firestore Rules enforce
 database access; deploy the Storage Rules after provisioning the bucket. The
@@ -128,11 +131,11 @@ flutter test
 flutter build apk --debug
 ```
 
-The current tests cover payslip parsing/PDF generation and leave attachment
-metadata validation. Firebase sign-in and Firestore should be checked with a
-designated live test employee. Profile photo and attachment integration cannot
-be verified until Storage is enabled; once enabled, test with a designated
-employee because uploads are production data.
+The tests cover payslip parsing/PDF generation, leave attachment metadata,
+overview summaries, sign-in, and reusable widgets. Firebase sign-in and
+Firestore integration require a designated live test employee and approval.
+Profile photo and attachment integration cannot be verified until Storage is
+enabled; uploads affect the live project.
 
 ## Project layout
 
@@ -145,13 +148,14 @@ employee because uploads are production data.
 - `lib/widgets/segmented_loading_indicator.dart` — reusable 10-square loading
   indicator; segments fill in order and loop until the operation completes.
 - `lib/widgets/particle_background.dart` — touch-reactive sign-in background.
+- `lib/widgets/portal_app_bar.dart` — compact portal header and actions.
 - `iconsax_plus` — used only for the Arcurate logo mark in the app bar.
 - `lucide_icons_flutter` — Lucide icons for all other UI icons and actions.
   The bottom navigation uses a rounded,
   theme-tinted selection indicator with a 240 ms transition.
 - `lib/payslip_pdf.dart` — payslip PDF document generation.
 - `lib/firebase_options.dart` — generated Firebase platform options.
-- `test/` — payslip parsing/PDF and attachment validation tests.
+- `test/` — unit and widget tests for employee features and shared UI.
 
 ## Runtime flow
 
@@ -217,7 +221,7 @@ profile is an error, not a demo fallback.
 | `PayslipsPage` / `_PayslipsPageState` | Queries and renders employee-specific finalized payslips. |
 | `EmployeePayslip.fromMap()` | Strictly parses the web payslip document shape; malformed required values raise `FormatException`. |
 | `PayslipLine` | Represents a payslip earning/deduction line, including taxable flag and cents amount. |
-| `_PayslipCard` / `_PayslipCardState` | Shows totals, expandable breakdown, and example-rate warning; `_savePdf()` generates the document and opens the platform print/save flow. |
+| `_PayslipCard` / `_PayslipCardState` | Shows totals, expandable breakdown, and example/estimate warnings; `_savePdf()` generates the document and opens the platform print/save flow. |
 | `_PayMetric`, `_BreakdownRow` | Reusable payslip summary/detail rows. |
 | `StatusChip` | Shared outlined status/category label used by agenda and leave cards. |
 | `_MessageCard` | Shared loading, empty, and error card. |
@@ -237,7 +241,7 @@ Shared date/money helpers in this file:
 
 `createPayslipPdf(companyName, payslip)` builds an in-memory A4 PDF. It lays out
 employee/period details, earnings, deductions, net pay, employer contribution,
-and an example-rate warning. `_sectionTitle()` and `_row()` are layout helpers;
+and example/estimate warnings. `_sectionTitle()` and `_row()` are layout helpers;
 `_formatMoney()` formats cents. `_PayslipCardState._savePdf()` passes the
 document bytes to `Printing.layoutPdf()`. The OS print/save UI owns the final
 save location; the app does not silently write a file.
@@ -354,6 +358,7 @@ native print/save UI. `shared_preferences` stores notification read state
 locally on the device.
 
 Run `flutter analyze` and `flutter test` after code changes. The current unit
-tests cover the payslip model/PDF bytes and attachment validation. Auth,
+tests cover the payslip model/PDF, attachment validation, overview summaries,
+sign-in, and shared widgets. Auth,
 Firestore, and Storage integration should be verified with a designated live
 test employee; do not use real employee records for test submissions.

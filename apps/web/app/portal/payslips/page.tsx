@@ -132,9 +132,11 @@ export default function EmployeePayslipsPage() {
                 Download PDF
               </button>
             </div>
-            {payslip.ratesVersion.includes("EXAMPLE") && (
+            {(payslip.ratesVersion.includes("EXAMPLE") || payslip.ratesVersion.includes("ESTIMATE")) && (
               <p className="mt-4 border border-line p-3 text-sm text-muted">
-                Example rates were used for this payslip. It is for testing only.
+                {payslip.ratesVersion.includes("EXAMPLE")
+                  ? "Example rates were used for this payslip. It is for testing only."
+                  : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
               </p>
             )}
             <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">

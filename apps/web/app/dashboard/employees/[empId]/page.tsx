@@ -21,6 +21,7 @@ type PayItem = {
   name: string;
   kind: "earning" | "deduction";
   taxable: boolean;
+  reducesTaxable?: boolean;
   amountCents: number;
 };
 
@@ -43,7 +44,9 @@ function formatMoney(cents: number) {
 }
 
 function describeKind(item: PayItem) {
-  if (item.kind === "deduction") return "Deduction";
+  if (item.kind === "deduction") {
+    return item.reducesTaxable ? "Deduction (reduces taxable pay)" : "Deduction (after tax)";
+  }
   return item.taxable ? "Earning (taxable)" : "Earning (not taxable)";
 }
 
@@ -112,8 +115,9 @@ function EmployeeDetail() {
 
     const item: PayItem = {
       name: name.trim(),
-      kind: type === "deduction" ? "deduction" : "earning",
+      kind: type.startsWith("deduction") ? "deduction" : "earning",
       taxable: type === "earning-taxable",
+      ...(type === "deduction-allowable" ? { reducesTaxable: true } : {}),
       amountCents: Math.round(amountNumber * 100),
     };
 
@@ -177,8 +181,10 @@ function EmployeeDetail() {
 
       <h2 className="mb-3 text-lg font-semibold">Allowances and deductions</h2>
       <p className="mb-4 text-sm text-gray-600">
-        These apply every month. Taxable earnings increase the tax. Deductions
-        come off after tax.
+        These apply every month. Mark a deduction as reducing taxable pay only
+        when it is allowable under ERS rules. All deductions reduce net pay.
+        Non-cash benefits are not supported: earnings entered here increase
+        cash pay.
       </p>
 
       <form onSubmit={handleAdd} className="mb-6 grid gap-3 sm:grid-cols-2">
@@ -196,7 +202,8 @@ function EmployeeDetail() {
         >
           <option value="earning-taxable">Earning (taxable)</option>
           <option value="earning-nontaxable">Earning (not taxable)</option>
-          <option value="deduction">Deduction</option>
+          <option value="deduction">Deduction (after tax)</option>
+          <option value="deduction-allowable">Deduction (reduces taxable pay)</option>
         </select>
         <input
           className="rounded border p-2"

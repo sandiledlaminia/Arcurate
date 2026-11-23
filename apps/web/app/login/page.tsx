@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
@@ -70,6 +71,12 @@ export default function LoginPage() {
         </button>
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}
+      <p className="mt-4 text-sm text-muted">
+        Need a company account?{" "}
+        <Link href="/signup" className="text-main underline">
+          Sign up
+        </Link>
+      </p>
     </AuthBackground>
   );
 }

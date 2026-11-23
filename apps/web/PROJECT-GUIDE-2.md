@@ -2,10 +2,11 @@
 
 A learning-first guide to the current Arcurate application: its payroll engine, company and employee workflows, Firebase data model and security, calendar, self-service portal, user interface, testing, and known limitations.
 
-**Last updated:** 2026-11-16  
-**Project maturity:** Learning build / prototype. The payroll engine still uses clearly marked EXAMPLE rates. Do not use its calculations to pay employees or file tax.
+**Last reviewed against the repository:** 2026-11-23
 
-`PROJECT-GUIDE.md` is the earlier foundation guide. It explains the original app and basic concepts, but some of its feature lists describe an older version. This guide is the current source of truth; its corrections and updated sections take precedence.
+**Project maturity:** Learning build / prototype. Payroll uses editable ERS-based estimates; do not use its calculations to pay employees or file tax without professional verification.
+
+`PROJECT-GUIDE.md` is the earlier foundation guide. It explains the original app and basic concepts, but describes an older version. This guide describes the current repository, not necessarily deployed Firebase rules or hosted app versions. Where this guide and the code differ, check the code.
 
 ## How to read this guide
 
@@ -16,7 +17,7 @@ A learning-first guide to the current Arcurate application: its payroll engine, 
 - Read sections 15–18 for the calendar, employee portal, workflows, and security model.
 - Use sections 9–14 for troubleshooting, verification, limitations, roadmap, and commands.
 - Finish with section 19 for guided exercises and a glossary.
-- Paths such as `app/portal/page.tsx` are relative to the project root (`ebox`).
+- Paths such as `app/portal/page.tsx` are relative to `apps/web`.
 
 ---
 
@@ -61,14 +62,14 @@ Arcurate is a multi-company HR and payroll web application. A company account ma
 
 ### Critical payroll safety statement
 
-`lib/payroll/exampleRates.ts` contains invented **EXAMPLE** rates so the calculation can be exercised and tested. The code displays an example-rates warning and stores `RATES_LABEL` on payslips. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources.
+`lib/payroll/exampleRates.ts` supplies editable ERS-based default rates and the 2026 ENPF ceiling. New payslips are marked as estimates; older example-rate payslips retain their warnings. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources. See the [payroll notes](README.md#payroll-estimates) for sources, limitations, and settings migration.
 
 ### Current implementation at a glance
 
 - **Web framework:** Next.js 16 App Router, React 19, and TypeScript.
 - **Styling:** Tailwind CSS 4 plus shared custom theme variables in `app/globals.css`.
 - **Identity and data:** Firebase Authentication, Cloud Firestore, and Firebase Storage.
-- **Local safe development:** Firebase emulators are available for Auth, Firestore, and Storage.
+- **Development data:** Both apps connect to the configured live Firebase project, including in development. There is no app-level emulator switch.
 - **Tests:** Vitest covers payroll arithmetic, calendar date counting, and PDF creation.
 - **Money:** Stored as integer cents of Emalangeni; formatted for people only at the UI boundary.
 
@@ -78,8 +79,8 @@ Arcurate is a multi-company HR and payroll web application. A company account ma
 
 The earlier `PROJECT-GUIDE.md` is useful for foundational ideas, but it was written when the app was much smaller. Read this section before using its older file maps or "not done" lists.
 
-- **App name:** The current name is **Arcurate**. `ebox` remains the project-folder name and the `ebox-theme` browser preference key. Changing the displayed name did not rename Firebase project settings.
-- **Test count:** The payroll-engine suite has 18 tests. The complete current `npm test` run has **28 tests across 4 files**: 18 payroll arithmetic, 4 payroll-settings validation, 5 calendar/preferences, and 1 PDF test.
+- **App name:** The current name is **Arcurate**. `ebox` remains the web package name and the `ebox-theme` browser preference key.
+- **Tests:** Run `npm test` for the current results; test counts change as the project evolves.
 - **Typography:** Inter is loaded and used throughout the app. Plus Jakarta Sans Bold is reserved for the lowercase Arcurate wordmark. Space Mono is not the current font.
 - **Dashboard:** The authenticated dashboard shell owns navigation, page title, theme switch, company identity, and logout. `/dashboard` itself is an overview, not the old login/company-name page.
 - **Payroll input:** `calculatePayslip` receives a basic salary and recurring `items`; it calculates gross pay. The old `grossCents`-only engine interface is obsolete.
@@ -95,13 +96,14 @@ The earlier `PROJECT-GUIDE.md` is useful for foundational ideas, but it was writ
 
 ### 3.1 The idea
 
-Three kinds of pay item per employee, repeating every month:
+Pay items repeat every month:
 
 | Kind | Example | Effect |
 |---|---|---|
 | Earning, taxable | Transport allowance, overtime | Adds to gross **and** taxable pay |
 | Earning, not taxable | Uniform allowance | Adds to gross only |
-| Deduction | Loan repayment, union fee | Taken off **after** tax, from net pay |
+| Deduction, after tax | Loan repayment | Reduces net pay, not taxable pay |
+| Allowable deduction | Qualifying pension contribution | Reduces taxable pay and net pay; mark it only when allowed by ERS |
 
 Stored as a `payItems` array on the employee document:
 
@@ -130,7 +132,7 @@ Confirm both with ERS and ENPF (section 4).
 1. Sort the items into three piles (taxable earnings, non-taxable earnings, deductions) and add each pile.
 2. Gross = basic + both earning piles.
 3. The provident fund base is basic or gross, depending on `contributionBase`.
-4. Taxable pay = basic + taxable allowances (minus the employee contribution if `contributionReducesTaxable` is true).
+4. Taxable pay = basic + taxable earnings - explicitly allowable deductions (minus the employee contribution if `contributionReducesTaxable` is true), with a floor of zero.
 5. PAYE from taxable pay. Net = gross - PAYE - employee contribution - other deductions.
 
 The other engine helpers work as follows:
@@ -140,11 +142,30 @@ The other engine helpers work as follows:
 - `calculateContribution` applies the configured rate to the lower of the contribution base and the monthly ceiling. A `null` ceiling means uncapped. The result is rounded to a whole cent.
 - The engine stores money as integers and rounds at the calculation boundaries. Formatting into `E 1,234.56` happens in the screens/PDF helper, not inside the calculation engine.
 
-**`exampleRates.ts`** gained `contributionBase` (example value `"basic"`, not confirmed).
+**`exampleRates.ts`** supplies `contributionBase` (default `"basic"`, to be confirmed).
 
-The current example settings are deliberately easy to inspect: 10% on the first E100,000 of annual taxable income, 20% on the next slice up to E200,000, 30% above that, no annual rebate, and a 5% employee and employer contribution capped at an E2,000 monthly base. The contribution uses basic salary, and the employee contribution does not reduce taxable pay. These are test settings, not official Eswatini values.
+The defaults use 20%, 25%, 30% and 33% bands, an E8,200 ordinary annual rebate, and 5% employee and employer contributions capped at an E4,300 monthly wage base for 2026. The default basic-salary base needs confirmation. Employee ENPF reduces taxable pay by default, with a switch for the ERS calculator's observed treatment.
 
-**`engine.test.ts`** now has **18 tests**: the original 9 (annual tax, PAYE, contribution) plus 9 `calculatePayslip` tests. Every expected value was worked out by hand first. Key checks, with the example rates:
+#### Worked example: E10,000 monthly basic salary
+
+Assume the default settings, no other pay items, and that ENPF applies:
+
+1. Employee and employer ENPF are each 5% of the E4,300 capped base:
+   **E215** each.
+2. With the ERS guide treatment enabled, monthly taxable pay is
+   E10,000 - E215 = **E9,785**, or E117,420 annualized.
+3. Annual tax before rebate is 20% of E100,000 plus 25% of E17,420:
+   E20,000 + E4,355 = E24,355. After the E8,200 rebate, it is E16,155.
+4. Monthly PAYE is **E1,346.25**. Estimated net pay is E10,000 - E215 -
+   E1,346.25 = **E8,438.75**; estimated employer cost is E10,215.
+
+With the ENPF tax deduction switch **off**, taxable pay is E10,000 and PAYE
+is **E1,400**, matching the observed ERS calculator result for this case.
+The calculator displayed E215 ENPF but did not subtract it in the observed
+tax result. The application still calculates employee and employer ENPF
+separately. This example does not validate eligibility or other reliefs.
+
+**`engine.test.ts`** tests the original illustrative rates as well as ERS calculator samples and guide-mode ENPF. The following cases use the illustrative test table, not the current defaults:
 
 | Case (E10,000 basic) | Expected |
 |---|---|
@@ -164,7 +185,7 @@ Shows one employee and manages their pay items.
 
 - Uses `onSnapshot` on a **single document** (not a list), so the page updates when an item is added.
 - Adds items with `updateDoc(..., { payItems: arrayUnion(item) })` and removes with `arrayRemove(item)`. These ask the server to add or remove an item, which is safer than reading the list, changing it in the browser and writing it back (two editors cannot overwrite each other). Quirk: `arrayUnion` ignores an item identical to one already present.
-- The form's dropdown has three text values. The code turns the choice into the two fields the engine understands: `kind` (`"earning"` or `"deduction"`) and `taxable` (true only for the taxable earning).
+- The form distinguishes taxable and non-taxable earnings, after-tax deductions, and deductions marked `reducesTaxable`. The latter should be used only for allowable deductions.
 - Uses `useParams()`, so it is wrapped in `<Suspense>` (default export wraps the real component).
 - The employee list opens a selected-employee detail panel; its **Manage pay items** button opens this page.
 
@@ -198,13 +219,18 @@ function validPayItems() {
 
 ### 3.5 Manual test
 
-Employee with E10,000 basic, a E1,000 taxable "Transport allowance" and a E500 "Loan repayment" deduction should show on the payroll page: gross 11,000.00, PAYE 1,366.67, contribution 100.00, net 9,033.33, employer cost 11,100.00.
+Payroll results depend on the saved settings and selected deduction treatment; verify each period's assumptions before comparing a preview.
 
 ---
 
 ## 4. ERS and ENPF research notes
 
-**Warning:** these come from web searches of payroll vendors and summaries, **not** from ERS or ENPF documents. Sources disagree with each other. Use this section to know what to look for, then confirm everything against the official documents. Have a local payroll practitioner verify before paying anyone.
+The defaults use the [ERS PAYE quick guide](https://www.ers.org.sz/IncomeTax/Paye)
+(whose table is labelled 2013/14) and the [ENPF 2026 notice](https://enpf.co.sz/).
+The [ERS calculator](https://www.ers.org.sz/Calculator) was also tested.
+The notes below include older secondary research and unverified claims; they
+are questions to check, not authoritative rules. Have a local payroll
+practitioner confirm current requirements before paying anyone.
 
 ### 4.1 What the searches suggested
 
@@ -217,9 +243,11 @@ Employee with E10,000 basic, a E1,000 taxable "Transport allowance" and a E500 "
 - **ENPF coverage:** citizens only. Casual employees and excepted employment are excluded.
 - **Part-time employees:** ERS reportedly has separate part-time rates, with rebates not applied.
 - **Pension deduction:** one source mentions a limit of 15% of taxable income when pension and retirement annuity contributions are combined.
-- ERS reportedly offers a **tax calculator**. Its outputs can serve as test cases.
+- The ERS calculator's observed monthly results include E1,400 on E10,000
+  and E2,775 on E15,000, with no other inputs. Its ENPF treatment differs
+  from the guide; see the worked example above.
 
-The example engine's E2,000 ceiling is not real. The reported 2026 ceiling is E4,300.
+The default 2026 ceiling is E4,300; settings must be reviewed for other years.
 
 ### 4.2 What to collect from ERS
 
@@ -345,7 +373,7 @@ Icons in use include `Element3` (dashboard), `People` (users), `Wallet2` (payrol
 
 Implemented screens include the company dashboard, employee list and detail, payroll preview and run history, company leave review, calendar, employee activation, portal overview, employee leave requests, employee payslips, login, and sign-up.
 
-The Documents, Recruitment, and Performance routes currently use a shared placeholder component. Settings is an operational page with role-aware company profile, payroll assumption, calendar preference, and personal appearance controls. Attendance is not implemented. The home route `/` is still the Next.js starter page, separate from the signed-in dashboards.
+The Documents, Recruitment, and Performance routes currently use a shared placeholder component. Settings is an operational page with role-aware company profile, payroll assumption, calendar preference, and personal appearance controls. Attendance is not implemented. The home route `/` redirects to company signup.
 
 ---
 
@@ -385,7 +413,7 @@ This is a common pattern, not a requirement that every page use identical code. 
 ## 7. Updated folder map and routes
 
 ```
-ebox/
+apps/web/
 ├── app/
 │   ├── layout.tsx                         Root font, metadata, theme initialization
 │   ├── globals.css                        Theme tokens, forms, gutters, square corners
@@ -425,29 +453,29 @@ ebox/
 │   └── useCalendarAgenda.ts                 Live calendar subscriptions and local today
 ├── lib/
 │   ├── config.ts                            APP_NAME
-│   ├── firebase.ts                          Auth, Firestore, Storage, emulator setup
+│   ├── firebase.ts                          Auth, Firestore, Storage clients
 │   ├── calendar.ts                          Date keys, event types, leave-day arithmetic
 │   ├── calendar.test.ts                     Leave range and leap-year tests
-│   ├── payroll/settings.ts                  Validated example and saved payroll settings
+│   ├── payroll/settings.ts                  Validated default and saved payroll settings
 │   ├── payroll/settings.test.ts             Payroll settings parsing and validation
 │   └── payroll/
 │       ├── types.ts                         Payroll input/output types
 │       ├── engine.ts                        Pure calculation functions
-│       ├── engine.test.ts                   18 payroll math tests
-│       ├── exampleRates.ts                  EXAMPLE-only tax/contribution settings
+│       ├── engine.test.ts                   Payroll math and calculator samples
+│       ├── exampleRates.ts                  Editable ERS-based default assumptions
 │       ├── downloadPayslip.ts                PDF generation and browser download
 │       └── downloadPayslip.test.ts           PDF smoke test
 ├── firestore.rules                          Firestore authorization and validation
 ├── firestore.indexes.json                   Compound query indexes
 ├── storage.rules                            Employee photo authorization and limits
-└── firebase.json                            Firebase rules and emulator ports
+└── firebase.json                            Firebase rules and indexes configuration
 ```
 
 ### Route map
 
 | Route | Who uses it | Purpose |
 |---|---|---|
-| `/` | Anyone | Uncustomized Next.js starter page; not an Arcurate landing page yet |
+| `/` | Anyone | Redirects to company signup |
 | `/signup` | New company owner | Create a Firebase login and company |
 | `/login` | Existing user | Sign in; employee-linked users go to `/portal`, company users to `/dashboard` |
 | `/activate?tenantId=…&employeeId=…` | Employee | Create/sign in to an account and verify the profile work email |
@@ -460,7 +488,7 @@ ebox/
 | `/dashboard/leave` | Owner, HR | Review, approve, or decline employee requests |
 | `/dashboard/calendar` | Company users with access | View events and leave in month/week format; add calendar events |
 | `/dashboard/documents`, `/dashboard/recruitment`, `/dashboard/performance` | Company users | Placeholder pages; not implemented modules yet |
-| `/dashboard/settings` | Company users | Edit allowed company profile, example payroll, calendar, and personal theme settings |
+| `/dashboard/settings` | Company users | Edit allowed company profile, payroll, calendar, and personal theme settings |
 | `/portal` | Linked, active employee | Employee overview and personal agenda |
 | `/portal/leave` | Linked, active employee | Submit and track the employee's own leave requests |
 | `/portal/payslips` | Linked, active employee | View finalized personal payslips and download PDFs |
@@ -480,7 +508,7 @@ tenants/{companyId}
   members/{uid}
     email, role, createdAt
   settings/payroll
-    schemaVersion, two annual tax-band limits/rates, top tax rate, annual rebate,
+    schemaVersion, three annual tax-band limits/rates, top tax rate, annual rebate,
     employee/employer contribution rates and monthly ceilings,
     contributionBase, contributionReducesTaxable, updatedBy, updatedAt
   settings/calendar
@@ -491,7 +519,8 @@ tenants/{companyId}/employees/{employeeId}
   basicSalaryCents (integer), status ("active" | "inactive"), createdAt
   photoUrl (optional URL)
   payItems (optional list, rule limit 30):
-    { name, kind: "earning" | "deduction", taxable: boolean, amountCents: integer }
+    { name, kind: "earning" | "deduction", taxable: boolean,
+      reducesTaxable: boolean (optional), amountCents: integer }
 
 tenants/{companyId}/payRuns/{period}
   period ("YYYY-MM"), status ("finalized"), ratesVersion, employeeCount,
@@ -509,7 +538,7 @@ tenants/{companyId}/payRuns/{period}
 tenants/{companyId}/leaveRequests/{requestId}
   employeeId, employeeName, requestedBy, leaveType, startDate, endDate,
   reason, status ("pending" | "approved" | "declined"), createdAt
-  reviewedBy, reviewedAt (added when an admin reviews the request)
+  attachment (optional metadata), reviewedBy, reviewedAt (added on review)
 
 tenants/{companyId}/calendarEvents/{eventId}
   title, category ("company" | "holiday" | "training"),
@@ -517,6 +546,8 @@ tenants/{companyId}/calendarEvents/{eventId}
 
 Firebase Storage:
   tenants/{companyId}/employees/{employeeId}/profile-photo
+  tenants/{companyId}/employees/{employeeId}/leave-attachments/{requestId}/attachment
+  tenants/{companyId}/branding/logo
 ```
 
 ### Understanding the paths
@@ -525,7 +556,7 @@ Firebase Storage:
 - A `tenant` is one company. Its `members` and business data live beneath its tenant document, keeping company data partitioned by path.
 - `employees/{employeeId}` is the current profile. A finalized payslip copies the employee's name, job title, and pay values, so it remains a historical snapshot if the profile later changes.
 - A `payRun` uses a month-like ID such as `2026-11`. Its `payslips` subcollection is keyed by employee ID. The parent run and child slips are written in one Firestore batch.
-- Payroll settings are stored under the tenant, not in browser storage. If no settings document exists, the code uses the clearly labeled example defaults. Each new run copies the exact calculation settings into its immutable parent document; changing settings later does not rewrite a finalized run.
+- Payroll settings are stored under the tenant, not in browser storage. Missing or legacy three-band settings use the new estimate defaults; saving writes the new format. Each new run copies its settings into its immutable parent document; changing settings later does not rewrite a finalized run.
 - Calendar preferences are tenant-wide and read by both the company calendar and employee overview. They control the first weekday and whether monthly agenda counts include weekends; the latter affects summary counts only, not request approval or leave balances.
 - Leave and event dates are stored as `"YYYY-MM-DD"` strings. This format sorts chronologically as text and avoids accidentally shifting a date when parsed as UTC.
 - Money fields ending in `Cents` are integer minor units. `basicSalaryCents: 2500000` represents E25,000.00.
@@ -593,7 +624,7 @@ Older payslips may not contain the newer `basicCents`, `lines`, `tenantId`, or `
 |---|---|---|
 | 2026-11-11 | Pay items stored as an array on the employee | Small list, always read with the employee |
 | 2026-11-11 | `taxable` flag per item, `contributionBase` as a setting | Eswatini rules not confirmed, so they are visible settings, not hidden assumptions |
-| 2026-11-11 | Deductions come off after tax | They do not reduce taxable pay |
+| 2026-11-11 | Originally, deductions were after-tax only | Superseded: allowable deductions can now be marked as reducing taxable pay |
 | 2026-11-11 | Rates to be effective-dated, with ENPF eligibility and employment type fields (planned) | ENPF ceiling changes yearly, ENPF covers citizens only, part-time rates differ |
 | 2026-11-11 | Name: eBox (renamed to Arcurate on 2026-11-16) | Project name |
 | 2026-11-11 | All-square design, thin borders, no soft shadows | Design direction |
@@ -611,12 +642,12 @@ Older payslips may not contain the newer `basicCents`, `lines`, `tenantId`, or `
 
 ## 11. Verification and testing
 
-The current automated suite contains **28 tests across 4 files**:
+The automated web suite includes:
 
-- `lib/payroll/engine.test.ts`: 18 arithmetic tests for graduated PAYE, rebates, contribution caps, pay-item types, contribution bases, and net pay.
-- `lib/payroll/settings.test.ts`: 4 tests for example-default round-tripping, valid tax-band ordering, allowed rates, and malformed saved settings.
-- `lib/calendar.test.ts`: 5 tests for inclusive month-overlap counts, declined-request exclusion, leap days, weekend policies, and calendar preference validation.
-- `lib/payroll/downloadPayslip.test.ts`: 1 smoke test that confirms a PDF document is generated.
+- `lib/payroll/engine.test.ts`: arithmetic tests for graduated PAYE, calculator samples, rebates, contribution caps, deductions, and net pay.
+- `lib/payroll/settings.test.ts`: tests default round-tripping, legacy replacement, tax-band ordering, allowed rates, and malformed saved settings.
+- `lib/calendar.test.ts`: tests for inclusive month-overlap counts, declined-request exclusion, leap days, weekend policies, and calendar preference validation.
+- `lib/payroll/downloadPayslip.test.ts`: PDF generation, warnings, and year-to-date aggregation.
 
 Useful validation commands:
 
@@ -627,11 +658,14 @@ npm run lint -- app/dashboard/page.tsx app/portal/page.tsx
 npm run build
 ```
 
-The settings implementation was checked with targeted ESLint, TypeScript, a production build, and the complete 28-test suite. The Firestore rules also loaded successfully in an isolated emulator. The Settings page was inspected in the browser; saving settings should still be exercised with emulator data before production use.
+Payroll calculation and settings tests run without Firebase. A separate
+Firestore emulator can be configured explicitly for rules tests, but starting
+one does not redirect either app to it. Review and test rules separately
+before deploying; do not assume repository rules are already live.
 
 The focused lint command is useful for validating a small change. A full-project lint run has previously reported baseline `no-explicit-any` and `react-hooks/set-state-in-effect` violations in route code; distinguish those existing findings from lint errors introduced by a new edit.
 
-Automated tests do **not** prove the Firebase access model is safe. For permission behavior, load the rules in the Firebase Emulator and test both allowed and denied users and queries. A successful UI render is not a substitute for rules tests.
+Automated tests do **not** prove the Firebase access model is safe. For permission behavior, configure a separate isolated Firebase Emulator test against a demo project and test both allowed and denied users and queries. A successful UI render is not a substitute for rules tests.
 
 ---
 
@@ -639,7 +673,7 @@ Automated tests do **not** prove the Firebase access model is safe. For permissi
 
 These limitations apply even if a screen looks complete:
 
-- **Rates are examples.** PAYE and contribution settings must be confirmed from official current sources and checked by a qualified local payroll practitioner.
+- **Payroll is an estimate.** PAYE and contribution settings must be confirmed for the selected period and checked by a qualified local payroll practitioner.
 - **Payroll is calculated in the browser.** A user with the ability to alter the client could submit made-up values. Before real payroll, calculate and validate on a trusted server/Cloud Function and make Firestore accept only server-authorized results.
 - **The payslip and tax workflow are not legally complete.** The app does not generate statutory returns or bank payment files and does not include verified year-to-date reporting.
 - **Security rules require production review and deployment.** The repository contains rules and indexes, but production must have the correct deployed rules, indexes, Authentication settings, and Storage rules.
@@ -683,7 +717,6 @@ Run commands from the project root (the folder containing `package.json`):
 ```powershell
 npm install
 npm run dev
-npm run emulators
 npm test
 npx tsc --noEmit
 npm run lint
@@ -695,22 +728,25 @@ npm start
 |---|---|
 | `npm install` | Installs the packages declared in `package.json` and locked in `package-lock.json`. |
 | `npm run dev` | Starts the Next.js development server, normally at `http://localhost:3000`. |
-| `npm run emulators` | Starts the configured Auth, Firestore, Storage, and Emulator UI services. The package script imports/exports `./emulator-data`. |
 | `npm test` | Runs the Vitest suite once. |
 | `npx tsc --noEmit` | Checks TypeScript types without emitting JavaScript files. |
 | `npm run lint` | Runs ESLint across the project. To check a focused change, append file paths after `--`. |
 | `npm run build` | Creates the production build and runs Next.js build-time checks. |
 | `npm start` | Serves the most recently built production app locally. |
 
-Use separate terminals for the emulator and the web server while developing. Do not point test work at production Firebase. If `.env.local` changes, restart Next.js so it reloads environment variables.
+The web server connects to the configured live Firebase project. Do not submit
+test data without explicit approval and a designated test account. If
+`.env.local` changes, restart Next.js so it reloads environment variables.
 
-### Firebase environment and local emulators
+### Firebase environment
 
-The root `.env.local` supplies the Firebase web configuration read by `lib/firebase.ts`: `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, and `NEXT_PUBLIC_FIREBASE_APP_ID`. Set `NEXT_PUBLIC_USE_EMULATORS=true` for local work. The Firebase web configuration is used by browser code; never place service-account private keys or other server secrets in a `NEXT_PUBLIC_*` variable.
+The web `.env.local` supplies the Firebase web configuration read by `lib/firebase.ts`: `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, and `NEXT_PUBLIC_FIREBASE_APP_ID`. The Firebase web configuration is used by browser code; never place service-account private keys or other server secrets in a `NEXT_PUBLIC_*` variable.
 
-The Firebase client initializes one app and exports three services: `auth`, `db` (Firestore), and `storage`. With emulators enabled, it connects Auth to port `9099`, Firestore to `8080`, and Storage to `9199`. `firebase.json` also configures the Emulator UI on port `4000`, points Firebase at the checked-in rules/indexes files, and `npm run emulators` imports `./emulator-data` and exports data when stopped. If the imported data is empty, sign-up and employee setup need to be done again in the emulator.
-
-`NEXT_PUBLIC_USE_EMULATORS` is an important safety switch. Verify it before testing any data operation. A browser app configured for production Firebase can write real data even while the developer intended to test locally.
+The Firebase client initializes one app and exports `auth`, `db` (Firestore),
+and `storage`. It does not configure emulator connections. Setting
+`NEXT_PUBLIC_USE_EMULATORS` or starting an emulator does **not** isolate the
+app; `firebase.json` points to the checked-in rules and indexes but does not
+configure emulators. The mobile app is also live-only.
 
 ---
 
@@ -820,9 +856,9 @@ Because it listens with `onSnapshot`, a newly finalized payslip appears without 
 - Gross, deductions, and net pay summary.
 - A collapsible breakdown with basic salary, item lines, PAYE, employee provident-fund contribution, and employer contribution.
 - A Download PDF action.
-- An explicit warning when the saved `ratesVersion` contains `EXAMPLE`.
+- An explicit warning when the saved `ratesVersion` contains `EXAMPLE` or `ESTIMATE`.
 
-The PDF helper is shared with the company payslip screen. It creates a client-side PDF, includes earnings and deductions, identifies the company, employee, and pay period, marks example-rate slips, and uses a sanitized filename. The company page also has a browser Print action; the dashboard shell uses `print:hidden` so its navigation does not print.
+The PDF helper is shared with the company payslip screen. It creates a client-side PDF, includes earnings and deductions, identifies the company, employee, and pay period, marks example and estimate slips, and uses a sanitized filename. The company page also has a browser Print action; the dashboard shell uses `print:hidden` so its navigation does not print.
 
 ---
 
@@ -855,10 +891,10 @@ The employee creates a pending date range in `/portal/leave`. It appears immedia
 ### 17.4 Preview and finalize payroll
 
 1. Open `/dashboard/payroll` and choose a month. The default is computed from the browser's local year and month.
-2. The page listens to employees, filters out inactive profiles, and listens to `settings/payroll`. If no settings document exists, it uses the visible example defaults.
+2. The page listens to employees, filters out inactive profiles, and listens to `settings/payroll`. Missing or legacy settings use the visible estimate defaults.
 3. For each active employee, it passes basic salary, validated recurring pay items, the monthly period count, saved tax bands, contribution rules, taxability setting, and contribution base into `calculatePayslip`.
 4. The preview table shows gross, PAYE, employee contribution, net, and employer cost. Totals are summed from the individual computed slips.
-5. Review the persistent EXAMPLE-rates warning. Do not treat the values as valid wages or tax.
+5. Review the persistent estimate warning. Do not treat the values as validated wages or tax.
 6. Choose Finalize payroll. One `writeBatch` writes a `payRuns/{period}` summary (including an immutable copy of the exact calculation settings) and one payslip document for each active employee. The run is marked `finalized`. A size guard limits this browser batch to 400 employees.
 7. Firestore rules allow the payslip writes only if the parent run is finalized after the batch (`getAfter`). Run and payslip update/delete operations are denied, so the same period cannot be overwritten by a second finalization.
 8. The app offers a link to the saved payslip list. Each detail page reads the saved snapshot; it does not rerun calculations.
@@ -872,7 +908,7 @@ An eligible company user opens `/dashboard/calendar`, chooses a date, and presse
 
 ### 17.6 Change workspace settings
 
-The owner edits the company display name and optional contact details in `/dashboard/settings`. Payroll users as well as the owner can edit the example tax bands, rebate, contribution rates/ceilings, contribution base, and taxable-pay policy. HR, payroll, and the owner can change the company calendar's first weekday and whether monthly leave summaries include weekends. Each section saves independently, validates values in the form, and relies on Firestore rules for authorization and shape validation. Theme selection is stored in this browser only.
+The owner edits the company display name and optional contact details in `/dashboard/settings`. HR, payroll users and the owner can edit the tax bands, rebate, contribution rates/ceilings, contribution base, and taxable-pay policy. They can also change the company calendar's first weekday and whether monthly leave summaries include weekends. Each section saves independently, validates values in the form, and relies on Firestore rules for authorization and shape validation. Theme selection is stored in this browser only.
 
 Payroll settings affect the live preview and future runs, not existing finalized documents. Every new `payRuns/{period}` stores a copy of the exact calculation settings used. The payroll schedule remains monthly and currency remains Emalangeni; these cannot be changed because the app does not implement other schedules or currencies.
 
@@ -908,13 +944,13 @@ The roles describe what the rules permit. The product currently creates the owne
 - **Review:** only owner/HR may change a pending leave status; only the review fields may change; reviewer UID and time are checked.
 - **Calendar events:** tenant members and linked active employees may read. Owner/payroll/HR may create validated events. Update/delete are currently denied.
 - **Company profile:** only the `owner` may update the company name and optional contact fields. The rule limits which fields can change and prevents changing the owner UID.
-- **Payroll settings:** only `owner` and `payroll` members may read or write `settings/payroll`. Rules validate the three-band shape, ordered limits, percentage bounds, ceiling values, policy choices, updater UID, and server timestamp.
+- **Payroll settings:** `owner`, `payroll`, and `hr` members may read or write `settings/payroll`. Rules validate the four-band shape, ordered limits, percentage bounds, ceiling values, policy choices, updater UID, and server timestamp.
 - **Calendar settings:** company members and linked active employees may read `settings/calendar`; owner/payroll/HR may write its week-start and weekend-count fields. The document is validated and cannot be deleted.
 - **Appearance:** light/dark mode is a browser-local preference, not tenant data and not a permission boundary.
 - **Payroll:** owner/payroll may read and create runs. Runs are immutable after create. Payslip creation is permitted in the same batch only when the parent run's resulting status is `finalized`. Employee reads are constrained to their own payslip.
 - **Collection-group payslip reads:** the collection-group match permits a verified employee to read their own payslip document, but only when its `employeeId` and `tenantId` match their active linked profile. The portal query includes those same constraints and requires the compound index.
 - **Pay-item rules:** a profile may omit `payItems` for older compatibility. If present, rules cap the list at 30 entries. Firestore Rules cannot conveniently iterate through the entire array to enforce every inner field, so the form validates and payroll filters item amounts as a second check.
-- **Profile photos:** Storage writes are limited to the supported image MIME types and 5 MB, and are allowed to owner/payroll/HR members. The current Storage rules also limit photo reads to those company roles.
+- **Profile photos:** The repository's Storage rules allow supported image writes up to 5 MB by owner/payroll/HR and reads by those roles or the linked active employee. Check whether Storage is provisioned and the rules are deployed before relying on them.
 
 Before production, test both permitted and denied cases in an emulator, review every data path, and deploy Firestore rules, indexes, and Storage rules to the intended Firebase project. Never assume a hidden button or a client-side tenant check protects company data.
 
@@ -934,10 +970,12 @@ Try these in the code and explain the result before changing anything:
 6. **Test a leave range crossing months.** Use November 30–December 2 and explain why it contributes one November day and two December days.
 7. **Compare one-time and live reads.** Find a `getDocs` use and an `onSnapshot` use. Explain which page needs to update when data changes without a reload and why.
 8. **Try the responsive grid.** Inspect the two overview pages below and above 1024px. Describe when the agenda changes from a right column to a stacked section.
-9. **Review a denied write.** In an emulator-only account, try to have an employee update another employee's leave request. Explain which identity and status checks reject it.
-10. **Change a safe example setting.** Adjust a tax bracket in the emulator, check how the payroll preview changes, and compare the saved `calculationSettings` snapshot on a new run. Do not use the example numbers to pay employees.
+9. **Review a denied write.** Read the employee and leave rules and explain which identity and status checks would reject an employee updating another employee's request.
+10. **Trace a settings change.** Follow an edited tax bracket from the form through validation and serialization, then find how `calculationSettings` is included in a new run.
 
-Do not use production employee records for exercises. Use emulator data or clearly fictional values.
+These are read-only exercises. Use fictional values for calculations, and do
+not submit them through either app: both connect to live Firebase. Separate
+emulator tests require explicit isolated configuration outside the app.
 
 ### 19.2 Glossary
 

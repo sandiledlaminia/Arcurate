@@ -93,6 +93,7 @@ export default function PayrollPage() {
   const [payrollSettings, setPayrollSettings] =
     useState<PayrollSettings | null>(null);
   const [payrollSettingsError, setPayrollSettingsError] = useState("");
+  const [legacyPayrollSettings, setLegacyPayrollSettings] = useState(false);
 
   // 1. Check login, find the company, and listen to its employees.
   useEffect(() => {
@@ -104,6 +105,7 @@ export default function PayrollPage() {
       if (unsubscribeSettings) unsubscribeSettings();
       setPayrollSettings(null);
       setPayrollSettingsError("");
+      setLegacyPayrollSettings(false);
       setEmployees([]);
       if (!user) {
         router.push("/login");
@@ -135,11 +137,11 @@ export default function PayrollPage() {
           doc(db, "tenants", tid, "settings", "payroll"),
           (snapshot) => {
             try {
+              const savedSettings = snapshot.exists() ? snapshot.data() : null;
               setPayrollSettings(
-                parsePayrollSettings(
-                  snapshot.exists() ? snapshot.data() : null
-                )
+                parsePayrollSettings(savedSettings)
               );
+              setLegacyPayrollSettings(savedSettings?.schemaVersion === 1);
               setPayrollSettingsError("");
             } catch (error) {
               setPayrollSettings(null);
@@ -288,12 +290,28 @@ export default function PayrollPage() {
         ← Back to dashboard
       </Link>
       <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-        Using EXAMPLE rates. These are not real Eswatini tax or provident fund
-        rates, so do not use these results to pay anyone.{" "}
+        Payroll estimates use editable ERS-based tax assumptions and the 2026
+        ENPF ceiling by default. Confirm the rates for the selected period,
+        contribution base, eligibility and individual reliefs with ERS and ENPF
+        before real pay. Non-cash benefits and special cases are not fully supported.{" "}
         <Link href="/dashboard/settings" className="underline">
           Review payroll assumptions
         </Link>
       </div>
+      {legacyPayrollSettings && (
+        <p role="status" className="mb-4 border border-line p-3 text-sm">
+          Previous three-band example settings have been replaced in this preview
+          by the new defaults. Review and save them in payroll assumptions to
+          persist the replacement.
+        </p>
+      )}
+      {period && !period.startsWith("2026-") && (
+        <p role="status" className="mb-4 border border-line p-3 text-sm">
+          The default ENPF ceiling applies to 2026. Settings are not automatically
+          effective-dated; verify the ceiling and PAYE rates for {period} before
+          running payroll.
+        </p>
+      )}
       {payrollSettingsError && (
         <p role="alert" className="mb-4 text-sm text-danger">
           Payroll settings could not be used: {payrollSettingsError}

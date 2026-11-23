@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'employee_storage.dart';
 import 'overview_status.dart';
 import 'payslip_pdf.dart';
+import 'widgets/portal_app_bar.dart';
 import 'widgets/segmented_loading_indicator.dart';
 
 final _dateFormatter = DateFormat('d MMM yyyy');
@@ -83,58 +84,19 @@ class _EmployeePortalState extends State<EmployeePortal> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              const ['My portal', 'Leave requests', 'Payslips'][_selectedIndex],
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (identity.companyName.isNotEmpty)
-              Text(
-                identity.companyName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.secondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.normal,
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          _NotificationButton(identity: identity),
-          if (identity.profilePhotoPath != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: _EmployeeAvatar(path: identity.profilePhotoPath!),
-            ),
-          IconButton(
-            tooltip: 'Toggle theme',
-            onPressed: widget.onToggleTheme,
-            icon: Icon(
-              Theme.of(context).brightness == Brightness.light
-                  ? LucideIcons.moon
-                  : LucideIcons.sun,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Log out',
-            onPressed: () => FirebaseAuth.instance.signOut(),
-            icon: const Icon(LucideIcons.logOut),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: Theme.of(context).dividerColor, height: 1),
-        ),
+      appBar: PortalAppBar(
+        title: const [
+          'My portal',
+          'Leave requests',
+          'Payslips',
+        ][_selectedIndex],
+        companyName: identity.companyName,
+        notification: _NotificationButton(identity: identity),
+        avatar: identity.profilePhotoPath == null
+            ? null
+            : _EmployeeAvatar(path: identity.profilePhotoPath!),
+        onToggleTheme: widget.onToggleTheme,
+        onLogout: () => FirebaseAuth.instance.signOut(),
       ),
       body: IndexedStack(index: _selectedIndex, children: pages),
       bottomNavigationBar: Container(
@@ -1996,10 +1958,13 @@ class _PayslipCardState extends State<_PayslipCard> {
                 ),
               ],
             ),
-            if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE')) ...[
+            if (payslip.ratesVersion.toUpperCase().contains('EXAMPLE') ||
+                payslip.ratesVersion.toUpperCase().contains('ESTIMATE')) ...[
               const SizedBox(height: 12),
-              const _MessageCard(
-                message: 'Example rates were used. This is for testing only.',
+              _MessageCard(
+                message: payslip.ratesVersion.toUpperCase().contains('EXAMPLE')
+                    ? 'Example rates were used. This is for testing only.'
+                    : 'Payroll estimate. Verify assumptions and eligibility before real pay.',
               ),
             ],
             const SizedBox(height: 16),

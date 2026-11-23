@@ -215,10 +215,16 @@ export function createPayslipPdf(
   );
   y += 18;
 
-  if (payslip.ratesVersion.includes("EXAMPLE")) {
+  if (payslip.ratesVersion.includes("EXAMPLE") || payslip.ratesVersion.includes("ESTIMATE")) {
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(8);
-    pdf.text("EXAMPLE RATES - not a valid payslip", margin, y + 4);
+    pdf.text(
+      payslip.ratesVersion.includes("EXAMPLE")
+        ? "EXAMPLE RATES - not a valid payslip"
+        : "PAYROLL ESTIMATE - verify before real pay",
+      margin,
+      y + 4
+    );
     y += 6;
   }
 

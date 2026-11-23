@@ -6,6 +6,7 @@ import {
   calculatePayslip,
 } from "./engine";
 import type { PayeTable, ContributionRule, PayslipInput } from "./types";
+import { createDefaultPayrollSettings } from "./settings";
 
 // EXAMPLE NUMBERS ONLY. These are not real Eswatini rates.
 // They exist so we can check that the maths works.
@@ -27,6 +28,86 @@ describe("calculateAnnualTax", () => {
   it("taxes income inside the first band only", () => {
     // E60,000 a year: 10% of 6,000,000 cents = 600,000
     expect(calculateAnnualTax(6_000_000, exampleTable.brackets)).toBe(600_000);
+  });
+
+  describe("ERS-based monthly payroll estimates", () => {
+    const settings = createDefaultPayrollSettings();
+    const input: PayslipInput = {
+      basicCents: 1_000_000,
+      items: [],
+      periodsPerYear: 12,
+      ...settings,
+    };
+
+    it("matches the calculator at each tax band when ENPF is not deducted", () => {
+      const calculatorInputs = [
+        [100_000, 0],
+        [1_000_000, 140_000],
+        [1_500_000, 277_500],
+        [2_000_000, 437_500],
+      ];
+      for (const [basicCents, payeCents] of calculatorInputs) {
+        expect(calculatePayslip({
+          ...input,
+          basicCents,
+          contributionReducesTaxable: false,
+        }).payeCents).toBe(payeCents);
+      }
+    });
+
+    it("deducts capped employee ENPF before tax in guide mode", () => {
+      const slip = calculatePayslip(input);
+      expect(slip.employeeContributionCents).toBe(21_500);
+      expect(slip.employerContributionCents).toBe(21_500);
+      expect(slip.taxableCents).toBe(978_500);
+      expect(slip.payeCents).toBe(134_625);
+      expect(slip.netCents).toBe(843_875);
+    });
+
+    it("uses actual wages below the ENPF ceiling", () => {
+      const slip = calculatePayslip({ ...input, basicCents: 100_000 });
+      expect(slip.employeeContributionCents).toBe(5_000);
+      expect(slip.payeCents).toBe(0);
+    });
+
+    it("only subtracts marked allowable deductions from taxable pay", () => {
+      const slip = calculatePayslip({
+        ...input,
+        contributionReducesTaxable: false,
+        items: [
+          { name: "Pension", kind: "deduction", taxable: false, reducesTaxable: true, amountCents: 100_000 },
+          { name: "Loan", kind: "deduction", taxable: false, amountCents: 50_000 },
+        ],
+      });
+      expect(slip.taxableCents).toBe(900_000);
+      expect(slip.payeCents).toBe(115_000);
+      expect(slip.otherDeductionsCents).toBe(150_000);
+      expect(slip.netCents).toBe(713_500);
+    });
+
+    it("matches the calculator for combined earnings and allowable deductions", () => {
+      const slip = calculatePayslip({
+        ...input,
+        contributionReducesTaxable: false,
+        items: [
+          { name: "Overtime", kind: "earning", taxable: true, amountCents: 100_000 },
+          { name: "Bonus", kind: "earning", taxable: true, amountCents: 200_000 },
+          { name: "Benefits and allowances", kind: "earning", taxable: true, amountCents: 700_000 },
+          { name: "Allowable deduction", kind: "deduction", taxable: false, reducesTaxable: true, amountCents: 100_000 },
+        ],
+      });
+      expect(slip.taxableCents).toBe(1_900_000);
+      expect(slip.payeCents).toBe(404_500);
+    });
+
+    it("clamps taxable pay to zero when allowable deductions exceed earnings", () => {
+      const slip = calculatePayslip({
+        ...input,
+        items: [{ name: "Pension", kind: "deduction", taxable: false, reducesTaxable: true, amountCents: 2_000_000 }],
+      });
+      expect(slip.taxableCents).toBe(0);
+      expect(slip.payeCents).toBe(0);
+    });
   });
 
   it("taxes each slice at its own rate across two bands", () => {

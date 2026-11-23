@@ -38,9 +38,24 @@ describe("createPayslipPdf", () => {
     expect(output).toContain("(EARNINGS)");
     expect(output).toContain("(DEDUCTIONS)");
     expect(output).toContain("(YTD TOTALS)");
+    expect(output).toContain("EXAMPLE RATES - not a valid payslip");
     expect(pdf.internal.pageSize.getWidth()).toBeGreaterThan(
       pdf.internal.pageSize.getHeight()
     );
+  });
+
+  it("marks estimated payroll PDFs", () => {
+    const pdf = createPayslipPdf("Acme", "2026-11", {
+      fullName: "Employee",
+      jobTitle: "Staff",
+      grossCents: 1000000,
+      payeCents: 134625,
+      employeeContributionCents: 21500,
+      employerContributionCents: 21500,
+      netCents: 843875,
+      ratesVersion: "ESTIMATE-PAYROLL",
+    });
+    expect(pdf.output()).toContain("PAYROLL ESTIMATE - verify before real pay");
   });
 });
 

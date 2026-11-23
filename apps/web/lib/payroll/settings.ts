@@ -16,11 +16,13 @@ export type PayrollSettings = {
 };
 
 export type PayrollSettingsDocument = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   firstBracketUpToCents: number;
   secondBracketUpToCents: number;
   firstBracketRate: number;
   secondBracketRate: number;
+  thirdBracketUpToCents: number;
+  thirdBracketRate: number;
   topBracketRate: number;
   annualRebateCents: number;
   employeeContributionRate: number;
@@ -47,24 +49,28 @@ export function createDefaultPayrollSettings(): PayrollSettings {
 }
 
 export function validatePayrollSettings(settings: PayrollSettings) {
-  const [first, second, top] = settings.paye.brackets;
+  const [first, second, third, top] = settings.paye.brackets;
   if (
-    settings.paye.brackets.length !== 3 ||
+    settings.paye.brackets.length !== 4 ||
     !first ||
     !second ||
+    !third ||
     !top ||
     first.upTo === null ||
     second.upTo === null ||
+    third.upTo === null ||
     top.upTo !== null
   ) {
-    return "Use two bounded tax bands followed by one unlimited top band.";
+    return "Use three bounded tax bands followed by one unlimited top band.";
   }
   if (
     !Number.isSafeInteger(first.upTo) ||
     !Number.isSafeInteger(second.upTo) ||
+    !Number.isSafeInteger(third.upTo) ||
     first.upTo <= 0 ||
     second.upTo <= first.upTo ||
-    second.upTo > MAX_CENTS
+    third.upTo <= second.upTo ||
+    third.upTo > MAX_CENTS
   ) {
     return "Tax band limits must be positive, increasing whole-cent amounts.";
   }
@@ -78,6 +84,7 @@ export function validatePayrollSettings(settings: PayrollSettings) {
   const rates = [
     first.rate,
     second.rate,
+    third.rate,
     top.rate,
     settings.employeeContribution.rate,
     settings.employerContribution.rate,
@@ -116,17 +123,19 @@ export function serializePayrollSettings(
   const error = validatePayrollSettings(settings);
   if (error) throw new Error(error);
 
-  const [first, second, top] = settings.paye.brackets;
-  if (!first || !second || !top || first.upTo === null || second.upTo === null) {
-    throw new Error("The tax table must contain exactly three valid bands.");
+  const [first, second, third, top] = settings.paye.brackets;
+  if (!first || !second || !third || !top || first.upTo === null || second.upTo === null || third.upTo === null) {
+    throw new Error("The tax table must contain exactly four valid bands.");
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     firstBracketUpToCents: first.upTo,
     secondBracketUpToCents: second.upTo,
     firstBracketRate: first.rate,
     secondBracketRate: second.rate,
+    thirdBracketUpToCents: third.upTo,
+    thirdBracketRate: third.rate,
     topBracketRate: top.rate,
     annualRebateCents: settings.paye.annualRebateCents,
     employeeContributionRate: settings.employeeContribution.rate,
@@ -144,6 +153,8 @@ export function parsePayrollSettings(
   data: Record<string, unknown> | null
 ): PayrollSettings {
   if (data === null) return createDefaultPayrollSettings();
+  // The former three-band settings were explicitly labelled example-only.
+  if (data.schemaVersion === 1) return createDefaultPayrollSettings();
   const savedData = data;
 
   function numberField(key: string) {
@@ -171,7 +182,7 @@ export function parsePayrollSettings(
     return value;
   }
 
-  if (savedData.schemaVersion !== 1) {
+  if (savedData.schemaVersion !== 2) {
     throw new Error("These payroll settings use an unsupported format.");
   }
   if (
@@ -196,6 +207,10 @@ export function parsePayrollSettings(
         {
           upTo: centsField("secondBracketUpToCents"),
           rate: numberField("secondBracketRate"),
+        },
+        {
+          upTo: centsField("thirdBracketUpToCents"),
+          rate: numberField("thirdBracketRate"),
         },
         { upTo: null, rate: numberField("topBracketRate") },
       ],
