@@ -7,6 +7,9 @@ in the web app.
 
 ## Employee features
 
+- **Attendance:** NFC HTTPS links automatically record unverified check-in and
+  check-out after sign-in. See [mobile setup](../README.md#nfc-attendance) and
+  [web deployment and security](../../web/README.md#nfc-attendance).
 - **Sign-in:** Firebase email/password authentication. Access requires a
   verified email and an active employee profile linked to the account. The
   centered sign-in screen shares the web branding and particle background;

@@ -44,6 +44,38 @@ JPEG, or PNG supporting document (maximum 5 MB); the employee and company
 owner/HR can access it. Payslips and PDF attachments open in the platform's
 print/save flow.
 
+## NFC attendance
+
+The app opens an HTTPS attendance link from an NFC tag, retains it while the
+employee signs in, and automatically submits it after the verified, active
+employee profile loads. A dialog shows the result or a retry option. The first
+tap checks in; another tap at least one minute later checks out. Only one of
+each is recorded per Africa/Johannesburg calendar day. Attendance is
+**unverified** and must be reviewed: a copied link does not prove presence.
+See the [web deployment and security guide](../web/README.md#nfc-attendance)
+for tag provisioning, backend credentials, review, and limitations.
+
+Before building, select the same canonical HTTPS domain as the web deployment:
+
+- Set `ATTENDANCE_ORIGIN` using `--dart-define`, e.g.
+  `flutter run --dart-define=ATTENDANCE_ORIGIN=https://attendance.example`.
+  The value must be an HTTPS origin without a path. Unconfigured or mismatched
+  links are rejected; tokens are sent only to that origin.
+- Android derives its link hostname from `ATTENDANCE_ORIGIN` at build time.
+  Without it, the default `attendance.invalid` is intentionally nonfunctional.
+  Configure the web association endpoint with the signing certificate
+  fingerprint for each build.
+- On iOS set the Runner target's `ATTENDANCE_HOST` build setting to the same
+  hostname and enable Associated Domains for the Apple app identifier.
+  Register iOS with Firebase and regenerate FlutterFire configuration first;
+  iOS is currently unsupported by `firebase_options.dart`. Configure the web
+  association endpoint with the actual team and bundle identifiers.
+- Rebuild and install the app after changing link settings. Test cold launch,
+  an already-running app, signed-out resumption, duplicate taps, checkout and
+  revoked tags on physical NFC-capable devices. The browser opens when a
+  verified app link is unavailable or not selected by the user. On Android 17
+  and newer, opening an NFC web link requires tapping the system notification.
+
 **Storage setup is currently blocked:** the Firebase project is on Spark and
 has no Storage bucket; the Console says Storage requires Blaze. Authentication
 and Firestore use the live project, but profile-photo and attachment Storage
