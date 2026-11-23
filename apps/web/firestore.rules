@@ -294,6 +294,36 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /attendanceTags/{tagId} {
+        allow read: if canReviewLeave(tenantId);
+        allow create: if canReviewLeave(tenantId)
+          && request.resource.data.keys().hasOnly(['name', 'active', 'createdBy', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.active == true
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if canReviewLeave(tenantId)
+          && resource.data.active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+          && request.resource.data.active == false;
+        allow delete: if false;
+      }
+
+      match /attendance/{recordId} {
+        allow read: if canReviewLeave(tenantId)
+          || isEmployee(tenantId, resource.data.employeeId);
+        allow create, delete: if false;
+        allow update: if canReviewLeave(tenantId)
+          && resource.data.reviewStatus == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['reviewStatus', 'reviewedBy', 'reviewedAt'])
+          && request.resource.data.reviewStatus in ['approved', 'rejected']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time;
+      }
+
       match /payRuns/{runId} {
         allow read: if canRunPayroll(tenantId);
         allow create: if canRunPayroll(tenantId);

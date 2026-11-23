@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -5,6 +8,20 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val attendanceOrigin = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    ?.firstOrNull { it.startsWith("ATTENDANCE_ORIGIN=") }
+    ?.substringAfter("=")
+val attendanceUri = attendanceOrigin?.let { URI(it) }
+if (attendanceUri != null) {
+    require(attendanceUri.scheme == "https" && !attendanceUri.host.isNullOrEmpty() &&
+        attendanceUri.userInfo == null && (attendanceUri.path.isNullOrEmpty() || attendanceUri.path == "/") &&
+        attendanceUri.query == null && attendanceUri.fragment == null) {
+        "ATTENDANCE_ORIGIN must be an HTTPS origin without a path, query or fragment."
+    }
 }
 
 android {
@@ -30,6 +47,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["attendanceHost"] = attendanceUri?.host ?: "attendance.invalid"
     }
 
     buildTypes {

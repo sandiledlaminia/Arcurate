@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -8,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'employee_storage.dart';
+import 'attendance.dart';
 import 'employee_portal.dart';
 import 'firebase_options.dart';
 import 'sign_in_validation.dart';
@@ -28,6 +30,40 @@ class ArcurateApp extends StatefulWidget {
 
 class _ArcurateAppState extends State<ArcurateApp> {
   ThemeMode _themeMode = ThemeMode.light;
+  final _pendingTap = ValueNotifier<AttendanceTap?>(null);
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<Uri>? _links;
+
+  @override
+  void initState() {
+    super.initState();
+    _links = AppLinks().uriLinkStream.listen(
+      (uri) {
+        final tap = AttendanceTap.fromUri(uri);
+        if (tap == null) {
+          _messengerKey.currentState?.showSnackBar(
+            const SnackBar(
+              content: Text('Invalid attendance link or app configuration.'),
+            ),
+          );
+        } else {
+          _pendingTap.value = tap;
+        }
+      },
+      onError: (Object error) {
+        _messengerKey.currentState?.showSnackBar(
+          SnackBar(content: Text('Could not open attendance link: $error')),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    _pendingTap.dispose();
+    super.dispose();
+  }
 
   void _toggleTheme() {
     setState(() {
@@ -42,10 +78,11 @@ class _ArcurateAppState extends State<ArcurateApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Arcurate',
+      scaffoldMessengerKey: _messengerKey,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: _themeMode,
-      home: AuthGate(onToggleTheme: _toggleTheme),
+      home: AuthGate(onToggleTheme: _toggleTheme, pendingTap: _pendingTap),
     );
   }
 }
@@ -107,9 +144,14 @@ ThemeData _buildTheme(Brightness brightness) {
 }
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.onToggleTheme});
+  const AuthGate({
+    super.key,
+    required this.onToggleTheme,
+    required this.pendingTap,
+  });
 
   final VoidCallback onToggleTheme;
+  final ValueNotifier<AttendanceTap?> pendingTap;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -151,6 +193,7 @@ class _AuthGateState extends State<AuthGate> {
           key: ValueKey(user.uid),
           user: user,
           onToggleTheme: widget.onToggleTheme,
+          pendingTap: widget.pendingTap,
         );
       },
     );
@@ -162,10 +205,12 @@ class EmployeeProfileGate extends StatefulWidget {
     super.key,
     required this.user,
     required this.onToggleTheme,
+    required this.pendingTap,
   });
 
   final User user;
   final VoidCallback onToggleTheme;
+  final ValueNotifier<AttendanceTap?> pendingTap;
 
   @override
   State<EmployeeProfileGate> createState() => _EmployeeProfileGateState();
@@ -201,9 +246,12 @@ class _EmployeeProfileGateState extends State<EmployeeProfileGate> {
             onSignOut: () => FirebaseAuth.instance.signOut(),
           );
         }
-        return EmployeePortal(
-          identity: snapshot.requireData,
-          onToggleTheme: widget.onToggleTheme,
+        return AttendanceHandler(
+          pendingTap: widget.pendingTap,
+          child: EmployeePortal(
+            identity: snapshot.requireData,
+            onToggleTheme: widget.onToggleTheme,
+          ),
         );
       },
     );
