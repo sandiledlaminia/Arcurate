@@ -17,6 +17,11 @@ import { Card, Field, buttonPrimary } from "@/components/ui";
 
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ScreenLoading from "@/components/ScreenLoading";
+import AttendanceSettings from "@/components/AttendanceSettings";
+import NotificationSettings from "@/components/NotificationSettings";
+import LeaveTypesSettings from "@/components/LeaveTypesSettings";
+import AppearanceSettings from "@/components/AppearanceSettings";
+import { SADC_COUNTRIES } from "@/lib/holidays";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db, storage } from "@/lib/firebase";
 import {
@@ -510,10 +515,14 @@ export default function SettingsPage() {
         </h2>
         <p className="mt-1 text-sm text-muted">
           Configure company details, payroll assumptions, calendar behavior,
-          and your personal appearance.
+          company appearance, and your personal theme.
         </p>
       </div>
 
+      {tenantId && uid && (role === "owner" || role === "hr") && <AppearanceSettings tenantId={tenantId} uid={uid} />}
+      {tenantId && uid && (role === "owner" || role === "hr") && <AttendanceSettings tenantId={tenantId} uid={uid} />}
+      {tenantId && uid && (role === "owner" || role === "hr") && <NotificationSettings tenantId={tenantId} uid={uid} />}
+      {tenantId && uid && (role === "owner" || role === "hr") && <LeaveTypesSettings tenantId={tenantId} uid={uid} />}
       <SettingsSection
         title="Company profile"
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
@@ -529,7 +538,7 @@ export default function SettingsPage() {
         ) : canEditProfile ? (
           <form onSubmit={saveProfile} className="space-y-4">
             <div className="flex flex-wrap items-end gap-4">
-              <div className="flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
+              <div className="ui-panel flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
                 {logoPreview ? (
                   <Image
                     src={logoPreview}
@@ -913,6 +922,12 @@ export default function SettingsPage() {
           </p>
         ) : canEditCalendar ? (
           <form onSubmit={saveCalendar} className="space-y-4">
+            <Field label="Company country">
+              <select className="field" value={calendarPreferences.countryCode} onChange={(event) => setCalendarPreferences({ ...calendarPreferences, countryCode: event.target.value })}>
+                <option value="">Select a country</option>
+                {SADC_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </select>
+            </Field>
             <Field label="First day of the week">
               <select
                 className="field"

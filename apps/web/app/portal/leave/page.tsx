@@ -16,6 +16,7 @@ import { Card, Field, buttonPrimary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { db } from "@/lib/firebase";
+import { parseLeaveTypesSettings, type LeaveTypesSettings } from "@/lib/leave-types";
 import {
   deleteLeaveAttachment,
   downloadLeaveAttachment,
@@ -78,12 +79,30 @@ export default function EmployeeLeavePage() {
   const [leaveType, setLeaveType] = useState<LeaveType>("annual");
   const [reason, setReason] = useState("");
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [leaveTypes, setLeaveTypes] = useState<LeaveTypesSettings | null>(null);
+  const [leaveTypesError, setLeaveTypesError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const attachmentInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => onSnapshot(
+    doc(db, "tenants", tenantId, "settings", "leaveTypes"),
+    (snapshot) => {
+      try {
+        const settings = parseLeaveTypesSettings(snapshot.exists() ? snapshot.data() : null);
+        setLeaveTypes(settings);
+        setLeaveType((current) => (current === "sick" && !settings.sickEnabled) || (current === "other" && !settings.otherEnabled) ? "annual" : current);
+        setLeaveTypesError("");
+      } catch (err) {
+        setLeaveTypes(null);
+        setLeaveTypesError(err instanceof Error ? err.message : "Could not read leave types.");
+      }
+    },
+    (err) => { setLeaveTypes(null); setLeaveTypesError(err.message); }
+  ), [tenantId]);
 
   useEffect(() => {
     const requestQuery = query(
@@ -114,6 +133,10 @@ export default function EmployeeLeavePage() {
     event.preventDefault();
     setError("");
     setMessage("");
+    if (!leaveTypes || (leaveType === "sick" && !leaveTypes.sickEnabled) || (leaveType === "other" && !leaveTypes.otherEnabled)) {
+      setError("This leave type is unavailable. Select an enabled leave type.");
+      return;
+    }
     if (!startDate || !endDate || startDate > endDate) {
       setError("Choose a valid date range.");
       return;
@@ -209,6 +232,7 @@ export default function EmployeeLeavePage() {
         Requests are sent to your company for review. Your request is not approved
         until its status changes.
       </p>
+      <p className="mb-6 text-sm text-danger">Annual leave balances are not yet tracked or enforced.</p>
 
       <Card className="mb-6">
         <h2 className="mb-4 text-lg font-semibold">Request leave</h2>
@@ -217,11 +241,12 @@ export default function EmployeeLeavePage() {
             <select
               className="field"
               value={leaveType}
+              disabled={!leaveTypes || saving}
               onChange={(event) => setLeaveType(event.target.value as LeaveType)}
             >
               <option value="annual">Annual leave</option>
-              <option value="sick">Sick leave</option>
-              <option value="other">Other</option>
+              {leaveTypes?.sickEnabled && <option value="sick">Sick leave</option>}
+              {leaveTypes?.otherEnabled && <option value="other">Other</option>}
             </select>
           </Field>
           <div className="hidden sm:block" />
@@ -292,7 +317,7 @@ export default function EmployeeLeavePage() {
             )}
           </Field>
           <div className="flex items-end">
-            <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving}>
+            <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving || !leaveTypes}>
               {saving ? (
                 <SegmentedLoadingIndicator label="Submitting leave request" segmentSize={3} />
               ) : (
@@ -301,6 +326,7 @@ export default function EmployeeLeavePage() {
             </button>
           </div>
         </form>
+        {leaveTypesError && <p role="alert" className="mt-4 text-sm text-danger">Could not load leave types: {leaveTypesError}</p>}
         {error && (
           <p role="alert" className="mt-4 text-sm text-danger">
             {error}

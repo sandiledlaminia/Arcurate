@@ -16,11 +16,17 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
-  if (!body || typeof body !== "object" || !("tenantId" in body) || !("tagId" in body) || !("requestId" in body)
-      || !isDocumentId(body.tenantId) || !isDocumentId(body.tagId) || !isDocumentId(body.requestId)) {
+  if (!body || typeof body !== "object" || !("tenantId" in body) || !("requestId" in body)
+      || !isDocumentId(body.tenantId) || !isDocumentId(body.requestId)) {
     return Response.json({ error: "Invalid attendance link or request." }, { status: 400 });
   }
-  const { tenantId, tagId, requestId } = body;
+  const tagId = "tagId" in body ? body.tagId : undefined;
+  const requestedAction = "action" in body ? body.action : undefined;
+  if (!((isDocumentId(tagId) && requestedAction === undefined)
+      || (tagId === undefined && (requestedAction === "check-in" || requestedAction === "check-out")))) {
+    return Response.json({ error: "Invalid attendance link or request." }, { status: 400 });
+  }
+  const { tenantId, requestId } = body;
 
   try {
     const app = getApps()[0] ?? initializeApp({ credential: applicationDefault() });
@@ -32,11 +38,14 @@ export async function POST(request: Request) {
     const db = getFirestore(app);
     const userRef = db.doc(`users/${token.uid}`);
     const tenantRef = db.doc(`tenants/${tenantId}`);
-    const tagRef = tenantRef.collection("attendanceTags").doc(tagId);
     const result = await db.runTransaction(async (transaction) => {
-      const [user, tag] = await Promise.all([transaction.get(userRef), transaction.get(tagRef)]);
+      const user = await transaction.get(userRef);
+      const tag = typeof tagId === "string"
+        ? await transaction.get(tenantRef.collection("attendanceTags").doc(tagId))
+        : null;
       const employeeId = user.data()?.employeeId;
-      if (user.data()?.tenantId !== tenantId || !isDocumentId(employeeId) || !tag.exists || tag.data()?.active !== true) {
+      if (user.data()?.tenantId !== tenantId || !isDocumentId(employeeId)
+          || (tag && (!tag.exists || tag.data()?.active !== true))) {
         throw new AttendanceError("This tag or employee account is not authorized.", 403);
       }
       const employee = await transaction.get(tenantRef.collection("employees").doc(employeeId));
@@ -48,7 +57,7 @@ export async function POST(request: Request) {
       const previousRequest = await transaction.get(requestRef);
       if (previousRequest.exists) {
         const previous = previousRequest.data();
-        if (previous?.employeeId !== employeeId || previous.tagId !== tagId) {
+        if (previous?.employeeId !== employeeId || previous.tagId !== tagId || previous.requestedAction !== requestedAction) {
           throw new AttendanceError("This request ID has already been used.", 409);
         }
         return { action: previous.action, day: previous.day };
@@ -63,21 +72,36 @@ export async function POST(request: Request) {
           || (data.checkOutRequestId !== undefined && typeof data.checkOutRequestId !== "string"))) {
         throw new Error("Invalid stored attendance record.");
       }
-      const action = nextAttendanceAction(data ? {
-        checkInMillis: data.checkInAt.toMillis(),
-        checkInRequestId: data.checkInRequestId,
-        checkOutRequestId: data.checkOutRequestId,
-      } : null, requestId, now.toMillis());
-      transaction.create(requestRef, { employeeId, tagId, action, day, createdAt: now });
+      let action: "check-in" | "check-out" | "duplicate" | "complete";
+      if (requestedAction === "check-in") {
+        if (data) throw new AttendanceError("You have already checked in today.", 409);
+        action = "check-in";
+      } else if (requestedAction === "check-out") {
+        if (!data) throw new AttendanceError("Check in before checking out.", 409);
+        if (data.checkOutRequestId) throw new AttendanceError("You have already checked out today.", 409);
+        action = "check-out";
+      } else {
+        action = nextAttendanceAction(data ? {
+          checkInMillis: data.checkInAt.toMillis(),
+          checkInRequestId: data.checkInRequestId,
+          checkOutRequestId: data.checkOutRequestId,
+        } : null, requestId, now.toMillis());
+      }
+      transaction.create(requestRef, {
+        employeeId, action, day, createdAt: now,
+        ...(typeof tagId === "string" ? { tagId } : { requestedAction }),
+      });
       if (!data && action === "check-in") {
         transaction.create(ref, {
           employeeId, employeeName: employee.data()?.fullName ?? "", uid: token.uid,
-          day, checkInAt: now, checkInTagId: tagId, checkInRequestId: requestId,
+          day, checkInAt: now, checkInRequestId: requestId,
+          ...(typeof tagId === "string" ? { checkInTagId: tagId } : { checkInSource: "self-service" }),
           verification: "unverified", reviewStatus: "pending",
         });
       } else if (data && action === "check-out" && !data.checkOutRequestId) {
         transaction.update(ref, {
-          checkOutAt: now, checkOutTagId: tagId, checkOutRequestId: requestId,
+          checkOutAt: now, checkOutRequestId: requestId,
+          ...(typeof tagId === "string" ? { checkOutTagId: tagId } : { checkOutSource: "self-service" }),
           reviewStatus: "pending", reviewedBy: null, reviewedAt: null,
         });
       }

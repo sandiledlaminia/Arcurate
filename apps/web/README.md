@@ -23,6 +23,54 @@ having no Storage bucket and the Console requires Blaze to set it up. The apps
 have no emulator mode or local seed-data workflow. Use a designated test
 account and avoid creating test records in production data.
 
+New company owners complete setup after signup by choosing a company color,
+corner style, and SADC country. The country controls public holidays, not
+payroll rules. Owners and HR can change appearance later in Settings, including
+restoring the original color and square corners; the company appearance applies
+to buttons, cards, and other controls across both web portals, while icon
+artwork stays unchanged and each user still chooses their own light or dark mode.
+Existing companies retain the original appearance until changed. Deploy the
+updated Firestore rules before releasing these web changes.
+
+Owners and HR users see their unread leave-request notification count in the
+dashboard header and beside Leave & Day Offs. The bell shows the five most
+recent requests and links to the full history, including previously reviewed
+requests. Clicking an entry marks it read for that admin and opens leave review;
+other admins have their own read status. HR can enable or disable these
+notifications in Settings. Email delivery is not implemented. Deploy the
+Firestore rules before releasing this update. The current implementation
+subscribes to the full leave-request history and per-admin read receipts; large
+histories will require a scalable notification backend.
+
+HR can enable or disable sick and other leave requests in Settings; existing
+requests are unaffected. Annual leave balances and accrual are not enforced
+by the current system.
+
+Employees can record decimal hours per day in **Attendance**, and can update
+past entries. Owners and HR can see submitted timesheets by date in the
+attendance dashboard. These hours are employee-reported and are not proof of
+presence. Deploy the Firestore rules before releasing the updated clients.
+The attendance summary uses the current company-wide schedule, including for
+past dates. Late is based on the configured start time; overtime is the time
+between clock-in and clock-out above the configured daily hours, without
+deducting breaks. Absent means no non-rejected clock-in on a past scheduled workday that
+isn't a holiday or approved leave; it is an inference, not proof of absence.
+Clock claims and these calculated statuses must not be used as verified payroll
+evidence. The schedule and attendance day use Africa/Johannesburg time.
+
+## Public holidays and calendar events
+
+Select a SADC country under **Settings → Leave and calendar** to show national
+public holidays in the web calendar and employee agendas. Holiday dates are
+provided by [Nager.Date](https://date.nager.at); Mauritius uses
+[OpenWorkdays](https://openworkdays.com), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and available for
+2024–2030. Estimated holidays are labelled. Verify dates against local
+authorities, especially regional or newly announced holidays. A provider
+outage or unavailable year is shown as an error rather than an empty calendar.
+HR can add company events, holidays, training and birthdays manually; these
+are one-time events and do not repeat automatically.
+
 ## NFC attendance
 
 Attendance is an **unverified claim**, not proof of physical presence. A static
@@ -35,6 +83,9 @@ monitoring, and use an independently designed presence-verification mechanism
 before treating attendance as verified.
 
 An owner or HR user can create and revoke door tags under **Attendance**.
+Employees can also clock in and out from the web or mobile Attendance screen
+without a tag. Both methods share one check-in and one check-out per day and
+create unverified records for HR review.
 Write the displayed HTTPS URL as an NDEF URI to each physical tag. The URL is
 public, contains no credentials, and can be copied; revoking a tag disables
 future submissions. Always create tags on the production site's canonical
