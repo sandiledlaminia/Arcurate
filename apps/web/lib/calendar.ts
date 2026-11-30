@@ -1,14 +1,18 @@
-export type EventCategory = "company" | "holiday" | "training";
+import { isSADCCountry } from "./holidays";
+
+export type EventCategory = "company" | "holiday" | "training" | "birthday";
 export type LeaveType = "annual" | "sick" | "other";
 export type LeaveDayStatus = "pending" | "approved" | "declined";
 export type CalendarPreferences = {
   weekStartsOn: 0 | 1;
   includeWeekendsInLeaveDayCount: boolean;
+  countryCode: string;
 };
 
 export const DEFAULT_CALENDAR_PREFERENCES: CalendarPreferences = {
   weekStartsOn: 1,
   includeWeekendsInLeaveDayCount: true,
+  countryCode: "",
 };
 
 export type CalendarEvent = {
@@ -60,6 +64,7 @@ export const eventCategoryLabels: Record<EventCategory, string> = {
   company: "Company event",
   holiday: "Public holiday",
   training: "Training",
+  birthday: "Birthday",
 };
 
 export function parseCalendarPreferences(
@@ -72,9 +77,14 @@ export function parseCalendarPreferences(
   if (typeof data.includeWeekendsInLeaveDayCount !== "boolean") {
     throw new Error("Saved calendar settings have an invalid leave-day policy.");
   }
+  if ("countryCode" in data && (typeof data.countryCode !== "string"
+      || (data.countryCode !== "" && !isSADCCountry(data.countryCode)))) {
+    throw new Error("Saved calendar settings have an invalid country.");
+  }
   return {
     weekStartsOn: data.weekStartsOn,
     includeWeekendsInLeaveDayCount: data.includeWeekendsInLeaveDayCount,
+    countryCode: typeof data.countryCode === "string" ? data.countryCode : "",
   };
 }
 
@@ -138,6 +148,7 @@ export function calendarItemColor(item: CalendarItem) {
   }
   if (item.category === "holiday") return "border-l-rose-500";
   if (item.category === "training") return "border-l-cyan-600";
+  if (item.category === "birthday") return "border-l-pink-600";
   return "border-l-violet-600";
 }
 

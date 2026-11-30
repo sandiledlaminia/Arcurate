@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,6 +12,8 @@ import 'employee_storage.dart';
 import 'overview_status.dart';
 import 'payslip_pdf.dart';
 import 'profile_page.dart';
+import 'timesheet.dart';
+import 'holidays.dart';
 import 'widgets/app_fields.dart';
 import 'widgets/portal_app_bar.dart';
 import 'widgets/segmented_loading_indicator.dart';
@@ -80,6 +84,14 @@ class _EmployeePortalState extends State<EmployeePortal> {
         PayslipsPage(identity: identity)
       else
         const SizedBox.shrink(),
+      if (_visitedTabs.contains(3))
+        TimesheetPage(
+          uid: identity.uid,
+          tenantId: identity.tenantId,
+          employeeId: identity.employeeId,
+        )
+      else
+        const SizedBox.shrink(),
     ];
 
     return Scaffold(
@@ -122,6 +134,10 @@ class _EmployeePortalState extends State<EmployeePortal> {
             NavigationDestination(
               icon: Icon(LucideIcons.wallet),
               label: 'Payslips',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.clock),
+              label: 'Attendance',
             ),
           ],
         ),
@@ -567,6 +583,13 @@ class _OverviewPageState extends State<OverviewPage> {
         ),
         const SizedBox(height: 12),
         _Agenda(identity: identity),
+        const SizedBox(height: 24),
+        const Text(
+          'Public holidays',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        PublicHolidayAgenda(tenantId: identity.tenantId),
       ],
     );
   }
@@ -948,6 +971,11 @@ class LeavePage extends StatefulWidget {
 class _LeavePageState extends State<LeavePage> {
   final _reasonController = TextEditingController();
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _requestsStream;
+  late final StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>
+  _leaveTypesSubscription;
+  bool? _sickEnabled;
+  bool? _otherEnabled;
+  String? _leaveTypesError;
   PlatformFile? _attachmentFile;
   DateTime? _startDate;
   DateTime? _endDate;
@@ -966,10 +994,48 @@ class _LeavePageState extends State<LeavePage> {
         .where('employeeId', isEqualTo: widget.identity.employeeId)
         .orderBy('createdAt', descending: true)
         .snapshots();
+    _leaveTypesSubscription = FirebaseFirestore.instance
+        .collection('tenants')
+        .doc(widget.identity.tenantId)
+        .collection('settings')
+        .doc('leaveTypes')
+        .snapshots()
+        .listen(
+          (snapshot) {
+            final data = snapshot.data();
+            final sick = data == null ? true : data['sickEnabled'];
+            final other = data == null ? true : data['otherEnabled'];
+            if (!mounted) return;
+            setState(() {
+              if (sick is! bool || other is! bool) {
+                _sickEnabled = null;
+                _otherEnabled = null;
+                _leaveTypesError = 'Saved leave type settings are invalid.';
+                return;
+              }
+              _sickEnabled = sick;
+              _otherEnabled = other;
+              _leaveTypesError = null;
+              if ((_leaveType == 'sick' && !sick) ||
+                  (_leaveType == 'other' && !other)) {
+                _leaveType = 'annual';
+              }
+            });
+          },
+          onError: (Object error) {
+            if (!mounted) return;
+            setState(() {
+              _sickEnabled = null;
+              _otherEnabled = null;
+              _leaveTypesError = 'Could not load leave types: $error';
+            });
+          },
+        );
   }
 
   @override
   void dispose() {
+    _leaveTypesSubscription.cancel();
     _reasonController.dispose();
     super.dispose();
   }
@@ -1036,6 +1102,13 @@ class _LeavePageState extends State<LeavePage> {
   }
 
   Future<void> _submit() async {
+    if (_sickEnabled == null ||
+        _otherEnabled == null ||
+        (_leaveType == 'sick' && !_sickEnabled!) ||
+        (_leaveType == 'other' && !_otherEnabled!)) {
+      setState(() => _error = 'This leave type is unavailable.');
+      return;
+    }
     if (_startDate == null || _endDate == null) {
       setState(() {
         _error = 'Choose the first and last day of your leave.';
@@ -1166,6 +1239,11 @@ class _LeavePageState extends State<LeavePage> {
                   height: 1.45,
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                'Annual leave balances are not yet tracked or enforced.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
               const SizedBox(height: 16),
               Card(
                 child: Padding(
@@ -1184,21 +1262,26 @@ class _LeavePageState extends State<LeavePage> {
                       AppDropdownField<String>(
                         label: 'Leave type',
                         value: _leaveType,
-                        items: const [
-                          DropdownMenuItem(
+                        items: [
+                          const DropdownMenuItem(
                             value: 'annual',
                             child: Text('Annual leave'),
                           ),
-                          DropdownMenuItem(
-                            value: 'sick',
-                            child: Text('Sick leave'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'other',
-                            child: Text('Other'),
-                          ),
+                          if (_sickEnabled == true)
+                            const DropdownMenuItem(
+                              value: 'sick',
+                              child: Text('Sick leave'),
+                            ),
+                          if (_otherEnabled == true)
+                            const DropdownMenuItem(
+                              value: 'other',
+                              child: Text('Other'),
+                            ),
                         ],
-                        onChanged: _saving
+                        onChanged:
+                            _saving ||
+                                _sickEnabled == null ||
+                                _otherEnabled == null
                             ? null
                             : (value) {
                                 if (value != null) {
@@ -1272,6 +1355,13 @@ class _LeavePageState extends State<LeavePage> {
                             child: const Text('Remove attachment'),
                           ),
                         ),
+                      if (_leaveTypesError != null) ...[
+                        const SizedBox(height: 4),
+                        _InlineNotice(
+                          message: _leaveTypesError!,
+                          isError: true,
+                        ),
+                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 4),
                         _InlineNotice(message: _error!, isError: true),
@@ -1288,7 +1378,12 @@ class _LeavePageState extends State<LeavePage> {
                           style: FilledButton.styleFrom(
                             shape: const RoundedRectangleBorder(),
                           ),
-                          onPressed: _saving ? null : _submit,
+                          onPressed:
+                              _saving ||
+                                  _sickEnabled == null ||
+                                  _otherEnabled == null
+                              ? null
+                              : _submit,
                           child: _saving
                               ? const SegmentedLoadingIndicator(segmentSize: 2)
                               : const Text('Submit request'),

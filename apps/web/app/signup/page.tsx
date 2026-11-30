@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
@@ -9,6 +10,7 @@ import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
 
 export default function SignupPage() {
+  const router = useRouter();
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,6 +31,7 @@ export default function SignupPage() {
       batch.set(tenantRef, {
         name: companyName,
         ownerUid: uid,
+        setupRequired: true,
         createdAt: serverTimestamp(),
       });
       batch.set(doc(db, "tenants", tenantRef.id, "members", uid), {
@@ -42,7 +45,7 @@ export default function SignupPage() {
       });
 
       await batch.commit();
-      setMessage("Account and company created!");
+      router.replace("/setup");
     } catch (err: unknown) {
       setMessage(
         err instanceof Error ? err.message : "Could not create the account."

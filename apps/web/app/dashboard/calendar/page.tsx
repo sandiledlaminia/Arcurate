@@ -31,6 +31,7 @@ import {
   type EventCategory,
 } from "@/lib/calendar";
 import { useCalendarAgenda, useTodayDateKey } from "@/hooks/useCalendarAgenda";
+import { useHolidayEvents } from "@/hooks/useHolidayEvents";
 
 function CalendarLegend() {
   const items = [
@@ -39,6 +40,7 @@ function CalendarLegend() {
     { label: "Company event", color: "bg-violet-600" },
     { label: "Public holiday", color: "bg-rose-500" },
     { label: "Training", color: "bg-cyan-600" },
+    { label: "Birthday", color: "bg-pink-600" },
   ];
 
   return (
@@ -121,12 +123,13 @@ export default function CalendarPage() {
     };
   }, []);
 
-  const calendarItems = useMemo(
-    () => makeCalendarItems(events, leaveRequests),
-    [events, leaveRequests]
-  );
   const selectedDate = selectedDateOverride ?? todayKey;
   const visibleMonth = selectedDate ? fromDateKey(selectedDate) : null;
+  const holidays = useHolidayEvents(calendarPreferences.countryCode, visibleMonth?.getFullYear() ?? null);
+  const calendarItems = useMemo(
+    () => makeCalendarItems([...events, ...holidays.events], leaveRequests),
+    [events, holidays.events, leaveRequests]
+  );
 
   const visibleDates = useMemo(() => {
     if (!selectedDate || !visibleMonth) return [];
@@ -289,6 +292,7 @@ export default function CalendarPage() {
           <p className="mt-1 text-sm text-muted">
             Company events, holidays, and employee leave in one place.
           </p>
+          {holidays.loading && <p className="mt-1 text-xs text-muted">Loading public holidays…</p>}
         </div>
         <button type="button" className={buttonPrimary} onClick={openEventDialog}>
           <span className="text-lg leading-none" aria-hidden="true">
@@ -503,6 +507,7 @@ export default function CalendarPage() {
                   <option value="company">Company event</option>
                   <option value="holiday">Public holiday</option>
                   <option value="training">Training</option>
+                  <option value="birthday">Birthday</option>
                 </select>
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">

@@ -24,6 +24,11 @@ import { APP_NAME } from "@/lib/config";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import ScreenLoading from "@/components/ScreenLoading";
+import LeaveRequestNotification from "@/components/LeaveRequestNotification";
+import { useTenantAppearance } from "@/hooks/useTenantAppearance";
+import { needsCompanySetup } from "@/lib/appearance";
+import { useLeaveNotifications } from "@/hooks/useLeaveNotifications";
+import { NotificationContext } from "@/components/NotificationContext";
 
 const navGroups = [
   {
@@ -58,7 +63,7 @@ const navGroups = [
 
 // The navigation links. This is the only part that needs the current address,
 // so it lives in its own component and gets wrapped in <Suspense> below.
-function NavLinks({ onNavigate }: { onNavigate: () => void }) {
+function NavLinks({ onNavigate, unreadCount }: { onNavigate: () => void; unreadCount: number | null }) {
   const pathname = usePathname();
 
   // The "/dashboard" link should only light up on that exact page.
@@ -84,15 +89,21 @@ function NavLinks({ onNavigate }: { onNavigate: () => void }) {
                 <Link
                   key={href}
                   href={href}
+                  aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`flex items-center gap-3 border-l-4 px-4 py-2.5 text-sm ${
+                  className={`ui-nav-link flex items-center gap-3 border-l-4 px-4 py-2.5 text-sm ${
                     active
-                      ? "border-accent bg-tint text-main"
+                      ? "ui-nav-selected"
                       : "border-transparent text-muted hover-tint"
                   }`}
                 >
                   <Icon size={18} strokeWidth={active ? 2.5 : 2} />
                   {label}
+                  {href === "/dashboard/leave" && unreadCount !== null && unreadCount > 0 && (
+                    <span className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${unreadCount} unread leave notifications`}>
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -132,6 +143,7 @@ function getPageTitle(pathname: string) {
     performance: "Performance",
     recruitment: "Recruitment",
     settings: "Settings",
+    notifications: "Notifications",
   };
   return titles[section] ?? "Dashboard";
 }
@@ -148,13 +160,22 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const [companyName, setCompanyName] = useState("");
+  const [tenantId, setTenantId] = useState("");
   const [email, setEmail] = useState("");
   const [ready, setReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const appearanceError = useTenantAppearance(tenantId || null);
+  const notifications = useLeaveNotifications(tenantId || null);
 
   useEffect(() => {
+    let active = true;
+    let generation = 0;
     let unsubscribeTenant: (() => void) | null = null;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const currentGeneration = ++generation;
+      setReady(false);
+      setTenantId("");
       if (unsubscribeTenant) {
         unsubscribeTenant();
         unsubscribeTenant = null;
@@ -166,25 +187,43 @@ export default function DashboardLayout({
       setEmail(user.email ?? "");
       try {
         const userSnap = await getDoc(doc(db, "users", user.uid));
+        if (!active || currentGeneration !== generation) return;
         const userData = userSnap.data();
         if (userData?.employeeId) {
           router.replace("/portal");
           return;
         }
         const tenantId = userData?.tenantId;
-        if (tenantId) {
+        if (typeof tenantId === "string" && tenantId) {
+          const tenant = await getDoc(doc(db, "tenants", tenantId));
+          if (!active || currentGeneration !== generation) return;
+          if (!tenant.exists()) throw new Error("Company profile not found.");
+          if (tenant.data().setupRequired === true) {
+            const appearance = await getDoc(doc(db, "tenants", tenantId, "settings", "appearance"));
+            if (!active || currentGeneration !== generation) return;
+            if (needsCompanySetup(tenant.data(), appearance.exists())) {
+              router.replace("/setup");
+              return;
+            }
+          }
+          setTenantId(tenantId);
           unsubscribeTenant = onSnapshot(
             doc(db, "tenants", tenantId),
             (tenantSnap) => setCompanyName(tenantSnap.data()?.name ?? ""),
             () => setCompanyName("")
           );
+        } else {
+          throw new Error("No company is linked to this account.");
         }
-      } catch {
-        // Each page shows its own errors. The layout shows what it can.
+        setLoadError("");
+      } catch (error) {
+        if (!active || currentGeneration !== generation) return;
+        setLoadError(error instanceof Error ? error.message : "Could not load the company dashboard.");
       }
       setReady(true);
     });
     return () => {
+      active = false;
       unsubscribe();
       if (unsubscribeTenant) unsubscribeTenant();
     };
@@ -197,6 +236,9 @@ export default function DashboardLayout({
 
   if (!ready) {
     return <ScreenLoading label="Loading the admin dashboard" />;
+  }
+  if (loadError) {
+    return <main className="p-8"><p role="alert" className="text-danger">{loadError}</p></main>;
   }
 
   // The sidebar content, defined once and used twice
@@ -217,7 +259,7 @@ export default function DashboardLayout({
       {/* The empty <nav> is shown for a split second while the links load.
           It keeps the footer pinned to the bottom. */}
       <Suspense fallback={<nav className="flex-1" />}>
-        <NavLinks onNavigate={() => setMenuOpen(false)} />
+        <NavLinks onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
       </Suspense>
 
       <div className="border-t border-line pt-4">
@@ -235,6 +277,7 @@ export default function DashboardLayout({
   );
 
   return (
+    <NotificationContext.Provider value={notifications}>
     <div className="flex min-h-screen bg-page text-main">
       {/* Sidebar for large screens. Hidden when printing. */}
       <div className="print:hidden">
@@ -270,6 +313,7 @@ export default function DashboardLayout({
               </Suspense>
             </div>
             <div className="flex items-center gap-3">
+              {tenantId && <LeaveRequestNotification />}
               <Link
                 href="/dashboard/calendar"
                 aria-label="View company calendar"
@@ -284,8 +328,10 @@ export default function DashboardLayout({
           </header>
         </div>
 
+        {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
         <div className="gutter py-8">{children}</div>
       </div>
     </div>
+    </NotificationContext.Provider>
   );
 }

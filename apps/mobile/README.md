@@ -44,6 +44,15 @@ JPEG, or PNG supporting document (maximum 5 MB); the employee and company
 owner/HR can access it. Payslips and PDF attachments open in the platform's
 print/save flow.
 
+The Attendance tab lets employees clock in or out and enter decimal hours for
+each day, including edits to past timesheets. Clock records and timesheets are
+unverified employee reports. The updated Firestore rules and web attendance
+backend must be deployed before these screens can be used.
+The overview also shows national public holidays after HR selects a SADC
+country in web settings. This uses the same configured web service origin as
+attendance. Holiday dates and coverage limitations are described in the
+[web guide](../web/README.md#public-holidays-and-calendar-events).
+
 ## NFC attendance
 
 The app opens an HTTPS attendance link from an NFC tag, retains it while the

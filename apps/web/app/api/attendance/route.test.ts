@@ -50,6 +50,14 @@ describe("attendance API", () => {
     });
   }
 
+  function selfService(requestId: string, action: "check-in" | "check-out") {
+    return new Request("https://attendance.example/api/attendance", {
+      method: "POST",
+      headers: { authorization: "Bearer token", "content-type": "application/json" },
+      body: JSON.stringify({ tenantId: "company", action, requestId }),
+    });
+  }
+
   it("rejects unverified employees, inactive profiles and revoked tags", async () => {
     mocks.verify.mockResolvedValueOnce({ uid: "user", email_verified: false });
     expect((await POST(request("a"))).status).toBe(403);
@@ -78,5 +86,21 @@ describe("attendance API", () => {
     const records = [...documents.entries()].filter(([path]) => path.includes("/attendance/"));
     expect(records).toHaveLength(1);
     expect(records[0][1]).toMatchObject({ verification: "unverified", reviewStatus: "pending", checkOutRequestId: "second" });
+  });
+
+  it("requires explicit check-in before check-out and makes retries idempotent", async () => {
+    expect((await POST(selfService("early", "check-out"))).status).toBe(409);
+    expect((await (await POST(selfService("in", "check-in"))).json()).action).toBe("check-in");
+    expect((await (await POST(selfService("in", "check-in"))).json()).action).toBe("check-in");
+    expect((await POST(selfService("in-again", "check-in"))).status).toBe(409);
+    expect((await POST(selfService("in", "check-out"))).status).toBe(409);
+    expect((await (await POST(selfService("out", "check-out"))).json()).action).toBe("check-out");
+    expect((await POST(selfService("out-again", "check-out"))).status).toBe(409);
+    const records = [...documents.entries()].filter(([path]) => path.includes("/attendance/"));
+    expect(records).toHaveLength(1);
+    expect(records[0][1]).toMatchObject({
+      checkInSource: "self-service", checkOutSource: "self-service",
+      verification: "unverified", reviewStatus: "pending",
+    });
   });
 });

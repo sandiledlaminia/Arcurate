@@ -5,6 +5,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, type Timestamp } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
+import AttendanceSummary from "@/components/AttendanceSummary";
 
 type Tag = { id: string; name: string; active: boolean };
 type Attendance = { id: string; employeeName: string; day: string; checkInAt: Timestamp; checkOutAt?: Timestamp; reviewStatus: string };
@@ -24,6 +25,7 @@ export default function AttendanceAdminPage() {
     const stopAuth = onAuthStateChanged(auth, async (user) => {
       stopTags?.();
       stopRecords?.();
+      setTenantId("");
       if (!user) return;
       try {
         const profile = await getDoc(doc(db, "users", user.uid));
@@ -75,6 +77,7 @@ export default function AttendanceAdminPage() {
     <div className="space-y-6">
       <p className="text-sm text-muted">Static NFC links do not prove presence. All attendance requires review. Days use Africa/Johannesburg time.</p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {tenantId && <AttendanceSummary tenantId={tenantId} />}
       <Card>
         <h2 className="text-lg font-semibold">Door tags</h2>
         <form onSubmit={createTag} className="mt-4 flex flex-wrap gap-2">

@@ -8,12 +8,28 @@ import 'package:material_ui/material_ui.dart';
 const attendanceOrigin = String.fromEnvironment('ATTENDANCE_ORIGIN');
 final _idPattern = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 
+String newAttendanceRequestId() => List.generate(
+  16,
+  (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
+
+Uri? parseAttendanceOrigin(String configuredOrigin) {
+  final origin = Uri.tryParse(configuredOrigin);
+  if (origin == null ||
+      origin.scheme != 'https' ||
+      origin.host.isEmpty ||
+      origin.userInfo.isNotEmpty ||
+      origin.path.isNotEmpty && origin.path != '/' ||
+      origin.hasQuery ||
+      origin.hasFragment) {
+    return null;
+  }
+  return origin;
+}
+
 class AttendanceTap {
   AttendanceTap(this.tenantId, this.tagId)
-    : requestId = List.generate(
-        16,
-        (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
-      ).join();
+    : requestId = newAttendanceRequestId();
 
   final String tenantId;
   final String tagId;
@@ -23,14 +39,8 @@ class AttendanceTap {
     Uri uri, {
     String configuredOrigin = attendanceOrigin,
   }) {
-    final origin = Uri.tryParse(configuredOrigin);
+    final origin = parseAttendanceOrigin(configuredOrigin);
     if (origin == null ||
-        origin.scheme != 'https' ||
-        origin.host.isEmpty ||
-        origin.userInfo.isNotEmpty ||
-        origin.path.isNotEmpty && origin.path != '/' ||
-        origin.hasQuery ||
-        origin.hasFragment ||
         uri.scheme != 'https' ||
         uri.host != origin.host ||
         uri.port != origin.port ||
@@ -51,7 +61,36 @@ class AttendanceTap {
 }
 
 Future<String> markAttendance(AttendanceTap tap, User user) async {
-  final origin = Uri.parse(attendanceOrigin);
+  return _sendAttendance({
+    'tenantId': tap.tenantId,
+    'tagId': tap.tagId,
+    'requestId': tap.requestId,
+  }, user);
+}
+
+Future<String> markSelfServiceAttendance({
+  required String tenantId,
+  required String action,
+  required String requestId,
+  required User user,
+}) async {
+  if (!_idPattern.hasMatch(tenantId) ||
+      !_idPattern.hasMatch(requestId) ||
+      (action != 'check-in' && action != 'check-out')) {
+    throw ArgumentError('Invalid attendance request.');
+  }
+  return _sendAttendance({
+    'tenantId': tenantId,
+    'action': action,
+    'requestId': requestId,
+  }, user);
+}
+
+Future<String> _sendAttendance(Map<String, String> payload, User user) async {
+  final origin = parseAttendanceOrigin(attendanceOrigin);
+  if (origin == null) {
+    throw StateError('Attendance is not configured for this app build.');
+  }
   final token = await user.getIdToken();
   if (token == null) {
     throw StateError('Your session has expired. Sign in again.');
@@ -64,13 +103,7 @@ Future<String> markAttendance(AttendanceTap tap, User user) async {
     request.followRedirects = false;
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-    request.write(
-      jsonEncode({
-        'tenantId': tap.tenantId,
-        'tagId': tap.tagId,
-        'requestId': tap.requestId,
-      }),
-    );
+    request.write(jsonEncode(payload));
     final response = await request.close().timeout(const Duration(seconds: 30));
     final text = await utf8.decoder
         .bind(response)
@@ -88,6 +121,10 @@ Future<String> markAttendance(AttendanceTap tap, User user) async {
       );
     }
     if (result['day'] is! String) {
+      throw const FormatException('Invalid attendance response.');
+    }
+    if (payload.containsKey('action') &&
+        result['action'] != payload['action']) {
       throw const FormatException('Invalid attendance response.');
     }
     final action = switch (result['action']) {

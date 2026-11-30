@@ -13,6 +13,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import ScreenLoading from "@/components/ScreenLoading";
+import { useTenantAppearance } from "@/hooks/useTenantAppearance";
 
 type PortalIdentity = {
   uid: string;
@@ -38,12 +39,14 @@ export function useEmployeePortal() {
 const navigation = [
   { href: "/portal", label: "Overview", icon: LayoutDashboard },
   { href: "/portal/leave", label: "Leave requests", icon: Clock },
+  { href: "/portal/attendance", label: "Attendance", icon: Clock },
   { href: "/portal/payslips", label: "Payslips", icon: Wallet },
 ];
 
 const pageTitles: Record<string, string> = {
   "/portal": "My portal",
   "/portal/leave": "Leave requests",
+  "/portal/attendance": "Attendance",
   "/portal/payslips": "Payslips",
 };
 
@@ -57,6 +60,7 @@ export default function EmployeePortalLayout({
   const [identity, setIdentity] = useState<PortalIdentity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const appearanceError = useTenantAppearance(identity?.tenantId ?? null);
 
   useEffect(() => {
     let active = true;
@@ -175,7 +179,9 @@ export default function EmployeePortalLayout({
       <div className="flex min-h-screen flex-col bg-page text-main md:flex-row">
         <aside className="flex shrink-0 flex-col border-b border-line bg-surface md:sticky md:top-0 md:h-screen md:w-64 md:border-b-0 md:border-r">
           <div className="flex items-center gap-2 px-5 py-5 font-brand text-[29px] leading-none font-extrabold">
-            <HierarchySquare3 size={26} variant="Bold" color="currentColor" />
+            <span style={{ color: "var(--logo-color)" }}>
+              <HierarchySquare3 size={26} variant="Bold" color="currentColor" />
+            </span>
             {APP_NAME.toLowerCase()}
           </div>
           <nav
@@ -188,9 +194,10 @@ export default function EmployeePortalLayout({
                 <Link
                   key={href}
                   href={href}
-                  className={`flex shrink-0 items-center gap-3 border-l-4 px-3 py-2.5 text-sm ${
+                  aria-current={active ? "page" : undefined}
+                  className={`ui-nav-link flex shrink-0 items-center gap-3 border-l-4 px-3 py-2.5 text-sm ${
                     active
-                      ? "border-accent bg-tint text-main"
+                      ? "ui-nav-selected"
                       : "border-transparent text-muted hover-tint"
                   }`}
                 >
@@ -245,6 +252,7 @@ export default function EmployeePortalLayout({
               {error}
             </p>
           )}
+          {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
           <main className="gutter py-8">{children}</main>
         </div>
       </div>

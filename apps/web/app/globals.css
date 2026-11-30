@@ -8,7 +8,7 @@
   --font-brand: var(--font-plus-jakarta-sans);
 }
 
-/* eBox design rule: every corner is square, always. */
+/* The original company appearance uses square corners. */
 *,
 *::before,
 *::after {
@@ -28,6 +28,7 @@
   --accent: #52525b;
   --accent-hover: #3f3f46;
   --on-accent: #ffffff;
+  --nav-selected: #52525b;
   --logo-color: #8b5cf6;
   --ok: #0f7b4f;
   --danger: #b3263e;
@@ -48,6 +49,53 @@
   --ok: #3dd68c;
   --danger: #ff6b81;
   --hover: rgba(255, 255, 255, 0.06);
+}
+
+:root[data-company-color="red"] { --company-light: #b42338; --company-dark: #ff9aab; }
+:root[data-company-color="blue"] { --company-light: #1d4ed8; --company-dark: #93c5fd; }
+:root[data-company-color="green"] { --company-light: #087348; --company-dark: #86efac; }
+:root[data-company-color="purple"] { --company-light: #6d28d9; --company-dark: #c4b5fd; }
+:root[data-company-color="orange"] { --company-light: #a94805; --company-dark: #fdba74; }
+
+:root[data-company-color]:not([data-company-color="original"]) {
+  --accent: var(--company-light);
+  --nav-selected: var(--company-light);
+  --accent-hover: color-mix(in srgb, var(--company-light) 80%, black);
+  --on-accent: #ffffff;
+  --logo-color: var(--company-light);
+  --hover: color-mix(in srgb, var(--company-light) 10%, transparent);
+}
+:root[data-theme="dark"][data-company-color]:not([data-company-color="original"]) {
+  --accent: var(--company-dark);
+  --accent-hover: color-mix(in srgb, var(--company-dark) 80%, white);
+  --on-accent: #18181b;
+  --logo-color: var(--company-dark);
+  --hover: color-mix(in srgb, var(--company-dark) 12%, transparent);
+}
+
+/* Round controls and standalone surfaces, not icons or structural separators. */
+:root[data-company-corners="rounded"] :is(
+  button,
+  button[role="switch"] > span,
+  input:not([type="radio"]):not([type="checkbox"]),
+  select,
+  textarea,
+  [role="button"],
+  .ui-action,
+  .ui-nav-link,
+  a.bg-accent,
+  a.bg-black,
+  a.border,
+  label.border,
+  span.border,
+  .ui-panel,
+  .border-l-2.bg-page,
+  .rounded,
+  .rounded-full,
+  .stat-card,
+  :is(div, section, article, aside, p).border:is([class^="p-"], [class*=" p-"])
+) {
+  border-radius: 0.5rem !important;
 }
 
 /* Printing is always light, whatever theme is on screen. */
@@ -116,6 +164,8 @@ body {
 .text-danger { color: var(--danger); }
 .hover-tint:hover { background-color: var(--hover); }
 .hover-accent:hover { background-color: var(--accent-hover); }
+/* The darker company color keeps white navigation labels readable in both modes. */
+.ui-nav-selected { background-color: var(--nav-selected); border-color: var(--nav-selected); color: #fff; }
 .tone-accent { color: var(--accent); border-color: var(--accent); }
 .tone-ok { color: var(--ok); border-color: var(--ok); }
 .tone-danger { color: var(--danger); border-color: var(--danger); }
@@ -162,6 +212,11 @@ body {
   --tint-bg: #3d2f17;
   --tint-line: #7a5c25;
   --tint-icon: #f2b24c;
+}
+:root[data-company-color]:not([data-company-color="original"]) :is(.tint-violet, .tint-teal, .tint-blue, .tint-amber) {
+  --tint-bg: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --tint-line: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  --tint-icon: var(--accent);
 }
 .stat-card {
   background-color: var(--tint-bg);

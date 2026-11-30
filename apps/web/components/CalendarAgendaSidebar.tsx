@@ -22,6 +22,7 @@ import {
   type CalendarPreferences,
 } from "@/lib/calendar";
 import { useTodayDateKey } from "@/hooks/useCalendarAgenda";
+import { useHolidayEvents } from "@/hooks/useHolidayEvents";
 
 type CalendarAgendaSidebarProps = {
   scope: "admin" | "employee";
@@ -113,9 +114,11 @@ export default function CalendarAgendaSidebar({
   const selectedDate =
     selectedDateProp ?? selectedDateOverride ?? todayKey;
   const month = selectedDate ? fromDateKey(selectedDate) : null;
+  const holidays = useHolidayEvents(calendarPreferences.countryCode, month?.getFullYear() ?? null);
+  const allEvents = useMemo(() => [...events, ...holidays.events], [events, holidays.events]);
   const items = useMemo(
-    () => makeCalendarItems(events, leaveRequests),
-    [events, leaveRequests]
+    () => makeCalendarItems(allEvents, leaveRequests),
+    [allEvents, leaveRequests]
   );
   const selectedDayItems = useMemo(
     () =>
@@ -150,20 +153,20 @@ export default function CalendarAgendaSidebar({
     );
     return {
       leaveDays,
-      companyEvents: events.filter(
+      companyEvents: allEvents.filter(
         (event) =>
           event.category === "company" && calendarEventOverlapsMonth(event, month)
       ).length,
-      holidays: events.filter(
+      holidays: allEvents.filter(
         (event) =>
           event.category === "holiday" && calendarEventOverlapsMonth(event, month)
       ).length,
-      training: events.filter(
+      training: allEvents.filter(
         (event) =>
           event.category === "training" && calendarEventOverlapsMonth(event, month)
       ).length,
     };
-  }, [events, leaveRequests, month, calendarPreferences]);
+  }, [allEvents, leaveRequests, month, calendarPreferences]);
 
   function selectDate(date: string) {
     if (onSelectDate) onSelectDate(date);
@@ -178,16 +181,18 @@ export default function CalendarAgendaSidebar({
 
   return (
     <aside className="space-y-4">
-      {(eventsError || leaveError || preferencesError) && (
+      {(eventsError || leaveError || preferencesError || holidays.error) && (
         <div role="alert" className="space-y-1 border border-line bg-surface p-4 text-xs">
           {eventsError && (
             <p className="text-danger">Could not load events: {eventsError}</p>
           )}
+          {holidays.error && <p className="text-danger">Could not load holidays: {holidays.error}</p>}
           {leaveError && (
             <p className="text-danger">
               Could not load leave days: {leaveError}
             </p>
           )}
+          {calendarPreferences.countryCode && <p className="text-xs text-muted">Public holiday data: <a className="underline" href="https://date.nager.at">Nager.Date</a>; Mauritius: <a className="underline" href="https://openworkdays.com">OpenWorkdays</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Verify dates with local authorities.</p>}
           {preferencesError && (
             <p className="text-danger">
               Could not load calendar preferences: {preferencesError}
@@ -226,7 +231,7 @@ export default function CalendarAgendaSidebar({
           </div>
         </div>
         <div className="px-4">
-          {loading && (
+          {(loading || holidays.loading) && (
             <div className="flex justify-center py-4">
               <SegmentedLoadingIndicator
                 label="Loading the agenda"
@@ -234,7 +239,7 @@ export default function CalendarAgendaSidebar({
               />
             </div>
           )}
-          {!loading && selectedDayItems.length === 0 && (
+          {!loading && !holidays.loading && selectedDayItems.length === 0 && (
             <p className="py-5 text-sm text-muted">
               No events or leave scheduled for this day.
             </p>
@@ -260,7 +265,7 @@ export default function CalendarAgendaSidebar({
           </span>
         </div>
         <div className="px-4">
-          {loading && (
+          {(loading || holidays.loading) && (
             <div className="flex justify-center py-4">
               <SegmentedLoadingIndicator
                 label="Loading upcoming items"
@@ -268,7 +273,7 @@ export default function CalendarAgendaSidebar({
               />
             </div>
           )}
-          {!loading && upcomingItems.length === 0 && (
+          {!loading && !holidays.loading && upcomingItems.length === 0 && (
             <p className="py-5 text-sm text-muted">
               Nothing scheduled in the next 7 days.
             </p>

@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 
-// Arcurate design rules: square corners, thin borders, no soft shadows.
+// Company appearance controls corners; surfaces keep thin borders.
 // Colours come from theme classes (see globals.css), never hard-coded here.
 
 // Button styles, written once. Use them as className={buttonPrimary}.
 
 export const buttonPrimary =
-  "inline-flex min-h-[2.75rem] items-center justify-center gap-2 bg-accent hover-accent px-5 py-2 text-sm font-medium disabled:opacity-50";
+  "ui-action inline-flex min-h-[2.75rem] items-center justify-center gap-2 bg-accent hover-accent px-5 py-2 text-sm font-medium disabled:opacity-50";
 
 export const buttonSecondary =
-  "inline-flex min-h-[2.75rem] items-center justify-center gap-2 border border-line bg-surface text-main hover-tint px-5 py-2 text-sm disabled:opacity-50";
+  "ui-action inline-flex min-h-[2.75rem] items-center justify-center gap-2 border border-line bg-surface text-main hover-tint px-5 py-2 text-sm disabled:opacity-50";
 
 export const buttonBack = `${buttonSecondary} w-fit`;
 

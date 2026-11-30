@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   countEmployeeLeaveDays,
+  calendarItemCategoryLabel,
+  makeCalendarItems,
   parseCalendarPreferences,
 } from "./calendar";
+
+it("shows a birthday as a calendar event on its entered date", () => {
+  const items = makeCalendarItems([{
+    id: "birthday", title: "Alex's birthday", category: "birthday",
+    startDate: "2026-07-14", endDate: "2026-07-14",
+  }], []);
+  expect(calendarItemCategoryLabel(items[0])).toBe("Birthday");
+  expect(items[0]).toMatchObject({ startDate: "2026-07-14", endDate: "2026-07-14" });
+});
 
 describe("countEmployeeLeaveDays", () => {
   it("counts inclusive leave days overlapping the month and excludes declined requests", () => {
@@ -81,6 +92,7 @@ describe("parseCalendarPreferences", () => {
     expect(parseCalendarPreferences(null)).toEqual({
       weekStartsOn: 1,
       includeWeekendsInLeaveDayCount: true,
+      countryCode: "",
     });
   });
 
