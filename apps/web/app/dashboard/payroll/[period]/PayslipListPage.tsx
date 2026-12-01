@@ -83,13 +83,13 @@ function PayslipList() {
 
   if (status === "loading") {
     return (
-      <ScreenLoading label="Loading payslips" />
+      <ScreenLoading pane label="Loading payslips" />
     );
   }
   if (status === "error") return <main className="text-red-600">{error}</main>;
 
   return (
-    <main className="max-w-3xl">
+    <main>
       <Link href="/dashboard/payroll" className={buttonBack}>
         ← Back to payroll
       </Link>
@@ -140,7 +140,7 @@ export default function PayslipListPage() {
   return (
     <Suspense
       fallback={
-        <ScreenLoading label="Loading payslips" />
+        <ScreenLoading pane label="Loading payslips" />
       }
     >
       <PayslipList />

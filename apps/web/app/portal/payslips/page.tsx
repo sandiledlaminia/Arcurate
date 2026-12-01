@@ -41,6 +41,27 @@ function formatPeriod(period: string) {
   });
 }
 
+function BreakdownRow({
+  label,
+  amount,
+  strong,
+}: {
+  label: string;
+  amount: string;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-baseline justify-between gap-4 py-2 ${
+        strong ? "font-semibold" : ""
+      }`}
+    >
+      <dt className={strong ? "" : "text-muted"}>{label}</dt>
+      <dd className="shrink-0 tabular-nums">{amount}</dd>
+    </div>
+  );
+}
+
 export default function EmployeePayslipsPage() {
   const { tenantId, employeeId, companyName, logoUrl } = useEmployeePortal();
   const [payslips, setPayslips] = useState<Payslip[]>([]);
@@ -139,12 +160,12 @@ export default function EmployeePayslipsPage() {
                   : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
               </p>
             )}
-            <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
-              <div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg bg-hover p-4">
                 <p className="text-sm text-muted">Gross pay</p>
                 <p className="font-medium">{formatMoney(payslip.grossCents)}</p>
               </div>
-              <div>
+              <div className="rounded-lg bg-hover p-4">
                 <p className="text-sm text-muted">Deductions</p>
                 <p className="font-medium">
                   {formatMoney(
@@ -153,42 +174,76 @@ export default function EmployeePayslipsPage() {
                   )}
                 </p>
               </div>
-              <div>
+              <div className="rounded-lg bg-hover p-4">
                 <p className="text-sm text-muted">Net pay</p>
                 <p className="text-lg font-semibold">
                   {formatMoney(payslip.netCents)}
                 </p>
               </div>
             </div>
-            <details className="mt-4 border-t border-line pt-4 text-sm">
-              <summary className="cursor-pointer font-medium">Payslip breakdown</summary>
-              <dl className="mt-3 space-y-2">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Basic salary</dt>
-                  <dd>{formatMoney(payslip.basicCents ?? payslip.grossCents)}</dd>
-                </div>
-                {(payslip.lines ?? []).map((line, index) => (
-                  <div
-                    key={`${line.kind}-${line.name}-${index}`}
-                    className="flex justify-between gap-4"
-                  >
-                    <dt className="text-muted">{line.name}</dt>
-                    <dd>{formatMoney(line.amountCents)}</dd>
-                  </div>
-                ))}
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">PAYE</dt>
-                  <dd>{formatMoney(payslip.payeCents)}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Provident fund (employee)</dt>
-                  <dd>{formatMoney(payslip.employeeContributionCents)}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted">Provident fund (employer)</dt>
-                  <dd>{formatMoney(payslip.employerContributionCents)}</dd>
-                </div>
-              </dl>
+            <details className="group mt-4 text-sm">
+              <summary className="inline-flex cursor-pointer select-none items-center gap-2 font-medium text-accent">Payslip breakdown<span aria-hidden className="text-xs transition-transform group-open:rotate-180">?</span></summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <section className="rounded-lg bg-hover p-4">
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                    Earnings
+                  </h3>
+                  <dl className="space-y-2.5">
+                    <BreakdownRow
+                      label="Basic salary"
+                      amount={formatMoney(payslip.basicCents ?? payslip.grossCents)}
+                    />
+                    {(payslip.lines ?? [])
+                      .filter((line) => line.kind === "earning")
+                      .map((line, index) => (
+                        <BreakdownRow
+                          key={`earning-${line.name}-${index}`}
+                          label={line.name}
+                          amount={formatMoney(line.amountCents)}
+                        />
+                      ))}
+                    <BreakdownRow
+                      strong
+                      label="Gross pay"
+                      amount={formatMoney(payslip.grossCents)}
+                    />
+                  </dl>
+                </section>
+                <section className="rounded-lg bg-hover p-4">
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                    Deductions
+                  </h3>
+                  <dl className="space-y-2.5">
+                    <BreakdownRow label="PAYE" amount={formatMoney(payslip.payeCents)} />
+                    <BreakdownRow
+                      label="Provident fund (employee)"
+                      amount={formatMoney(payslip.employeeContributionCents)}
+                    />
+                    {(payslip.lines ?? [])
+                      .filter((line) => line.kind === "deduction")
+                      .map((line, index) => (
+                        <BreakdownRow
+                          key={`deduction-${line.name}-${index}`}
+                          label={line.name}
+                          amount={formatMoney(line.amountCents)}
+                        />
+                      ))}
+                    <BreakdownRow
+                      strong
+                      label="Net pay"
+                      amount={formatMoney(payslip.netCents)}
+                    />
+                  </dl>
+                </section>
+              </div>
+              <p className="mt-4 flex justify-between gap-4 text-xs text-muted">
+                <span>
+                  Employer provident fund contribution (not deducted from pay)
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {formatMoney(payslip.employerContributionCents)}
+                </span>
+              </p>
             </details>
           </Card>
         ))}

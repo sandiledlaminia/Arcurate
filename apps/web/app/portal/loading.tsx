@@ -1,5 +1,5 @@
 import ScreenLoading from "@/components/ScreenLoading";
 
 export default function PortalLoading() {
-  return <ScreenLoading label="Loading the self-service portal" />;
+  return <ScreenLoading pane label="Loading the self-service portal" />;
 }

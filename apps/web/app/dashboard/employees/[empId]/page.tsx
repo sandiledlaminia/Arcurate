@@ -150,7 +150,7 @@ function EmployeeDetail() {
   }
 
   if (!employee) {
-    if (!error) return <ScreenLoading label="Loading employee details" />;
+    if (!error) return <ScreenLoading pane label="Loading employee details" />;
     return (
       <main className="flex items-center gap-3 text-sm text-muted">
         <span className="text-red-600">{error}</span>
@@ -161,7 +161,7 @@ function EmployeeDetail() {
   const items = employee.payItems ?? [];
 
   return (
-    <main className="max-w-2xl">
+    <main>
       <Link href="/dashboard/employees" className={buttonBack}>
         ← Back to employees
       </Link>
@@ -187,7 +187,8 @@ function EmployeeDetail() {
         cash pay.
       </p>
 
-      <form onSubmit={handleAdd} className="mb-6 grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      <form onSubmit={handleAdd} className="grid gap-3">
         <input
           className="rounded border p-2"
           placeholder="Name (e.g. Transport allowance)"
@@ -227,6 +228,7 @@ function EmployeeDetail() {
         </button>
       </form>
 
+      <div>
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
       <table className="w-full text-left text-sm">
@@ -263,6 +265,8 @@ function EmployeeDetail() {
           )}
         </tbody>
       </table>
+      </div>
+      </div>
     </main>
   );
 }
@@ -273,7 +277,7 @@ export default function EmployeeDetailPage() {
   return (
     <Suspense
       fallback={
-        <ScreenLoading label="Loading employee details" />
+        <ScreenLoading pane label="Loading employee details" />
       }
     >
       <EmployeeDetail />

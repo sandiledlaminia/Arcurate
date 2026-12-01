@@ -410,7 +410,7 @@ export default function EmployeesPage() {
     : "";
 
   return (
-    <main className="max-w-7xl">
+    <main>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{employees.length} in total</p>

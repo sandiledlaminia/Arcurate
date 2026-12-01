@@ -173,7 +173,7 @@ export default function LeavePage() {
   const pendingCount = requests.filter((request) => request.status === "pending").length;
 
   return (
-    <main className="max-w-6xl">
+    <main>
       <p className="mb-6 text-sm text-muted">
         Review employee time-off requests. {pendingCount} pending.
       </p>

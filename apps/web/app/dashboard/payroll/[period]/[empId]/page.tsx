@@ -55,6 +55,32 @@ function periodLabel(period: string) {
   });
 }
 
+function PayRow({
+  label,
+  amount,
+  note,
+  strong,
+}: {
+  label: string;
+  amount: string;
+  note?: string;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-baseline justify-between gap-4 py-2 ${
+        strong ? "font-semibold" : ""
+      }`}
+    >
+      <dt className={strong ? "" : "text-muted"}>
+        {label}
+        {note && <span className="text-xs text-muted"> ({note})</span>}
+      </dt>
+      <dd className="shrink-0 tabular-nums">{amount}</dd>
+    </div>
+  );
+}
+
 function PayslipView() {
   const router = useRouter();
   const { period, empId } = useParams<{ period: string; empId: string }>();
@@ -101,7 +127,7 @@ function PayslipView() {
 
   if (status === "loading") {
     return (
-      <ScreenLoading label="Loading payslip" />
+      <ScreenLoading pane label="Loading payslip" />
     );
   }
   if (status === "error" || !slip)
@@ -125,7 +151,7 @@ function PayslipView() {
   }
 
   return (
-    <main className="max-w-2xl">
+    <main className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href={`/dashboard/payroll/${period}`}
@@ -149,119 +175,102 @@ function PayslipView() {
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
       {(isExample || isEstimate) && (
-        <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
+        <div
+          role="note"
+          className="mb-4 rounded-md border border-yellow-400 bg-yellow-50 p-3 text-sm text-yellow-900 print:hidden"
+        >
           {isExample
             ? "EXAMPLE RATES. This payslip is for testing only and is not a valid payslip."
             : "PAYROLL ESTIMATE. Verify the assumptions and eligibility before real pay."}
         </div>
       )}
 
-      <table className="mb-6 w-full border border-line text-sm">
-        <tbody>
-          <tr>
-            <td className="w-40 border-r border-line p-3 align-middle">
-              {logoUrl ? (
-                <Image
-                  src={logoUrl}
-                  alt={`${companyName} logo`}
-                  width={128}
-                  height={64}
-                  unoptimized
-                  className="h-16 w-32 object-contain"
-                />
-              ) : (
-                <span className="text-xs text-muted">Company logo</span>
-              )}
-            </td>
-            <td className="p-3 text-right align-middle">
-              <h2 className="text-2xl font-bold">{companyName}</h2>
-              <p className="text-sm text-muted">Payslip for {periodLabel(period)}</p>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <article className="overflow-hidden rounded-lg border border-line bg-surface text-sm shadow-sm print:shadow-none">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-4">
+            {logoUrl && (
+              <Image
+                src={logoUrl}
+                alt={`${companyName} logo`}
+                width={128}
+                height={64}
+                unoptimized
+                className="h-12 w-24 shrink-0 object-contain object-left"
+              />
+            )}
+            <h2 className="truncate text-xl font-bold">{companyName}</h2>
+          </div>
+          <div className="sm:text-right">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Payslip
+            </p>
+            <p className="text-base font-semibold">{periodLabel(period)}</p>
+          </div>
+        </header>
 
-      <table className="mb-6 w-full border border-line text-sm">
-        <tbody>
-          <tr>
-            <td className="border-b border-r border-line px-3 py-2 text-muted">Employee</td>
-            <td className="border-b border-line px-3 py-2 font-medium">{slip.fullName}</td>
-          </tr>
-          <tr>
-            <td className="border-r border-line px-3 py-2 text-muted">Job title</td>
-            <td className="px-3 py-2">{slip.jobTitle}</td>
-          </tr>
-        </tbody>
-      </table>
+        <dl className="grid gap-4 border-b border-line bg-hover px-4 py-4 sm:grid-cols-2 sm:px-6">
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-muted">Employee</dt>
+            <dd className="mt-0.5 font-medium">{slip.fullName}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-muted">Job title</dt>
+            <dd className="mt-0.5 font-medium">{slip.jobTitle}</dd>
+          </div>
+        </dl>
 
-      <table className="mb-6 w-full border border-line text-sm">
-        <tbody>
-          <tr className="border-b font-semibold">
-            <td className="border-b border-line px-3 py-2" colSpan={2}>
+        <div className="space-y-6 px-4 py-5 sm:px-6">
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               Earnings
-            </td>
-          </tr>
-          <tr>
-            <td className="border-b border-r border-line px-3 py-2">Basic salary</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(basic)}</td>
-          </tr>
-          {earningLines.map((line, i) => (
-            <tr key={`e${i}`}>
-              <td className="border-b border-r border-line px-3 py-2">
-                {line.name}
-                {!line.taxable && (
-                  <span className="text-xs text-gray-500"> (not taxable)</span>
-                )}
-              </td>
-              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
-            </tr>
-          ))}
-          <tr className="border-b font-semibold">
-            <td className="border-b border-r border-line px-3 py-2">Gross pay</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.grossCents)}</td>
-          </tr>
+            </h3>
+            <dl className="divide-y divide-line">
+              <PayRow label="Basic salary" amount={formatMoney(basic)} />
+              {earningLines.map((line, i) => (
+                <PayRow
+                  key={`e${i}`}
+                  label={line.name}
+                  note={line.taxable ? undefined : "not taxable"}
+                  amount={formatMoney(line.amountCents)}
+                />
+              ))}
+              <PayRow strong label="Gross pay" amount={formatMoney(slip.grossCents)} />
+            </dl>
+          </section>
 
-          <tr className="border-b font-semibold">
-            <td className="border-b border-line px-3 py-2" colSpan={2}>
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               Deductions
-            </td>
-          </tr>
-          <tr>
-            <td className="border-b border-r border-line px-3 py-2">PAYE</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.payeCents)}</td>
-          </tr>
-          <tr>
-            <td className="border-b border-r border-line px-3 py-2">Provident fund (employee)</td>
-            <td className="border-b border-line px-3 py-2 text-right">
-              {formatMoney(slip.employeeContributionCents)}
-            </td>
-          </tr>
-          {deductionLines.map((line, i) => (
-            <tr key={`d${i}`}>
-              <td className="border-b border-r border-line px-3 py-2">{line.name}</td>
-              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
-            </tr>
-          ))}
+            </h3>
+            <dl className="divide-y divide-line">
+              <PayRow label="PAYE" amount={formatMoney(slip.payeCents)} />
+              <PayRow
+                label="Provident fund (employee)"
+                amount={formatMoney(slip.employeeContributionCents)}
+              />
+              {deductionLines.map((line, i) => (
+                <PayRow
+                  key={`d${i}`}
+                  label={line.name}
+                  amount={formatMoney(line.amountCents)}
+                />
+              ))}
+            </dl>
+          </section>
+        </div>
 
-          <tr className="border-y-2 text-base font-bold">
-            <td className="border-r border-line px-3 py-3">Net pay</td>
-            <td className="px-3 py-3 text-right">{formatMoney(slip.netCents)}</td>
-          </tr>
-        </tbody>
-      </table>
+        <div className="flex items-center justify-between gap-4 border-t border-line bg-hover px-4 py-4 text-lg font-bold sm:px-6">
+          <span>Net pay</span>
+          <span className="tabular-nums">{formatMoney(slip.netCents)}</span>
+        </div>
 
-      <table className="w-full border border-line text-sm">
-        <tbody>
-          <tr>
-            <td className="border-r border-line px-3 py-2 text-muted">
-              Employer provident fund contribution (not deducted from pay)
-            </td>
-            <td className="px-3 py-2 text-right">
-              {formatMoney(slip.employerContributionCents)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+        <p className="flex items-start justify-between gap-4 border-t border-line px-4 py-3 text-xs text-muted sm:px-6">
+          <span>Employer provident fund contribution (not deducted from pay)</span>
+          <span className="shrink-0 tabular-nums">
+            {formatMoney(slip.employerContributionCents)}
+          </span>
+        </p>
+      </article>
     </main>
   );
 }
@@ -270,7 +279,7 @@ export default function PayslipPage() {
   return (
     <Suspense
       fallback={
-        <ScreenLoading label="Loading payslip" />
+        <ScreenLoading pane label="Loading payslip" />
       }
     >
       <PayslipView />

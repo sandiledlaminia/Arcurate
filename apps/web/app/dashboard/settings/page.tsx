@@ -188,13 +188,15 @@ function SettingsSection({
   title,
   description,
   children,
+  className = "",
 }: {
   title: string;
   description: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <Card className="space-y-5">
+    <Card className={`space-y-5 ${className}`}>
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="mt-1 text-sm text-muted">{description}</p>
@@ -491,7 +493,7 @@ export default function SettingsPage() {
   const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
 
   if (pageLoading) {
-    return <ScreenLoading label="Loading company settings" />;
+    return <ScreenLoading pane label="Loading company settings" />;
   }
 
   if (pageError) {
@@ -505,8 +507,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="max-w-5xl space-y-5">
-      <div>
+    <main className="grid items-start gap-5 xl:grid-flow-dense xl:grid-cols-2">
+      <div className="xl:col-span-2">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
           Company workspace
         </p>
@@ -634,6 +636,7 @@ export default function SettingsPage() {
       </SettingsSection>
 
       <SettingsSection
+        className="xl:col-span-2"
         title="Payroll assumptions"
         description="These controls change the calculation inputs for future payroll previews and runs."
       >

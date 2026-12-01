@@ -245,7 +245,7 @@ export default function CalendarPage() {
     !selectedDate ||
     !visibleMonth
   ) {
-    return <ScreenLoading label="Loading your calendar" />;
+    return <ScreenLoading pane label="Loading your calendar" />;
   }
 
   if (authError && !tenantId) {
