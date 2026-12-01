@@ -11,6 +11,11 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid));
     }
 
+    function tenantActive(tenantId) {
+      let tenant = get(/databases/$(database)/documents/tenants/$(tenantId));
+      return !("status" in tenant.data) || tenant.data.status != "suspended";
+    }
+
     function memberRole(tenantId) {
       return get(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid)).data.role;
     }
@@ -289,6 +294,52 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
 
+
+    match /plans/{planId} {
+      allow read: if isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tenantId is string
+        && (isMember(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tenantId)
+          || isEmployeeOfTenant(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tenantId));
+      allow write: if false;
+    }
+
+    function validCustomerMessage(message) {
+      return message is map
+        && message.keys().hasAll(['from', 'author', 'body', 'at'])
+        && message.keys().hasOnly(['from', 'author', 'body', 'at'])
+        && message.from == 'customer'
+        && message.author == request.auth.token.email
+        && message.body is string && message.body.size() > 0 && message.body.size() <= 5000
+        && message.at is string && message.at.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$');
+    }
+
+    match /tickets/{ticketId} {
+      allow read: if resource.data.tenantId is string && isMember(resource.data.tenantId);
+      allow create: if request.resource.data.tenantId is string
+        && isMember(request.resource.data.tenantId)
+        && request.resource.data.keys().hasAll(['subject', 'tenantId', 'tenantName', 'from', 'status', 'priority', 'messages', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['subject', 'tenantId', 'tenantName', 'from', 'status', 'priority', 'messages', 'createdAt', 'updatedAt'])
+        && request.resource.data.subject is string && request.resource.data.subject.size() > 0 && request.resource.data.subject.size() <= 200
+        && request.resource.data.tenantName == get(/databases/$(database)/documents/tenants/$(request.resource.data.tenantId)).data.name
+        && request.resource.data.from == request.auth.token.email
+        && request.resource.data.status == 'open'
+        && request.resource.data.priority in ['low', 'medium', 'high']
+        && request.resource.data.messages is list && request.resource.data.messages.size() == 1
+        && validCustomerMessage(request.resource.data.messages[0])
+        && request.resource.data.createdAt == request.resource.data.messages[0].at
+        && request.resource.data.updatedAt == request.resource.data.createdAt;
+      allow update: if resource.data.tenantId is string && isMember(resource.data.tenantId)
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messages', 'updatedAt'])
+        && resource.data.messages is list && request.resource.data.messages is list
+        && request.resource.data.messages.size() == resource.data.messages.size() + 1
+        && request.resource.data.messages == resource.data.messages.concat([request.resource.data.messages[resource.data.messages.size()]])
+        && validCustomerMessage(request.resource.data.messages[resource.data.messages.size()])
+        && request.resource.data.updatedAt == request.resource.data.messages[resource.data.messages.size()].at;
+      allow delete: if false;
+    }
+
     match /users/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow create: if isSignedIn()
@@ -303,7 +354,8 @@ service cloud.firestore {
     }
 
     match /tenants/{tenantId} {
-      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid
+        && !request.resource.data.keys().hasAny(['plan', 'status', 'featureOverrides']);
       allow read: if isMember(tenantId) || isEmployeeOfTenant(tenantId);
       allow update: if isOwner(tenantId) && validTenantProfileUpdate();
 
@@ -374,8 +426,8 @@ service cloud.firestore {
       match /leaveRequests/{requestId} {
         allow read: if canReviewLeave(tenantId)
           || isEmployee(tenantId, resource.data.employeeId);
-        allow create: if validLeaveRequest(tenantId);
-        allow update: if canReviewLeave(tenantId)
+        allow create: if tenantActive(tenantId) && validLeaveRequest(tenantId);
+        allow update: if tenantActive(tenantId) && canReviewLeave(tenantId)
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'reviewedBy', 'reviewedAt'])
@@ -412,7 +464,7 @@ service cloud.firestore {
         allow read: if canReviewLeave(tenantId)
           || isEmployee(tenantId, resource.data.employeeId);
         allow create, delete: if false;
-        allow update: if canReviewLeave(tenantId)
+        allow update: if tenantActive(tenantId) && canReviewLeave(tenantId)
           && resource.data.reviewStatus == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['reviewStatus', 'reviewedBy', 'reviewedAt'])
@@ -424,8 +476,8 @@ service cloud.firestore {
       match /timesheets/{timesheetId} {
         allow read: if canReviewLeave(tenantId)
           || isEmployee(tenantId, resource.data.employeeId);
-        allow create: if validTimesheet(tenantId, timesheetId);
-        allow update: if validTimesheet(tenantId, timesheetId)
+        allow create: if tenantActive(tenantId) && validTimesheet(tenantId, timesheetId);
+        allow update: if tenantActive(tenantId) && validTimesheet(tenantId, timesheetId)
           && request.resource.data.employeeId == resource.data.employeeId
           && request.resource.data.day == resource.data.day;
         allow delete: if false;
@@ -433,7 +485,7 @@ service cloud.firestore {
 
       match /payRuns/{runId} {
         allow read: if canRunPayroll(tenantId);
-        allow create: if canRunPayroll(tenantId);
+        allow create: if tenantActive(tenantId) && canRunPayroll(tenantId);
         allow update, delete: if false;
 
         match /payslips/{empId} {
@@ -442,12 +494,12 @@ service cloud.firestore {
               isEmployee(tenantId, resource.data.employeeId)
               && resource.data.tenantId == tenantId
             );
-          allow create: if canRunPayroll(tenantId)
+          allow create: if tenantActive(tenantId) && canRunPayroll(tenantId)
             && getAfter(/databases/$(database)/documents/tenants/$(tenantId)/payRuns/$(runId)).data.status == 'finalized'
             && request.resource.data.employeeId == empId
             && request.resource.data.tenantId == tenantId
             && request.resource.data.period == runId;
-          allow update: if canRunPayroll(tenantId)
+          allow update: if tenantActive(tenantId) && canRunPayroll(tenantId)
             && (!('tenantId' in resource.data) || !('period' in resource.data))
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['tenantId', 'period'])

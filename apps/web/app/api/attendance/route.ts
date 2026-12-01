@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { effectiveEntitlements } from "../../../lib/entitlements";
 import { attendanceDay, isDocumentId, nextAttendanceAction } from "../../../lib/attendance";
 
 export async function POST(request: Request) {
@@ -40,6 +41,14 @@ export async function POST(request: Request) {
     const tenantRef = db.doc(`tenants/${tenantId}`);
     const result = await db.runTransaction(async (transaction) => {
       const user = await transaction.get(userRef);
+      const tenant = await transaction.get(tenantRef);
+      const tenantData = tenant.data() ?? {};
+      const planId = tenantData.plan;
+      const plan = typeof planId === "string" && planId && typeof tenantData.status === "string" && tenantData.status !== "suspended"
+        ? await transaction.get(db.doc(`plans/${planId}`)) : null;
+      const entitlements = effectiveEntitlements(tenantData, plan?.data());
+      if (entitlements.suspended) throw new AttendanceError("Your company is suspended.", 403);
+      if (!entitlements.features.has("attendance")) throw new AttendanceError("Attendance is not enabled for your company.", 403);
       const tag = typeof tagId === "string"
         ? await transaction.get(tenantRef.collection("attendanceTags").doc(tagId))
         : null;

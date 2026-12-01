@@ -5,12 +5,15 @@ import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } fr
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
+import { useEntitlements } from "@/hooks/useTenantEntitlements";
 import { parseTimesheetHours } from "@/lib/timesheet";
 
 type Timesheet = { id: string; day: string; hours: number };
 
 export default function EmployeeAttendancePage() {
   const { uid, tenantId, employeeId } = useEmployeePortal();
+  const { features } = useEntitlements();
+  const timesheetsEnabled = features.has("timesheets");
   const [day, setDay] = useState("");
   const [hours, setHours] = useState("");
   const [entries, setEntries] = useState<Timesheet[]>([]);
@@ -24,7 +27,9 @@ export default function EmployeeAttendancePage() {
   const [clockError, setClockError] = useState("");
   const clockRequestIds = useRef<Partial<Record<"check-in" | "check-out", string>>>({});
 
-  useEffect(() => onSnapshot(
+  useEffect(() => {
+    if (!timesheetsEnabled) return;
+    return onSnapshot(
     query(collection(db, "tenants", tenantId, "timesheets"), where("employeeId", "==", employeeId)),
     (snapshot) => {
       setEntries(snapshot.docs.map((entry) => ({
@@ -39,7 +44,8 @@ export default function EmployeeAttendancePage() {
       setLoadError(`Could not load timesheets: ${err.message}`);
       setLoading(false);
     }
-  ), [tenantId, employeeId]);
+  );
+  }, [tenantId, employeeId, timesheetsEnabled]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -96,7 +102,7 @@ export default function EmployeeAttendancePage() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <Card>
+      {features.has("attendance") && <Card>
         <h2 className="mb-2 text-lg font-semibold">Clock in or out</h2>
         <p className="mb-4 text-sm text-muted">Attendance is unverified and subject to HR review. Days use Africa/Johannesburg time.</p>
         <div className="flex flex-wrap gap-2">
@@ -105,8 +111,8 @@ export default function EmployeeAttendancePage() {
         </div>
         {clockError && <p role="alert" className="mt-3 text-sm text-danger">{clockError}</p>}
         {clockMessage && <p role="status" className="mt-3 text-sm">{clockMessage}</p>}
-      </Card>
-      <Card>
+      </Card>}
+      {timesheetsEnabled && <><Card>
         <h2 className="mb-4 text-lg font-semibold">Daily timesheet</h2>
         <p className="mb-4 text-sm text-muted">Enter decimal hours for each day. You can edit past days.</p>
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
@@ -136,7 +142,7 @@ export default function EmployeeAttendancePage() {
             </li>
           ))}
         </ul>
-      </Card>
+      </Card></>}
     </div>
   );
 }

@@ -42,6 +42,7 @@ describe.skipIf(!enabled)("attendance with Firebase emulators", () => {
     await adminAuth.createUser({ uid: "worker", email: "worker@example.test", password: "password123", emailVerified: true });
     await adminAuth.createUser({ uid: "manager", email: "manager@example.test", password: "password123", emailVerified: true });
     await Promise.all([
+      adminDb.doc("tenants/company").set({ name: "Company", ownerUid: "manager" }),
       adminDb.doc("users/worker").set({ tenantId: "company", employeeId: "employee" }),
       adminDb.doc("tenants/company/employees/employee").set({ status: "active", email: "worker@example.test", fullName: "Worker" }),
       adminDb.doc("tenants/company/attendanceTags/door").set({ active: true }),
@@ -267,4 +268,40 @@ describe.skipIf(!enabled)("attendance with Firebase emulators", () => {
       sickEnabled: true, otherEnabled: true, updatedBy: "worker", updatedAt: serverTimestamp(),
     })).rejects.toMatchObject({ code: "permission-denied" });
   }, 60_000);
+  it("protects company entitlements, ticket conversations and suspended writes", async () => {
+    await adminDb.doc("users/manager").set({ tenantId: "company", email: "manager@example.test" });
+    await adminDb.doc("plans/starter").set({ features: ["attendance"] });
+    await adminDb.doc("tenants/company/members/manager").set({ role: "owner" });
+    const tenant = doc(managerDb, "tenants/company");
+    await expect(updateDoc(tenant, { plan: "starter" })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(updateDoc(tenant, { status: "active" })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(updateDoc(tenant, { featureOverrides: { grant: ["payroll"] } })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "tenants/forged"), { ownerUid: "manager", plan: "starter" })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(getDoc(doc(managerDb, "hqStaff/manager"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(getDoc(doc(managerDb, "hqAudit/entry"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "plans/starter"), { features: ["payroll"] })).rejects.toMatchObject({ code: "permission-denied" });
+    expect((await getDoc(doc(managerDb, "plans/starter"))).exists()).toBe(true);
+    const at = "2026-11-20T12:00:00.000Z";
+    const message = { from: "customer", author: "manager@example.test", body: "Help", at };
+    const ticket = { subject: "Problem", tenantId: "company", tenantName: "Company", from: "manager@example.test", status: "open", priority: "medium", messages: [message], createdAt: at, updatedAt: at };
+    const ticketRef = doc(managerDb, "tickets/example");
+    await setDoc(ticketRef, ticket);
+    expect((await getDocs(query(collection(managerDb, "tickets"), where("tenantId", "==", "company")))).size).toBe(1);
+    await expect(getDoc(doc(employeeDb, "tickets/example"))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "tickets/spoof"), { ...ticket, from: "other@example.test" })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "tickets/staff"), { ...ticket, messages: [{ ...message, from: "staff" }] })).rejects.toMatchObject({ code: "permission-denied" });
+    const reply = { ...message, body: "More detail", at: "2026-11-20T12:01:00.000Z" };
+    await updateDoc(ticketRef, { messages: [message, reply], updatedAt: reply.at });
+    await expect(updateDoc(ticketRef, { messages: [{ ...message, body: "rewritten" }, reply, reply], updatedAt: reply.at })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(updateDoc(ticketRef, { status: "closed" })).rejects.toMatchObject({ code: "permission-denied" });
+    await adminDb.doc("tickets/example").update({ status: "closed" });
+    await expect(updateDoc(ticketRef, { messages: [message, reply, reply], updatedAt: reply.at })).rejects.toMatchObject({ code: "permission-denied" });
+    await adminDb.doc("tenants/company").update({ status: "suspended" });
+    await expect(setDoc(doc(employeeDb, "tenants/company/timesheets/employee__2026-11-21"), {
+      employeeId: "employee", day: "2026-11-21", hours: 8, updatedBy: "worker", updatedAt: serverTimestamp(),
+    })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "tenants/company/payRuns/2026-11"), { status: "finalized" })).rejects.toMatchObject({ code: "permission-denied" });
+    await adminDb.doc("tenants/company").update({ status: "active" });
+  }, 60_000);
+
 });

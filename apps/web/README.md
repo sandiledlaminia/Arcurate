@@ -202,3 +202,9 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 Run `npm test` for unit tests, `npx tsc --noEmit` for type-checking, and
 `npm run lint` for linting. See the [web project guide](PROJECT-GUIDE-2.md)
 for routes, workflows, the data model, and limitations.
+
+## Company access and support
+
+Company plans and feature overrides are managed in Arcurate HQ. The web app listens for entitlement changes, hides unavailable features, and blocks suspended companies. Companies without a plan or status retain all features for compatibility. Attendance requests are also checked by the server; Firestore rules block selected suspended-company writes. These UI gates are not a substitute for full server-side feature enforcement.
+
+Company members can use **Help & support** to create and follow tickets. Only open tickets accept customer replies. Firestore rules protect plan and HQ-managed fields and restrict ticket access to company members. Deploy rules separately after reviewing and testing them; no deployment is performed by the app.

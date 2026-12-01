@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { isDocumentId } from "@/lib/attendance";
+import { useTenantEntitlements } from "@/hooks/useTenantEntitlements";
+import { SuspendedCompany, FeatureUnavailable } from "@/components/EntitlementScreens";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 
 type LinkData = { tenantId: string; tagId: string; requestId: string };
@@ -19,6 +21,7 @@ export default function AttendPage() {
   const [signingIn, setSigningIn] = useState(false);
   const [failed, setFailed] = useState(false);
   const submitted = useRef(false);
+  const entitlements = useTenantEntitlements(user && link ? link.tenantId : null);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -73,10 +76,10 @@ export default function AttendPage() {
   }
 
   useEffect(() => {
-    if (!link || !user || submitted.current) return;
+    if (!link || !user || !entitlements?.value || entitlements.value.suspended || !entitlements.value.features.has("attendance") || submitted.current) return;
     submitted.current = true;
     void submit(user, link);
-  }, [link, user]);
+  }, [link, user, entitlements]);
 
   async function signIn(event: React.FormEvent) {
     event.preventDefault();
@@ -91,11 +94,14 @@ export default function AttendPage() {
     }
   }
 
+  if (user && link && entitlements?.value?.suspended) return <SuspendedCompany />;
+  if (user && link && entitlements?.value && !entitlements.value.features.has("attendance")) return <main className="mx-auto max-w-lg p-8"><FeatureUnavailable /></main>;
+
   return (
     <main className="mx-auto max-w-lg p-8">
       <Card>
         <h1 className="text-2xl font-semibold">Attendance</h1>
-        <p role="status" className="mt-4 text-sm">{message}</p>
+        <p role="status" className="mt-4 text-sm">{entitlements?.error || message}</p>
         {link && authReady && !user && (
           <form onSubmit={signIn} className="mt-5 flex flex-col gap-3">
             <p className="text-sm">Sign in to record this tap automatically.</p>

@@ -9,6 +9,7 @@ import { Clock, UserCheck, UserX, Users } from "lucide-react";
 import { auth, db } from "@/lib/firebase";
 import { Card, StatCard, buttonPrimary, buttonSecondary } from "@/components/ui";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
+import { useEntitlements } from "@/hooks/useTenantEntitlements";
 import { useCalendarAgenda } from "@/hooks/useCalendarAgenda";
 
 export default function DashboardPage() {
@@ -17,7 +18,8 @@ export default function DashboardPage() {
   const [total, setTotal] = useState<number | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const agenda = useCalendarAgenda(tenantId);
+  const { features } = useEntitlements();
+  const agenda = useCalendarAgenda((features.has("calendar") || features.has("leave")) ? tenantId : null);
 
   useEffect(() => {
     let unsubscribeList: (() => void) | null = null;
@@ -74,13 +76,13 @@ export default function DashboardPage() {
 
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
-              <StatCard
+              {features.has("attendance") && <StatCard
                 tone="violet"
                 label="Present today"
                 value="—"
                 note="Attendance tracking isn't set up yet."
                 icon={<Clock size={22} />}
-              />
+              />}
               <StatCard
                 tone="teal"
                 label="Total employees"
@@ -110,15 +112,15 @@ export default function DashboardPage() {
                 <Link href="/dashboard/employees" className={buttonPrimary}>
                   Manage employees
                 </Link>
-                <Link href="/dashboard/payroll" className={buttonSecondary}>
+                {features.has("payroll") && <Link href="/dashboard/payroll" className={buttonSecondary}>
                   Run payroll
-                </Link>
+                </Link>}
               </div>
             </Card>
           </div>
         </div>
 
-        <div>
+        {(features.has("calendar") || features.has("leave")) && <div>
           <section className="mb-8">
             <p className="mb-2 text-sm text-muted">Your schedule</p>
             <h2 className="text-3xl font-semibold">Current Agenda</h2>
@@ -126,15 +128,15 @@ export default function DashboardPage() {
           </section>
           <CalendarAgendaSidebar
             scope="admin"
-            events={agenda.events}
-            leaveRequests={agenda.leaveRequests}
+            events={features.has("calendar") ? agenda.events : []}
+            leaveRequests={features.has("leave") ? agenda.leaveRequests : []}
             calendarPreferences={agenda.calendarPreferences}
             loading={agenda.loading}
-            eventsError={agenda.eventsError}
-            leaveError={agenda.leaveError}
+            eventsError={features.has("calendar") ? agenda.eventsError : ""}
+            leaveError={features.has("leave") ? agenda.leaveError : ""}
             preferencesError={agenda.preferencesError}
           />
-        </div>
+        </div>}
       </div>
     </main>
   );

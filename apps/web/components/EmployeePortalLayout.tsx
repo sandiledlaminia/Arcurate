@@ -13,6 +13,9 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import ScreenLoading from "@/components/ScreenLoading";
+import { EntitlementsContext, useTenantEntitlements } from "@/hooks/useTenantEntitlements";
+import { routeEnabled } from "@/lib/entitlements";
+import { SuspendedCompany, FeatureUnavailable } from "@/components/EntitlementScreens";
 import { useTenantAppearance } from "@/hooks/useTenantAppearance";
 
 type PortalIdentity = {
@@ -60,6 +63,7 @@ export default function EmployeePortalLayout({
   const [identity, setIdentity] = useState<PortalIdentity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const entitlements = useTenantEntitlements(identity?.tenantId ?? null);
   const appearanceError = useTenantAppearance(identity?.tenantId ?? null);
 
   useEffect(() => {
@@ -174,7 +178,13 @@ export default function EmployeePortalLayout({
     );
   }
 
+  if (!entitlements || (!entitlements.value && !entitlements.error)) return <ScreenLoading label="Loading company access" />;
+  if (entitlements.error || !entitlements.value) return <main className="p-8"><p role="alert" className="text-danger">{entitlements.error}</p></main>;
+  if (entitlements.value.suspended) return <SuspendedCompany />;
+  const features = entitlements.value.features;
+
   return (
+    <EntitlementsContext.Provider value={entitlements.value}>
     <PortalContext.Provider value={identity}>
       <div className="flex min-h-screen flex-col bg-page text-main md:flex-row">
         <aside className="flex shrink-0 flex-col border-b border-line bg-surface md:sticky md:top-0 md:h-screen md:w-64 md:border-b-0 md:border-r">
@@ -188,7 +198,7 @@ export default function EmployeePortalLayout({
             aria-label="Employee portal"
             className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:gap-2 md:overflow-y-auto"
           >
-            {navigation.map(({ href, label, icon: Icon }) => {
+            {navigation.filter(({ href }) => routeEnabled(href, features)).map(({ href, label, icon: Icon }) => {
               const active = pathname === href;
               return (
                 <Link
@@ -253,9 +263,10 @@ export default function EmployeePortalLayout({
             </p>
           )}
           {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-          <main className="gutter py-8">{children}</main>
+          <main className="gutter py-8">{routeEnabled(pathname, features) ? children : <FeatureUnavailable />}</main>
         </div>
       </div>
     </PortalContext.Provider>
+    </EntitlementsContext.Provider>
   );
 }

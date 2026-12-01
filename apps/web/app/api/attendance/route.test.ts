@@ -74,6 +74,16 @@ describe("attendance API", () => {
     expect([...documents.keys()].filter((path) => path.includes("/attendance/"))).toHaveLength(0);
   });
 
+  it("blocks suspended companies and disabled attendance", async () => {
+    documents.set("tenants/company", { status: "suspended" });
+    expect((await POST(request("suspended"))).status).toBe(403);
+    documents.set("tenants/company", { status: "active", plan: "starter" });
+    documents.set("plans/starter", { features: ["leave"] });
+    expect((await POST(request("disabled"))).status).toBe(403);
+    documents.set("tenants/company", { status: "active", plan: "starter", featureOverrides: { grant: ["attendance"] } });
+    expect((await POST(request("enabled"))).status).toBe(200);
+  });
+
   it("records at most one pair and preserves duplicate responses on retry", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-04T08:00:00Z"));

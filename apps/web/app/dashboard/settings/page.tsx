@@ -1,5 +1,7 @@
 "use client";
 
+import { useEntitlements } from "@/hooks/useTenantEntitlements";
+
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import {
@@ -219,6 +221,7 @@ function SaveButton({ saving, label = "Save changes" }: { saving: boolean; label
 }
 
 export default function SettingsPage() {
+  const { features } = useEntitlements();
   const router = useRouter();
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
@@ -522,9 +525,9 @@ export default function SettingsPage() {
       </div>
 
       {tenantId && uid && (role === "owner" || role === "hr") && <AppearanceSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <AttendanceSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <NotificationSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <LeaveTypesSettings tenantId={tenantId} uid={uid} />}
+      {features.has("attendance") && tenantId && uid && (role === "owner" || role === "hr") && <AttendanceSettings tenantId={tenantId} uid={uid} />}
+      {features.has("notifications") && tenantId && uid && (role === "owner" || role === "hr") && <NotificationSettings tenantId={tenantId} uid={uid} />}
+      {features.has("leave") && tenantId && uid && (role === "owner" || role === "hr") && <LeaveTypesSettings tenantId={tenantId} uid={uid} />}
       <SettingsSection
         title="Company profile"
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
@@ -635,7 +638,7 @@ export default function SettingsPage() {
         )}
       </SettingsSection>
 
-      <SettingsSection
+      {features.has("payroll") && <SettingsSection
         className="xl:col-span-2"
         title="Payroll assumptions"
         description="These controls change the calculation inputs for future payroll previews and runs."
@@ -909,9 +912,9 @@ export default function SettingsPage() {
             or HR.
           </p>
         )}
-      </SettingsSection>
+      </SettingsSection>}
 
-      <SettingsSection
+      {features.has("calendar") && <SettingsSection
         title="Leave and calendar"
         description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
       >
@@ -986,7 +989,7 @@ export default function SettingsPage() {
             Calendar preference changes are restricted to company administrators.
           </p>
         )}
-      </SettingsSection>
+      </SettingsSection>}
 
       <SettingsSection
         title="Appearance"

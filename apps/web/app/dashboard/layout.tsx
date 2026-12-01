@@ -17,6 +17,7 @@ import {
   Settings,
   Users,
   Wallet,
+  LifeBuoy,
 } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { auth, db } from "@/lib/firebase";
@@ -28,6 +29,9 @@ import LeaveRequestNotification from "@/components/LeaveRequestNotification";
 import { useTenantAppearance } from "@/hooks/useTenantAppearance";
 import { needsCompanySetup } from "@/lib/appearance";
 import { useLeaveNotifications } from "@/hooks/useLeaveNotifications";
+import { EntitlementsContext, useTenantEntitlements } from "@/hooks/useTenantEntitlements";
+import { routeEnabled } from "@/lib/entitlements";
+import { SuspendedCompany, FeatureUnavailable } from "@/components/EntitlementScreens";
 import { NotificationContext } from "@/components/NotificationContext";
 
 const navGroups = [
@@ -57,13 +61,14 @@ const navGroups = [
     items: [
       { href: "/dashboard/calendar", label: "Calendar", icon: Calendar },
       { href: "/dashboard/settings", label: "Settings", icon: Settings },
+      { href: "/dashboard/support", label: "Help & support", icon: LifeBuoy },
     ],
   },
 ];
 
 // The navigation links. This is the only part that needs the current address,
 // so it lives in its own component and gets wrapped in <Suspense> below.
-function NavLinks({ onNavigate, unreadCount }: { onNavigate: () => void; unreadCount: number | null }) {
+function NavLinks({ onNavigate, unreadCount, features }: { onNavigate: () => void; unreadCount: number | null; features: Set<string> }) {
   const pathname = usePathname();
 
   // The "/dashboard" link should only light up on that exact page.
@@ -83,7 +88,7 @@ function NavLinks({ onNavigate, unreadCount }: { onNavigate: () => void; unreadC
             {groupLabel}
           </h2>
           <div className="flex flex-col gap-1">
-            {items.map(({ href, label, icon: Icon }) => {
+            {items.filter(({ href }) => routeEnabled(href, features)).map(({ href, label, icon: Icon }) => {
               const active = isActive(href);
               return (
                 <Link
@@ -144,6 +149,7 @@ function getPageTitle(pathname: string) {
     recruitment: "Recruitment",
     settings: "Settings",
     notifications: "Notifications",
+    support: "Help & support",
   };
   return titles[section] ?? "Dashboard";
 }
@@ -159,6 +165,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [companyName, setCompanyName] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [email, setEmail] = useState("");
@@ -166,7 +173,8 @@ export default function DashboardLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const appearanceError = useTenantAppearance(tenantId || null);
-  const notifications = useLeaveNotifications(tenantId || null);
+  const entitlements = useTenantEntitlements(tenantId || null);
+  const notifications = useLeaveNotifications(entitlements?.value && !entitlements.value.suspended && entitlements.value.features.has("notifications") && entitlements.value.features.has("leave") ? tenantId : null);
 
   useEffect(() => {
     let active = true;
@@ -198,7 +206,7 @@ export default function DashboardLayout({
           const tenant = await getDoc(doc(db, "tenants", tenantId));
           if (!active || currentGeneration !== generation) return;
           if (!tenant.exists()) throw new Error("Company profile not found.");
-          if (tenant.data().setupRequired === true) {
+          if (tenant.data().setupRequired === true && tenant.data().status !== "suspended") {
             const appearance = await getDoc(doc(db, "tenants", tenantId, "settings", "appearance"));
             if (!active || currentGeneration !== generation) return;
             if (needsCompanySetup(tenant.data(), appearance.exists())) {
@@ -241,6 +249,11 @@ export default function DashboardLayout({
     return <main className="p-8"><p role="alert" className="text-danger">{loadError}</p></main>;
   }
 
+  if (!entitlements || (!entitlements.value && !entitlements.error)) return <ScreenLoading label="Loading company access" />;
+  if (entitlements.error || !entitlements.value) return <main className="p-8"><p role="alert" className="text-danger">{entitlements.error}</p></main>;
+  if (entitlements.value.suspended) return <SuspendedCompany />;
+  const features = entitlements.value.features;
+
   // The sidebar content, defined once and used twice
   // (fixed on large screens, slide-over on small ones).
   const sidebar = (
@@ -259,7 +272,7 @@ export default function DashboardLayout({
       {/* The empty <nav> is shown for a split second while the links load.
           It keeps the footer pinned to the bottom. */}
       <Suspense fallback={<nav className="flex-1" />}>
-        <NavLinks onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
+        <NavLinks features={features} onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
       </Suspense>
 
       <div className="border-t border-line pt-4">
@@ -277,6 +290,7 @@ export default function DashboardLayout({
   );
 
   return (
+    <EntitlementsContext.Provider value={entitlements.value}>
     <NotificationContext.Provider value={notifications}>
     <div className="flex min-h-screen bg-page text-main">
       {/* Sidebar for large screens. Hidden when printing. */}
@@ -313,15 +327,15 @@ export default function DashboardLayout({
               </Suspense>
             </div>
             <div className="flex items-center gap-3">
-              {tenantId && <LeaveRequestNotification />}
-              <Link
+              {features.has("notifications") && features.has("leave") && tenantId && <LeaveRequestNotification />}
+              {features.has("calendar") && <Link
                 href="/dashboard/calendar"
                 aria-label="View company calendar"
                 title="View company calendar"
                 className="flex h-8 w-8 items-center justify-center border border-line bg-surface text-muted hover-tint"
               >
                 <Calendar size={18} />
-              </Link>
+              </Link>}
               <ThemeToggle />
               <Avatar name={companyName || email} />
             </div>
@@ -329,9 +343,10 @@ export default function DashboardLayout({
         </div>
 
         {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-        <div className="gutter py-8">{children}</div>
+        <div className="gutter py-8">{routeEnabled(pathname, features) ? children : <FeatureUnavailable />}</div>
       </div>
     </div>
     </NotificationContext.Provider>
+    </EntitlementsContext.Provider>
   );
 }
