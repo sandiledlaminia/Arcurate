@@ -159,13 +159,23 @@ function CurrentPageHeading() {
   return <h1 className="text-xl font-semibold">{getPageTitle(pathname)}</h1>;
 }
 
+function DashboardRouteContent({
+  children,
+  features,
+}: {
+  children: React.ReactNode;
+  features: Set<string>;
+}) {
+  const pathname = usePathname();
+  return routeEnabled(pathname, features) ? children : <FeatureUnavailable />;
+}
+
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [companyName, setCompanyName] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [email, setEmail] = useState("");
@@ -343,7 +353,11 @@ export default function DashboardLayout({
         </div>
 
         {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-        <div className="gutter py-8">{routeEnabled(pathname, features) ? children : <FeatureUnavailable />}</div>
+        <Suspense fallback={<div className="gutter py-8"><ScreenLoading label="Loading dashboard page" /></div>}>
+          <div className="gutter py-8">
+            <DashboardRouteContent features={features}>{children}</DashboardRouteContent>
+          </div>
+        </Suspense>
       </div>
     </div>
     </NotificationContext.Provider>

@@ -58,7 +58,7 @@ export default function SupportPage() {
   }
   const ticket = tickets.find((item) => item.id === selected);
   return <main className="max-w-5xl space-y-6">
-    <div><h2 className="text-2xl font-semibold">Help & support</h2><p className="mt-1 text-sm text-muted">Contact the Arcurate team and follow your company’s requests.</p></div>
+    <div><h2 className="text-2xl font-semibold">Help & support</h2><p className="mt-1 text-sm text-muted">Contact the Arcurate team and follow your companyâ€™s requests.</p></div>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -69,13 +69,13 @@ export default function SupportPage() {
         <button className={buttonPrimary} disabled={busy || !identity}>Submit ticket</button>
       </form></Card>
       <Card><h3 className="mb-4 text-lg font-semibold">Company tickets</h3>
-        {loading && <p className="text-sm text-muted">Loading tickets…</p>}
+        {loading && <p className="text-sm text-muted">Loading ticketsâ€¦</p>}
         {!loading && tickets.length === 0 && <p className="text-sm text-muted">No tickets yet.</p>}
-        <ul className="divide-y divide-line">{tickets.map((item) => <li key={item.id}><button type="button" className="w-full py-3 text-left hover-tint" onClick={() => { setSelected(item.id); setReply(""); }}><span className="font-medium">{item.subject}</span><span className="ml-2 text-sm text-muted">{item.status} · {item.priority}</span></button></li>)}</ul>
+        <ul className="divide-y divide-line">{tickets.map((item) => <li key={item.id}><button type="button" className="w-full py-3 text-left hover-tint" onClick={() => { setSelected(item.id); setReply(""); }}><span className="font-medium">{item.subject}</span><span className="ml-2 text-sm text-muted">{item.status} Â· {item.priority}</span></button></li>)}</ul>
       </Card>
     </div>
-    {ticket && <Card><h3 className="text-lg font-semibold">{ticket.subject}</h3><p className="mt-1 text-sm text-muted">{ticket.status} · {ticket.priority}</p>
-      <ol className="my-4 space-y-3">{ticket.messages.map((item, index) => <li key={`${item.at}-${index}`} className="border border-line bg-page p-3"><p className="text-xs text-muted">{item.author} · {item.from} · {item.at}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.body}</p></li>)}</ol>
+    {ticket && <Card><h3 className="text-lg font-semibold">{ticket.subject}</h3><p className="mt-1 text-sm text-muted">{ticket.status} Â· {ticket.priority}</p>
+      <ol className="my-4 space-y-3">{ticket.messages.map((item, index) => <li key={`${item.at}-${index}`} className="border border-line bg-page p-3"><p className="text-xs text-muted">{item.author} Â· {item.from} Â· {item.at}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.body}</p></li>)}</ol>
       {ticket.status === "open" && <form onSubmit={sendReply} className="space-y-3"><Field label="Reply"><textarea className="field" rows={3} maxLength={5000} required value={reply} onChange={(e) => setReply(e.target.value)} /></Field><button className={buttonPrimary} disabled={busy}>Send reply</button></form>}
     </Card>}
   </main>;
