@@ -4,8 +4,10 @@ import { getAuth as getAdminAuth } from "firebase-admin/auth";
 import { getFirestore as getAdminFirestore, Timestamp } from "firebase-admin/firestore";
 import { initializeApp, deleteApp } from "firebase/app";
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword } from "firebase/auth";
-import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc, Timestamp as ClientTimestamp, updateDoc, where, writeBatch } from "firebase/firestore";
 import { POST } from "../app/api/attendance/route";
+import { attendanceDay } from "./attendance";
+import { clockSelfService } from "./clock";
 
 const localEmulator = /^(localhost|127\.0\.0\.1):\d+$/;
 const enabled = localEmulator.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")
@@ -109,7 +111,9 @@ describe.skipIf(!enabled)("attendance with Firebase emulators", () => {
     const timesheets = collection(employeeDb, "tenants/company/timesheets");
     expect((await getDocs(query(timesheets, where("employeeId", "==", "employee")))).size).toBe(1);
     await expect(getDocs(timesheets)).rejects.toMatchObject({ code: "permission-denied" });
-    expect((await getDocs(query(collection(managerDb, "tenants/company/timesheets"), where("day", "==", "2026-11-20")))).size).toBe(2);
+    const managerSheets = await getDocs(query(collection(managerDb, "tenants/company/timesheets"), where("day", "==", "2026-11-20")));
+    expect(managerSheets.size).toBe(2);
+    expect(managerSheets.docs.find((sheet) => sheet.id === ref.id)?.data().hours).toBe(8);
   }, 60_000);
 
   it("records self-service clock actions in the same reviewed attendance ledger", async () => {
@@ -143,6 +147,40 @@ describe.skipIf(!enabled)("attendance with Firebase emulators", () => {
     } finally {
       await deleteApp(app);
     }
+  }, 60_000);
+
+  it("lets employees clock in and out directly under the security rules", async () => {
+    const day = attendanceDay(new Date());
+    const input = { tenantId: "company", employeeId: "employee", employeeName: "Worker", uid: "worker" } as const;
+    await expect(clockSelfService(employeeDb, { ...input, action: "check-out" })).rejects.toThrow("Check in before");
+    await expect(setDoc(doc(employeeDb, `tenants/company/attendance/other__${day}`), {
+      employeeId: "other", employeeName: "X", uid: "worker", day, checkInAt: serverTimestamp(),
+      checkInSource: "self-service", verification: "unverified", reviewStatus: "pending",
+    })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(employeeDb, `tenants/company/attendance/employee__2020-01-01`), {
+      employeeId: "employee", employeeName: "Worker", uid: "worker", day: "2020-01-01", checkInAt: serverTimestamp(),
+      checkInSource: "self-service", verification: "unverified", reviewStatus: "pending",
+    })).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(employeeDb, `tenants/company/attendance/employee__${day}`), {
+      employeeId: "employee", employeeName: "Worker", uid: "worker", day, checkInAt: ClientTimestamp.fromMillis(1),
+      checkInSource: "self-service", verification: "unverified", reviewStatus: "pending",
+    })).rejects.toMatchObject({ code: "permission-denied" });
+
+    expect(await clockSelfService(employeeDb, { ...input, action: "check-in" })).toEqual({ action: "check-in", day });
+    await expect(clockSelfService(employeeDb, { ...input, action: "check-in" })).rejects.toThrow("already checked in");
+    const ref = adminDb.doc(`tenants/company/attendance/employee__${day}`);
+    await ref.update({ reviewStatus: "approved", reviewedBy: "manager" });
+    await clockSelfService(employeeDb, { ...input, action: "check-out" });
+    await expect(clockSelfService(employeeDb, { ...input, action: "check-out" })).rejects.toThrow("already checked out");
+    expect((await ref.get()).data()).toMatchObject({
+      checkInSource: "self-service", checkOutSource: "self-service",
+      verification: "unverified", reviewStatus: "pending", reviewedBy: null,
+    });
+    expect((await getDoc(doc(managerDb, ref.path))).data()?.employeeName).toBe("Worker");
+    const timesheet = (await adminDb.doc(`tenants/company/timesheets/employee__${day}`).get()).data();
+    expect(timesheet).toMatchObject({ employeeId: "employee", day, updatedBy: "worker" });
+    expect(timesheet?.hours).toBeGreaterThanOrEqual(0);
+    expect(timesheet?.hours).toBeLessThan(0.1);
   }, 60_000);
 
   it("restricts attendance and notification settings to HR and accepts legacy calendar settings", async () => {
@@ -202,6 +240,15 @@ describe.skipIf(!enabled)("attendance with Firebase emulators", () => {
     await expect(setDoc(managerRead, { readAt: serverTimestamp(), extra: true }))
       .rejects.toMatchObject({ code: "permission-denied" });
 
+    const tsPath = "tenants/company/timesheets/employee__2026-05-04";
+    await adminDb.doc(tsPath).set({ employeeId: "employee", day: "2026-05-04", hours: 8, updatedBy: "worker", updatedAt: Timestamp.now() });
+    const tsRead = doc(managerDb, "tenants/company/members/manager/timesheetNotificationReads/employee__2026-05-04");
+    await setDoc(tsRead, { readAt: serverTimestamp() });
+    await expect(getDoc(doc(employeeDb, tsRead.path))).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(employeeDb, "tenants/company/members/worker/timesheetNotificationReads/employee__2026-05-04"), { readAt: serverTimestamp() }))
+      .rejects.toMatchObject({ code: "permission-denied" });
+    await expect(setDoc(doc(managerDb, "tenants/company/members/manager/timesheetNotificationReads/missing"), { readAt: serverTimestamp() }))
+      .rejects.toMatchObject({ code: "permission-denied" });
     await getAdminAuth(admin).createUser({ uid: "manager2", email: "manager2@example.test", password: "password123" });
     await adminDb.doc("tenants/company/members/manager2").set({ role: "hr" });
     const app = initializeApp({ projectId, apiKey: "test" }, "notification-manager2");

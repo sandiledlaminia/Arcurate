@@ -52,6 +52,13 @@ The overview also shows national public holidays after HR selects a SADC
 country in web settings. This uses the same configured web service origin as
 attendance. Holiday dates and coverage limitations are described in the
 [web guide](../web/README.md#public-holidays-and-calendar-events).
+
+## Clock in/out
+
+The Timesheet tab's Clock in/out buttons write directly to Firestore (see the
+web README); no server or `ATTENDANCE_ORIGIN` is needed. **Later work:** the
+NFC/server API flow below, which needs the web API deployed over HTTPS and
+`--dart-define=ATTENDANCE_ORIGIN=...`, is deferred.
 
 ## NFC attendance
 

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'employee_storage.dart';
 import 'attendance.dart';
+import 'daily_clock_gate.dart';
 import 'employee_portal.dart';
 import 'firebase_options.dart';
 import 'sign_in_validation.dart';
@@ -322,9 +323,12 @@ class _EmployeeProfileGateState extends State<EmployeeProfileGate> {
         }
         return AttendanceHandler(
           pendingTap: widget.pendingTap,
-          child: EmployeePortal(
+          child: DailyClockGate(
             identity: snapshot.requireData,
-            onToggleTheme: widget.onToggleTheme,
+            child: EmployeePortal(
+              identity: snapshot.requireData,
+              onToggleTheme: widget.onToggleTheme,
+            ),
           ),
         );
       },

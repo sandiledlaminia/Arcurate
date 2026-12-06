@@ -8,6 +8,30 @@ export type AttendanceSchedule = {
 
 export type AttendanceStatus = "present" | "absent" | "on leave" | "off" | "sick" | "late";
 
+type SummaryEmployee = { id: string; status: string; startDate: string };
+
+export function attendanceEmployeeIssue(employee: SummaryEmployee, day: string): string | null {
+  if (employee.status !== "active") return "Employee is not currently active";
+  if (typeof employee.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(employee.startDate)) {
+    return "Employee start date is missing or invalid";
+  }
+  const startDate = new Date(`${employee.startDate}T00:00:00Z`);
+  if (!Number.isFinite(startDate.getTime()) || startDate.toISOString().slice(0, 10) !== employee.startDate) {
+    return "Employee start date is missing or invalid";
+  }
+  if (employee.startDate > day) return "Date is before employee start date";
+  return null;
+}
+
+export function attendanceEmployeesForDay<T extends SummaryEmployee>(
+  employees: T[], day: string, timesheets: { employeeId: string }[],
+): T[] {
+  const reportedEmployeeIds = new Set(timesheets.map((sheet) => sheet.employeeId));
+  return employees.filter((employee) =>
+    attendanceEmployeeIssue(employee, day) === null || reportedEmployeeIds.has(employee.id)
+  );
+}
+
 export function parseAttendanceSchedule(data: Record<string, unknown> | null): AttendanceSchedule | null {
   if (data === null) return null;
   const { startTime, workdays, dailyHours } = data;

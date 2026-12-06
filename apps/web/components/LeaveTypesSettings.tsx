@@ -1,43 +1,36 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
-import { Card, buttonPrimary } from "@/components/ui";
 import { db } from "@/lib/firebase";
 import { DEFAULT_LEAVE_TYPES, parseLeaveTypesSettings } from "@/lib/leave-types";
+import { SettingsBlock, useSettingsSave } from "@/components/SettingsSave";
 
-export default function LeaveTypesSettings({ tenantId, uid }: { tenantId: string; uid: string }) {
+export default function LeaveTypesSettings({ tenantId, uid, sub = false }: { tenantId: string; uid: string; sub?: boolean }) {
   const [draft, setDraft] = useState(DEFAULT_LEAVE_TYPES);
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [dirty, setDirty] = useState(false);
   useEffect(() => onSnapshot(doc(db, "tenants", tenantId, "settings", "leaveTypes"), (snapshot) => {
-    try { setDraft(parseLeaveTypesSettings(snapshot.exists() ? snapshot.data() : null)); setError(""); }
-    catch (err) { setError(err instanceof Error ? err.message : "Could not read leave settings."); }
+    try { setDraft(parseLeaveTypesSettings(snapshot.exists() ? snapshot.data() : null)); setLoadError(""); }
+    catch (err) { setLoadError(err instanceof Error ? err.message : "Could not read leave settings."); }
     setLoaded(true);
-  }, (err) => { setError(err.message); setLoaded(true); }), [tenantId]);
+  }, (err) => { setLoadError(err.message); setLoaded(true); }), [tenantId]);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true); setError(""); setMessage("");
-    try {
-      await setDoc(doc(db, "tenants", tenantId, "settings", "leaveTypes"), {
-        ...draft, updatedBy: uid, updatedAt: serverTimestamp(),
-      });
-      setMessage("Leave types saved. Existing requests are unchanged.");
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not save leave types."); }
-    finally { setSaving(false); }
+  async function save() {
+    await setDoc(doc(db, "tenants", tenantId, "settings", "leaveTypes"), {
+      ...draft, updatedBy: uid, updatedAt: serverTimestamp(),
+    });
+    setDirty(false);
   }
-  return <Card>
-    <h2 className="text-lg font-semibold">Leave types</h2>
-    <p className="mt-1 text-sm text-muted">Choose which types employees may request. Annual leave remains enabled.</p>
-    {loaded ? <form onSubmit={save} className="mt-4 space-y-3">
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.sickEnabled} onChange={(event) => setDraft({ ...draft, sickEnabled: event.target.checked })} />Sick leave</label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.otherEnabled} onChange={(event) => setDraft({ ...draft, otherEnabled: event.target.checked })} />Other leave</label>
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {message && <p role="status" className="text-sm">{message}</p>}
-      <button className={buttonPrimary} disabled={saving}>{saving ? "Saving…" : "Save leave types"}</button>
-    </form> : <p className="mt-4 text-sm">Loading leave types…</p>}
-  </Card>;
+  useSettingsSave("Leave types", loaded ? save : null, dirty);
+  const edit = (next: typeof draft) => { setDraft(next); setDirty(true); };
+
+  return <SettingsBlock sub={sub} title="Leave types" description="Choose which types employees may request. Annual leave remains enabled. Existing requests are unchanged.">
+    {loaded ? <div className="space-y-3">
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.sickEnabled} onChange={(event) => edit({ ...draft, sickEnabled: event.target.checked })} />Sick leave</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.otherEnabled} onChange={(event) => edit({ ...draft, otherEnabled: event.target.checked })} />Other leave</label>
+      {loadError && <p role="alert" className="text-sm text-danger">{loadError}</p>}
+    </div> : <p className="text-sm">Loading leave types…</p>}
+  </SettingsBlock>;
 }

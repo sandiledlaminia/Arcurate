@@ -13,6 +13,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import ScreenLoading from "@/components/ScreenLoading";
+import DailyClockPrompt from "@/components/DailyClockPrompt";
 import { EntitlementsContext, useTenantEntitlements } from "@/hooks/useTenantEntitlements";
 import { routeEnabled } from "@/lib/entitlements";
 import { SuspendedCompany, FeatureUnavailable } from "@/components/EntitlementScreens";
@@ -263,7 +264,11 @@ export default function EmployeePortalLayout({
             </p>
           )}
           {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-          <main className="gutter py-8">{routeEnabled(pathname, features) ? children : <FeatureUnavailable />}</main>
+          <main className="gutter py-8">
+            <DailyClockPrompt identity={identity}>
+              {routeEnabled(pathname, features) ? children : <FeatureUnavailable />}
+            </DailyClockPrompt>
+          </main>
         </div>
       </div>
     </PortalContext.Provider>

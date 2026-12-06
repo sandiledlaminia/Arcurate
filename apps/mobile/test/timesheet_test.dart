@@ -13,4 +13,16 @@ void main() {
       expect(parseTimesheetHours(value), isNull);
     }
   });
+
+  test('only prompts before noon Johannesburg time', () {
+    expect(isMorning(DateTime.utc(2026, 1, 1, 9, 59)), isTrue);
+    expect(isMorning(DateTime.utc(2026, 1, 1, 10)), isFalse);
+  });
+
+  test('derives timesheet hours from clock times', () {
+    final start = DateTime(2026, 1, 1, 8);
+    expect(clockedHours(start, DateTime(2026, 1, 1, 16, 30)), 8.5);
+    expect(clockedHours(start, DateTime(2026, 1, 1, 7)), 0);
+    expect(clockedHours(start, DateTime(2026, 1, 3)), 24);
+  });
 }

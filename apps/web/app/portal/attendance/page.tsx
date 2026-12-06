@@ -1,22 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { auth, db } from "@/lib/firebase";
 import { useEntitlements } from "@/hooks/useTenantEntitlements";
 import { parseTimesheetHours } from "@/lib/timesheet";
+import { clockSelfService } from "@/lib/clock";
+import { submittedDays } from "@/lib/timesheet-calendar";
+import TimesheetCalendar from "@/components/TimesheetCalendar";
 
 type Timesheet = { id: string; day: string; hours: number };
 
 export default function EmployeeAttendancePage() {
-  const { uid, tenantId, employeeId } = useEmployeePortal();
+  const { uid, tenantId, employeeId, employeeName } = useEmployeePortal();
   const { features } = useEntitlements();
   const timesheetsEnabled = features.has("timesheets");
   const [day, setDay] = useState("");
   const [hours, setHours] = useState("");
   const [entries, setEntries] = useState<Timesheet[]>([]);
+  const submitted = useMemo(() => submittedDays(entries), [entries]);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
@@ -25,7 +29,6 @@ export default function EmployeeAttendancePage() {
   const [clocking, setClocking] = useState(false);
   const [clockMessage, setClockMessage] = useState("");
   const [clockError, setClockError] = useState("");
-  const clockRequestIds = useRef<Partial<Record<"check-in" | "check-out", string>>>({});
 
   useEffect(() => {
     if (!timesheetsEnabled) return;
@@ -76,22 +79,7 @@ export default function EmployeeAttendancePage() {
     try {
       const user = auth.currentUser;
       if (!user || user.uid !== uid) throw new Error("Your session has expired. Sign in again.");
-      const requestId = clockRequestIds.current[action] ?? crypto.randomUUID();
-      clockRequestIds.current[action] = requestId;
-      const response = await fetch("/api/attendance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
-        body: JSON.stringify({ tenantId, action, requestId }),
-      });
-      const result: unknown = await response.json();
-      if (!result || typeof result !== "object") throw new Error("Invalid attendance response.");
-      if (!response.ok) {
-        throw new Error("error" in result && typeof result.error === "string" ? result.error : "Could not mark attendance.");
-      }
-      if (!("action" in result) || result.action !== action || !("day" in result) || typeof result.day !== "string") {
-        throw new Error("Invalid attendance response.");
-      }
-      delete clockRequestIds.current[action];
+      const result = await clockSelfService(db, { tenantId, employeeId, employeeName, uid, action });
       setClockMessage(`${action === "check-in" ? "Checked in" : "Checked out"} for ${result.day}. This is unverified and subject to review.`);
     } catch (err) {
       setClockError(err instanceof Error ? err.message : "Could not mark attendance.");
@@ -113,6 +101,15 @@ export default function EmployeeAttendancePage() {
         {clockMessage && <p role="status" className="mt-3 text-sm">{clockMessage}</p>}
       </Card>}
       {timesheetsEnabled && <><Card>
+        <h2 className="mb-4 text-lg font-semibold">Timesheet calendar</h2>
+        <TimesheetCalendar submitted={submitted} selected={day} onSelect={(next) => {
+          setDay(next);
+          const existing = entries.find((entry) => entry.day === next);
+          setHours(existing ? String(existing.hours) : "");
+          setMessage("");
+        }} />
+      </Card>
+      <Card>
         <h2 className="mb-4 text-lg font-semibold">Daily timesheet</h2>
         <p className="mb-4 text-sm text-muted">Enter decimal hours for each day. You can edit past days.</p>
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">

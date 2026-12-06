@@ -164,6 +164,13 @@ service cloud.firestore {
           || (d.address is string && d.address.size() <= 500));
     }
 
+    // South Africa has no daylight saving time, so Africa/Johannesburg is always UTC+2.
+    function johannesburgDay() {
+      let t = request.time + duration.time(2, 0, 0, 0);
+      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month())
+        + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+
     function isEmployee(tenantId, empId) {
       let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
       let employeePath = /databases/$(database)/documents/tenants/$(tenantId)/employees/$(empId);
@@ -376,6 +383,17 @@ service cloud.firestore {
             && request.resource.data.readAt == request.time;
           allow delete: if false;
         }
+
+        match /timesheetNotificationReads/{timesheetId} {
+          allow read: if canReviewLeave(tenantId) && uid == request.auth.uid;
+          allow create, update: if canReviewLeave(tenantId)
+            && uid == request.auth.uid
+            && exists(/databases/$(database)/documents/tenants/$(tenantId)/timesheets/$(timesheetId))
+            && request.resource.data.keys().hasOnly(['readAt'])
+            && request.resource.data.keys().hasAll(['readAt'])
+            && request.resource.data.readAt == request.time;
+          allow delete: if false;
+        }
       }
 
       match /employees/{empId} {
@@ -462,8 +480,24 @@ service cloud.firestore {
 
       match /attendance/{recordId} {
         allow read: if canReviewLeave(tenantId)
-          || isEmployee(tenantId, resource.data.employeeId);
-        allow create, delete: if false;
+          || (resource != null && isEmployee(tenantId, resource.data.employeeId))
+          || isEmployee(tenantId, recordId.split('__')[0]);
+        // Self-service clock-in: one record per employee per Africa/Johannesburg day.
+        allow create: if tenantActive(tenantId)
+          && request.resource.data.keys().hasOnly(['employeeId', 'employeeName', 'uid', 'day', 'checkInAt', 'checkInSource', 'verification', 'reviewStatus'])
+          && request.resource.data.keys().hasAll(['employeeId', 'employeeName', 'uid', 'day', 'checkInAt', 'checkInSource', 'verification', 'reviewStatus'])
+          && request.resource.data.employeeId is string
+          && isEmployee(tenantId, request.resource.data.employeeId)
+          && recordId == request.resource.data.employeeId + '__' + request.resource.data.day
+          && request.resource.data.day == johannesburgDay()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.employeeName is string
+          && request.resource.data.employeeName.size() <= 200
+          && request.resource.data.checkInAt == request.time
+          && request.resource.data.checkInSource == 'self-service'
+          && request.resource.data.verification == 'unverified'
+          && request.resource.data.reviewStatus == 'pending';
+        allow delete: if false;
         allow update: if tenantActive(tenantId) && canReviewLeave(tenantId)
           && resource.data.reviewStatus == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
@@ -471,6 +505,18 @@ service cloud.firestore {
           && request.resource.data.reviewStatus in ['approved', 'rejected']
           && request.resource.data.reviewedBy == request.auth.uid
           && request.resource.data.reviewedAt == request.time;
+        // Self-service clock-out: once, same day, returns the record to pending review.
+        allow update: if tenantActive(tenantId)
+          && isEmployee(tenantId, resource.data.employeeId)
+          && !('checkOutAt' in resource.data)
+          && resource.data.day == johannesburgDay()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['checkOutAt', 'checkOutSource', 'reviewStatus', 'reviewedBy', 'reviewedAt'])
+          && request.resource.data.checkOutAt == request.time
+          && request.resource.data.checkOutSource == 'self-service'
+          && request.resource.data.reviewStatus == 'pending'
+          && request.resource.data.get('reviewedBy', null) == null
+          && request.resource.data.get('reviewedAt', null) == null;
       }
 
       match /timesheets/{timesheetId} {

@@ -2,7 +2,7 @@
 
 import { useEntitlements } from "@/hooks/useTenantEntitlements";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Children, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   doc,
@@ -23,6 +23,12 @@ import AttendanceSettings from "@/components/AttendanceSettings";
 import NotificationSettings from "@/components/NotificationSettings";
 import LeaveTypesSettings from "@/components/LeaveTypesSettings";
 import AppearanceSettings from "@/components/AppearanceSettings";
+import {
+  SettingsBlock,
+  SettingsSaveContext,
+  createSettingsRegistry,
+  useSettingsSave,
+} from "@/components/SettingsSave";
 import { SADC_COUNTRIES } from "@/lib/holidays";
 import ThemeToggle from "@/components/ThemeToggle";
 import { auth, db, storage } from "@/lib/firebase";
@@ -198,12 +204,23 @@ function SettingsSection({
   className?: string;
 }) {
   return (
-    <Card className={`space-y-5 ${className}`}>
-      <div>
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-muted">{description}</p>
-      </div>
-      {children}
+    <Card className={`h-full ${className}`}>
+      <SettingsBlock title={title} description={description}>
+        {children}
+      </SettingsBlock>
+    </Card>
+  );
+}
+
+// One card holding several related sections, separated by evenly spaced dividers.
+function SettingsGroup({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <Card className={`h-full space-y-6 ${className}`}>
+      {Children.toArray(children).map((child, index) => (
+        <div key={index} className={index === 0 ? "" : "border-t border-line pt-6"}>
+          {child}
+        </div>
+      ))}
     </Card>
   );
 }
@@ -232,27 +249,26 @@ export default function SettingsPage() {
 
   const [profile, setProfile] = useState(emptyProfile);
   const [profileLoading, setProfileLoading] = useState(true);
-  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileDirty, setProfileDirty] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState("");
-  const [profileError, setProfileError] = useState("");
-  const [profileMessage, setProfileMessage] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
 
   const [payrollDraft, setPayrollDraft] = useState<PayrollDraft | null>(null);
   const [payrollLoading, setPayrollLoading] = useState(true);
-  const [payrollSaving, setPayrollSaving] = useState(false);
+  const [payrollDirty, setPayrollDirty] = useState(false);
   const [payrollLoadError, setPayrollLoadError] = useState("");
-  const [payrollError, setPayrollError] = useState("");
-  const [payrollMessage, setPayrollMessage] = useState("");
 
   const [calendarPreferences, setCalendarPreferences] =
     useState<CalendarPreferences>(DEFAULT_CALENDAR_PREFERENCES);
   const [calendarLoading, setCalendarLoading] = useState(true);
-  const [calendarSaving, setCalendarSaving] = useState(false);
+  const [calendarDirty, setCalendarDirty] = useState(false);
   const [calendarLoadError, setCalendarLoadError] = useState("");
-  const [calendarError, setCalendarError] = useState("");
-  const [calendarMessage, setCalendarMessage] = useState("");
+
+  const [registry] = useState(createSettingsRegistry);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saveMessage, setSaveMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -394,91 +410,61 @@ export default function SettingsPage() {
     };
   }, [router]);
 
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenantId || profileSaving) return;
-    setProfileSaving(true);
-    setProfileError("");
-    setProfileMessage("");
-    try {
-      let logoUrl = profile.logoUrl;
-      if (logoFile) {
-        if (logoFile.size > 2 * 1024 * 1024) {
-          throw new Error("The company logo must be 2 MB or smaller.");
-        }
-        if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
-          throw new Error("Upload a JPG, PNG, or WebP company logo.");
-        }
-        const logoRef = ref(storage, `tenants/${tenantId}/branding/logo`);
-        await uploadBytes(logoRef, logoFile, { contentType: logoFile.type });
-        logoUrl = await getDownloadURL(logoRef);
+  async function saveProfile() {
+    if (!tenantId) return;
+    let logoUrl = profile.logoUrl;
+    if (logoFile) {
+      if (logoFile.size > 2 * 1024 * 1024) {
+        throw new Error("The company logo must be 2 MB or smaller.");
       }
-      await updateDoc(doc(db, "tenants", tenantId), {
-        name: profile.name.trim(),
-        contactEmail: profile.contactEmail.trim(),
-        contactPhone: profile.contactPhone.trim(),
-        address: profile.address.trim(),
-        logoUrl,
-      });
-      setProfile({ ...profile, logoUrl });
-      setLogoFile(null);
-      setProfileMessage("Company profile saved.");
-    } catch (error) {
-      setProfileError(
-        error instanceof Error ? error.message : "Could not save the company profile."
-      );
-    } finally {
-      setProfileSaving(false);
+      if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
+        throw new Error("Upload a JPG, PNG, or WebP company logo.");
+      }
+      const logoRef = ref(storage, `tenants/${tenantId}/branding/logo`);
+      await uploadBytes(logoRef, logoFile, { contentType: logoFile.type });
+      logoUrl = await getDownloadURL(logoRef);
     }
+    await updateDoc(doc(db, "tenants", tenantId), {
+      name: profile.name.trim(),
+      contactEmail: profile.contactEmail.trim(),
+      contactPhone: profile.contactPhone.trim(),
+      address: profile.address.trim(),
+      logoUrl,
+    });
+    setProfile({ ...profile, logoUrl });
+    setLogoFile(null);
+    setProfileDirty(false);
   }
 
-  async function savePayroll(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenantId || !uid || !payrollDraft || payrollSaving) return;
-    setPayrollSaving(true);
-    setPayrollError("");
-    setPayrollMessage("");
-    try {
-      const settings = draftToSettings(payrollDraft);
-      await setDoc(doc(db, "tenants", tenantId, "settings", "payroll"), {
-        ...serializePayrollSettings(settings),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-      setPayrollMessage(
-        "Payroll assumptions saved. They will be used for future previews and new payroll runs."
-      );
-    } catch (error) {
-      setPayrollError(
-        error instanceof Error ? error.message : "Could not save payroll settings."
-      );
-    } finally {
-      setPayrollSaving(false);
-    }
+  async function savePayroll() {
+    if (!tenantId || !uid || !payrollDraft) return;
+    const settings = draftToSettings(payrollDraft);
+    await setDoc(doc(db, "tenants", tenantId, "settings", "payroll"), {
+      ...serializePayrollSettings(settings),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+    setPayrollDirty(false);
   }
 
-  async function saveCalendar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenantId || !uid || calendarSaving) return;
-    setCalendarSaving(true);
-    setCalendarError("");
-    setCalendarMessage("");
-    try {
-      await setDoc(doc(db, "tenants", tenantId, "settings", "calendar"), {
-        ...calendarPreferences,
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-      setCalendarMessage(
-        "Calendar preferences saved and applied to the calendar and agenda."
-      );
-    } catch (error) {
-      setCalendarError(
-        error instanceof Error ? error.message : "Could not save calendar settings."
-      );
-    } finally {
-      setCalendarSaving(false);
-    }
+  async function saveCalendar() {
+    if (!tenantId || !uid) return;
+    await setDoc(doc(db, "tenants", tenantId, "settings", "calendar"), {
+      ...calendarPreferences,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+    setCalendarDirty(false);
+  }
+
+  function editProfile(next: CompanyProfile) {
+    setProfile(next);
+    setProfileDirty(true);
+  }
+
+  function editCalendar(next: CalendarPreferences) {
+    setCalendarPreferences(next);
+    setCalendarDirty(true);
   }
 
   function updatePayrollDraft<K extends keyof PayrollDraft>(
@@ -488,12 +474,58 @@ export default function SettingsPage() {
     setPayrollDraft((current) =>
       current ? { ...current, [key]: value } : current
     );
-    setPayrollMessage("");
+    setPayrollDirty(true);
+  }
+
+  // Writes every section with unsaved edits; one failing section does not block the others.
+  async function saveAll(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const pending = [...registry.entries.entries()].flatMap(([label, read]) => {
+      const entry = read();
+      return entry?.dirty ? [{ label, save: entry.save }] : [];
+    });
+    setSaveError("");
+    setSaveMessage("");
+    if (pending.length === 0) {
+      setSaveMessage("There are no changes to save.");
+      return;
+    }
+    setSaving(true);
+    const results = await Promise.allSettled(pending.map(({ save }) => save()));
+    const failures = results.flatMap((result, index) =>
+      result.status === "rejected"
+        ? [`${pending[index].label}: ${result.reason instanceof Error ? result.reason.message : "could not be saved."}`]
+        : []
+    );
+    if (failures.length) setSaveError(failures.join(" "));
+    if (failures.length < pending.length) {
+      setSaveMessage(
+        failures.length ? "The other changes were saved." : "Settings saved."
+      );
+    }
+    setSaving(false);
   }
 
   const canEditProfile = role === "owner";
   const canEditPayroll = role === "owner" || role === "payroll" || role === "hr";
   const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
+
+  useSettingsSave(
+    "Company profile",
+    canEditProfile && !profileLoading && !profileLoadError ? saveProfile : null,
+    profileDirty
+  );
+  useSettingsSave(
+    "Payroll assumptions",
+    features.has("payroll") && canEditPayroll && payrollDraft ? savePayroll : null,
+    payrollDirty
+  );
+  useSettingsSave(
+    "Leave and calendar",
+    features.has("calendar") && canEditCalendar && !calendarLoading && !calendarLoadError ? saveCalendar : null,
+    calendarDirty
+  );
 
   if (pageLoading) {
     return <ScreenLoading pane label="Loading company settings" />;
@@ -510,7 +542,9 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="grid items-start gap-5 xl:grid-flow-dense xl:grid-cols-2">
+    <SettingsSaveContext.Provider value={registry}>
+    <form onSubmit={saveAll} className="space-y-6">
+    <main className="grid items-stretch gap-6 xl:grid-cols-2">
       <div className="xl:col-span-2">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
           Company workspace
@@ -524,10 +558,6 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {tenantId && uid && (role === "owner" || role === "hr") && <AppearanceSettings tenantId={tenantId} uid={uid} />}
-      {features.has("attendance") && tenantId && uid && (role === "owner" || role === "hr") && <AttendanceSettings tenantId={tenantId} uid={uid} />}
-      {features.has("notifications") && tenantId && uid && (role === "owner" || role === "hr") && <NotificationSettings tenantId={tenantId} uid={uid} />}
-      {features.has("leave") && tenantId && uid && (role === "owner" || role === "hr") && <LeaveTypesSettings tenantId={tenantId} uid={uid} />}
       <SettingsSection
         title="Company profile"
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
@@ -541,7 +571,7 @@ export default function SettingsPage() {
             {profileLoadError}
           </p>
         ) : canEditProfile ? (
-          <form onSubmit={saveProfile} className="space-y-4">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-end gap-4">
               <div className="ui-panel flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
                 {logoPreview ? (
@@ -565,6 +595,7 @@ export default function SettingsPage() {
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
                     setLogoFile(file);
+                    setProfileDirty(true);
                     setLogoPreview(
                       file ? URL.createObjectURL(file) : profile.logoUrl
                     );
@@ -578,7 +609,7 @@ export default function SettingsPage() {
                   className="field"
                   value={profile.name}
                   onChange={(event) =>
-                    setProfile({ ...profile, name: event.target.value })
+                    editProfile({ ...profile, name: event.target.value })
                   }
                   maxLength={120}
                   required
@@ -590,7 +621,7 @@ export default function SettingsPage() {
                   type="email"
                   value={profile.contactEmail}
                   onChange={(event) =>
-                    setProfile({ ...profile, contactEmail: event.target.value })
+                    editProfile({ ...profile, contactEmail: event.target.value })
                   }
                   maxLength={254}
                 />
@@ -601,7 +632,7 @@ export default function SettingsPage() {
                   type="tel"
                   value={profile.contactPhone}
                   onChange={(event) =>
-                    setProfile({ ...profile, contactPhone: event.target.value })
+                    editProfile({ ...profile, contactPhone: event.target.value })
                   }
                   maxLength={40}
                 />
@@ -611,32 +642,112 @@ export default function SettingsPage() {
                   className="field min-h-11"
                   value={profile.address}
                   onChange={(event) =>
-                    setProfile({ ...profile, address: event.target.value })
+                    editProfile({ ...profile, address: event.target.value })
                   }
                   maxLength={500}
                 />
               </Field>
             </div>
-            {profileError && (
-              <p role="alert" className="text-sm text-danger">
-                {profileError}
-              </p>
-            )}
-            {profileMessage && (
-              <p role="status" className="text-sm text-[var(--ok)]">
-                {profileMessage}
-              </p>
-            )}
-            <div className="flex justify-end">
-              <SaveButton saving={profileSaving} />
-            </div>
-          </form>
+          </div>
         ) : (
           <p className="text-sm text-muted">
             Company profile changes are restricted to the company owner.
           </p>
         )}
       </SettingsSection>
+
+      {tenantId && uid && (role === "owner" || role === "hr") && (
+        <SettingsGroup>
+          <AppearanceSettings tenantId={tenantId} uid={uid} sub />
+          <SettingsBlock
+            sub
+            title="Appearance"
+            description="This preference is saved in this browser and does not change the theme for other company members."
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Color theme</p>
+                <p className="mt-1 text-xs text-muted">Choose light or dark mode.</p>
+              </div>
+              <ThemeToggle />
+            </div>
+          </SettingsBlock>
+        </SettingsGroup>
+      )}
+
+      {tenantId && uid && ((role === "owner" || role === "hr") && (features.has("leave") || features.has("notifications")) || (features.has("calendar") && canEditCalendar)) && (
+        <SettingsGroup>
+          {(role === "owner" || role === "hr") && features.has("leave") && <LeaveTypesSettings tenantId={tenantId} uid={uid} sub />}
+          {(role === "owner" || role === "hr") && features.has("notifications") && <NotificationSettings tenantId={tenantId} uid={uid} sub />}
+          {features.has("calendar") && canEditCalendar && (
+            <SettingsBlock
+              sub
+              title="Leave and calendar"
+              description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
+            >
+              {calendarLoading ? (
+                <div className="flex justify-center py-4">
+                  <SegmentedLoadingIndicator label="Loading calendar preferences" segmentSize={6} />
+                </div>
+              ) : calendarLoadError ? (
+                <p role="alert" className="text-sm text-danger">
+                  {calendarLoadError}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  <Field label="Company country">
+                    <select className="field" value={calendarPreferences.countryCode} onChange={(event) => editCalendar({ ...calendarPreferences, countryCode: event.target.value })}>
+                      <option value="">Select a country</option>
+                      {SADC_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="First day of the week">
+                    <select
+                      className="field"
+                      value={calendarPreferences.weekStartsOn}
+                      onChange={(event) =>
+                        editCalendar({
+                          ...calendarPreferences,
+                          weekStartsOn: event.target.value === "0" ? 0 : 1,
+                        })
+                      }
+                    >
+                      <option value={1}>Monday</option>
+                      <option value={0}>Sunday</option>
+                    </select>
+                  </Field>
+                  <label className="flex items-start gap-3 border border-line p-3 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={calendarPreferences.includeWeekendsInLeaveDayCount}
+                      onChange={(event) =>
+                        editCalendar({
+                          ...calendarPreferences,
+                          includeWeekendsInLeaveDayCount: event.target.checked,
+                        })
+                      }
+                      className="mt-1"
+                    />
+                    <span>
+                      Include weekends in leave-day totals
+                      <span className="mt-1 block text-xs text-muted">
+                        When off, the monthly overview counts Monday–Friday only. This
+                        changes the overview count, not leave approvals or entitlements.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </SettingsBlock>
+          )}
+        </SettingsGroup>
+      )}
+
+      {features.has("attendance") && tenantId && uid && (role === "owner" || role === "hr") && (
+        <Card className="h-full">
+          <AttendanceSettings tenantId={tenantId} uid={uid} />
+        </Card>
+      )}
 
       {features.has("payroll") && <SettingsSection
         className="xl:col-span-2"
@@ -671,7 +782,7 @@ export default function SettingsPage() {
             {payrollLoadError}
           </p>
         ) : canEditPayroll && payrollDraft ? (
-          <form onSubmit={savePayroll} className="space-y-5">
+          <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Tax band 1 limit (E/year)">
                 <input
@@ -889,23 +1000,10 @@ export default function SettingsPage() {
                 </span>
               </label>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <p className="text-xs text-muted">
-                Pay frequency: monthly · Currency: Emalangeni (E), stored in cents
-              </p>
-              <SaveButton saving={payrollSaving} />
-            </div>
-            {payrollError && (
-              <p role="alert" className="text-sm text-danger">
-                {payrollError}
-              </p>
-            )}
-            {payrollMessage && (
-              <p role="status" className="text-sm text-[var(--ok)]">
-                {payrollMessage}
-              </p>
-            )}
-          </form>
+            <p className="border-t border-line pt-4 text-xs text-muted">
+              Pay frequency: monthly · Currency: Emalangeni (E), stored in cents
+            </p>
+          </div>
         ) : (
           <p className="text-sm text-muted">
             Payroll settings are restricted to the owner, payroll administrator
@@ -914,97 +1012,23 @@ export default function SettingsPage() {
         )}
       </SettingsSection>}
 
-      {features.has("calendar") && <SettingsSection
-        title="Leave and calendar"
-        description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
-      >
-        {calendarLoading ? (
-          <div className="flex justify-center py-4">
-            <SegmentedLoadingIndicator label="Loading calendar preferences" segmentSize={6} />
-          </div>
-        ) : calendarLoadError ? (
-          <p role="alert" className="text-sm text-danger">
-            {calendarLoadError}
-          </p>
-        ) : canEditCalendar ? (
-          <form onSubmit={saveCalendar} className="space-y-4">
-            <Field label="Company country">
-              <select className="field" value={calendarPreferences.countryCode} onChange={(event) => setCalendarPreferences({ ...calendarPreferences, countryCode: event.target.value })}>
-                <option value="">Select a country</option>
-                {SADC_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-              </select>
-            </Field>
-            <Field label="First day of the week">
-              <select
-                className="field"
-                value={calendarPreferences.weekStartsOn}
-                onChange={(event) => {
-                  const weekStartsOn = event.target.value === "0" ? 0 : 1;
-                  setCalendarPreferences({
-                    ...calendarPreferences,
-                    weekStartsOn,
-                  });
-                }}
-              >
-                <option value={1}>Monday</option>
-                <option value={0}>Sunday</option>
-              </select>
-            </Field>
-            <label className="flex items-start gap-3 border border-line p-3 text-sm">
-              <input
-                type="checkbox"
-                checked={calendarPreferences.includeWeekendsInLeaveDayCount}
-                onChange={(event) =>
-                  setCalendarPreferences({
-                    ...calendarPreferences,
-                    includeWeekendsInLeaveDayCount: event.target.checked,
-                  })
-                }
-                className="mt-1"
-              />
-              <span>
-                Include weekends in leave-day totals
-                <span className="mt-1 block text-xs text-muted">
-                  When off, the monthly overview counts Monday–Friday only. This
-                  changes the overview count, not leave approvals or entitlements.
-                </span>
-              </span>
-            </label>
-            {calendarError && (
-              <p role="alert" className="text-sm text-danger">
-                {calendarError}
-              </p>
-            )}
-            {calendarMessage && (
-              <p role="status" className="text-sm text-[var(--ok)]">
-                {calendarMessage}
-              </p>
-            )}
-            <div className="flex justify-end">
-              <SaveButton saving={calendarSaving} />
+      {!(role === "owner" || role === "hr") && (
+        <SettingsSection
+          title="Appearance"
+          description="This preference is saved in this browser and does not change the theme for other company members."
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Color theme</p>
+              <p className="mt-1 text-xs text-muted">Choose light or dark mode.</p>
             </div>
-          </form>
-        ) : (
-          <p className="text-sm text-muted">
-            Calendar preference changes are restricted to company administrators.
-          </p>
-        )}
-      </SettingsSection>}
-
-      <SettingsSection
-        title="Appearance"
-        description="This preference is saved in this browser and does not change the theme for other company members."
-      >
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium">Color theme</p>
-            <p className="mt-1 text-xs text-muted">Choose light or dark mode.</p>
+            <ThemeToggle />
           </div>
-          <ThemeToggle />
-        </div>
-      </SettingsSection>
+        </SettingsSection>
+      )}
 
       <SettingsSection
+        className="xl:col-span-2"
         title="Account and available controls"
         description="Review the account currently managing this workspace."
       >
@@ -1031,5 +1055,12 @@ export default function SettingsPage() {
         </p>
       </SettingsSection>
     </main>
+    <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-4 border border-line bg-surface p-4">
+      {saveError && <p role="alert" className="mr-auto text-sm text-danger">{saveError}</p>}
+      {saveMessage && <p role="status" className="mr-auto text-sm text-[var(--ok)]">{saveMessage}</p>}
+      <SaveButton saving={saving} label="Save all settings" />
+    </div>
+    </form>
+    </SettingsSaveContext.Provider>
   );
 }

@@ -543,6 +543,13 @@ class _OverviewPageState extends State<OverviewPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       children: [
+        ClockButtons(
+          uid: identity.uid,
+          tenantId: identity.tenantId,
+          employeeId: identity.employeeId,
+          employeeName: identity.employeeName,
+        ),
+        const SizedBox(height: 20),
         const Text(
           'Employee self-service',
           style: TextStyle(

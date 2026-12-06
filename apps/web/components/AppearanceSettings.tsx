@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { DEFAULT_APPEARANCE, parseAppearance, type Appearance } from "@/lib/appearance";
-import { Card, buttonPrimary } from "@/components/ui";
 import AppearanceFields from "@/components/AppearanceFields";
+import { SettingsBlock, useSettingsSave } from "@/components/SettingsSave";
 
-export default function AppearanceSettings({ tenantId, uid }: { tenantId: string; uid: string }) {
+export default function AppearanceSettings({ tenantId, uid, sub = false }: { tenantId: string; uid: string; sub?: boolean }) {
   const [draft, setDraft] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => onSnapshot(doc(db, "tenants", tenantId, "settings", "appearance"), (snapshot) => {
     try {
@@ -25,37 +23,21 @@ export default function AppearanceSettings({ tenantId, uid }: { tenantId: string
     setLoaded(true);
   }, (err) => { setLoadError(err.message); setLoaded(true); }), [tenantId]);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      await setDoc(doc(db, "tenants", tenantId, "settings", "appearance"), {
-        ...draft, updatedBy: uid, updatedAt: serverTimestamp(),
-      });
-      setMessage("Company appearance saved.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save company appearance.");
-    } finally {
-      setSaving(false);
-    }
+  async function save() {
+    await setDoc(doc(db, "tenants", tenantId, "settings", "appearance"), {
+      ...draft, updatedBy: uid, updatedAt: serverTimestamp(),
+    });
+    setDirty(false);
   }
+  useSettingsSave("Company appearance", loaded && !loadError ? save : null, dirty);
 
   return (
-    <Card>
-      <h2 className="text-lg font-semibold">Company appearance</h2>
-      <p className="mt-1 text-sm text-muted">Choose the colors and corners for everyone in the admin and employee web portals.</p>
-      {!loaded ? <p className="mt-4 text-sm">Loading appearance...</p> : loadError ? (
-        <p role="alert" className="mt-4 text-sm text-danger">{loadError}</p>
+    <SettingsBlock sub={sub} title="Company appearance" description="Choose the colors and corners for everyone in the admin and employee web portals.">
+      {!loaded ? <p className="text-sm">Loading appearance...</p> : loadError ? (
+        <p role="alert" className="text-sm text-danger">{loadError}</p>
       ) : (
-        <form onSubmit={save} className="mt-4 space-y-4">
-          <AppearanceFields value={draft} onChange={(value) => { setDraft(value); setMessage(""); }} />
-          {message && <p role="status" className="text-sm">{message}</p>}
-          <button className={buttonPrimary} disabled={saving}>{saving ? "Saving..." : "Save appearance"}</button>
-        </form>
+        <AppearanceFields value={draft} onChange={(value) => { setDraft(value); setDirty(true); }} />
       )}
-      {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
-    </Card>
+    </SettingsBlock>
   );
 }

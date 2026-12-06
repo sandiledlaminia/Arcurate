@@ -48,8 +48,25 @@ by the current system.
 
 Employees can record decimal hours per day in **Attendance**, and can update
 past entries. Owners and HR can see submitted timesheets by date in the
-attendance dashboard. These hours are employee-reported and are not proof of
-presence. Deploy the Firestore rules before releasing the updated clients.
+attendance dashboard: select the same date the employee reported. Submitted
+hours remain visible if the employee is now inactive or the reported date
+precedes their recorded start date; such rows are labelled and do not receive
+calculated attendance statuses or overtime. These hours are employee-reported
+and are not proof of presence. Deploy the Firestore rules before releasing the
+updated clients.
+Reported hours remain visible when the schedule or country is missing, or
+attendance details cannot be loaded; statuses and overtime are not calculated
+until those details are available.
+The ESS and mobile Attendance pages show a month calendar that marks days with
+a submitted timesheet in green; tapping a day loads it for editing. The admin
+Attendance page opens with a month grid (employees down, days across, green where
+a timesheet was submitted), plus lists of who has and has not submitted for the
+selected day (today by default) and a filter for employees with no timesheet
+that month. Owners and
+HR get a timesheet bell (requires the `notifications` and `timesheets`
+features, and the existing in-app notifications setting) listing recent
+submissions; a timesheet edited after it was opened becomes unread again.
+Read receipts live in `members/{uid}/timesheetNotificationReads`.
 The attendance summary uses the current company-wide schedule, including for
 past dates. Late is based on the configured start time; overtime is the time
 between clock-in and clock-out above the configured daily hours, without
@@ -70,6 +87,20 @@ authorities, especially regional or newly announced holidays. A provider
 outage or unavailable year is shown as an error rather than an empty calendar.
 HR can add company events, holidays, training and birthdays manually; these
 are one-time events and do not repeat automatically.
+
+## Clock in/out (direct Firestore)
+
+The ESS portal and the mobile app write clock in/out records straight to
+`tenants/{tenant}/attendance/{employeeId}__{yyyy-MM-dd}`. `firestore.rules`
+allow one check-in and one check-out per employee per Africa/Johannesburg day,
+using the server time, and always mark them `unverified` / `pending` HR review.
+A wrong device date/time is rejected. **Deploy the rules** (`firebase deploy
+--only firestore:rules`) for this to work.
+
+**Later work:** the server `/api/attendance` route and NFC tag flow (Firebase
+Admin credentials, public HTTPS origin, `ATTENDANCE_ORIGIN` in mobile) are
+deferred. Records from that route use hashed ids, so once both paths are used an
+employee-day could have two records; unify them then.
 
 ## NFC attendance
 

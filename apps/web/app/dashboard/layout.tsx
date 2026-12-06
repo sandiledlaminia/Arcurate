@@ -26,6 +26,7 @@ import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import ScreenLoading from "@/components/ScreenLoading";
 import LeaveRequestNotification from "@/components/LeaveRequestNotification";
+import TimesheetNotification from "@/components/TimesheetNotification";
 import { useTenantAppearance } from "@/hooks/useTenantAppearance";
 import { needsCompanySetup } from "@/lib/appearance";
 import { useLeaveNotifications } from "@/hooks/useLeaveNotifications";
@@ -338,6 +339,7 @@ export default function DashboardLayout({
             </div>
             <div className="flex items-center gap-3">
               {features.has("notifications") && features.has("leave") && tenantId && <LeaveRequestNotification />}
+              {features.has("notifications") && features.has("timesheets") && tenantId && <TimesheetNotification tenantId={tenantId} />}
               {features.has("calendar") && <Link
                 href="/dashboard/calendar"
                 aria-label="View company calendar"
