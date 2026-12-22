@@ -4,11 +4,14 @@ Arcurate is an HR and payroll prototype for Eswatini businesses. It has a
 company dashboard and employee portal on the web, plus a Flutter employee
 self-service app. Both apps use the same Firebase project.
 
-> **Before experimenting:** the apps connect to live Firebase, including
-> during local development. Creating accounts, submitting leave, and
-> finalizing payroll can change shared data. There is no app-level emulator
-> switch. Payroll results are estimates, not verified statutory payroll. Do
-> not use them to pay employees or file tax without qualified review.
+> **Moving to PostgreSQL:** this branch is replacing Firestore with PostgreSQL
+> behind our own API. See the [migration plan](docs/MIGRATION-PLAN.md).
+>
+> **Before experimenting:** the web app now runs locally with made-up data; see
+> [local setup](docs/LOCAL-SETUP.md). **The mobile app still connects to live
+> Firebase**, so creating accounts or submitting leave there changes real data.
+> Payroll results are estimates, not verified statutory payroll. Do not use them
+> to pay employees or file tax without qualified review.
 
 ## A reading path
 
@@ -78,12 +81,7 @@ verify its status before testing photos or attachments. See the
 Run each command from its project directory. Install dependencies only when
 needed. See each app's README for prerequisites and Firebase setup.
 
-```powershell
-cd apps\web
-npm install
-npm run dev
-npm test
-```
+For the web app, follow [local setup](docs/LOCAL-SETUP.md).
 
 ```powershell
 cd apps\mobile
@@ -93,6 +91,6 @@ flutter test
 ```
 
 Tests for the pure calculation and widget code do not need real employee data.
-Running either app, however, connects to live Firebase. Use designated test
+Running the mobile app, however, connects to live Firebase. Use designated test
 accounts only with the project owner's approval, and do not submit or finalize
 test data in production. Never commit `.env.local` or service-account secrets.

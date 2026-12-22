@@ -4,24 +4,18 @@ Arcurate is an HR and payroll app for company administrators and employees. Empl
 
 ## Getting Started
 
-From `apps/web`, install dependencies if needed and run the development server:
-
-```bash
-npm install
-npm run dev
-```
+Follow [local setup](../../docs/LOCAL-SETUP.md) to start the database, the
+Firebase emulators and the app with made-up data.
 
 Open [http://localhost:3000](http://localhost:3000) to go to company signup.
 Existing users can follow the login link; the login page also links to signup.
 
 ## Firebase
 
-The app uses the live Firebase project configured in `.env.local` for
-Authentication and Firestore during local development as well as deployment.
-Storage code targets Firebase Storage, but the project was last documented as
-having no Storage bucket and the Console requires Blaze to set it up. The apps
-have no emulator mode or local seed-data workflow. Use a designated test
-account and avoid creating test records in production data.
+Local development uses the Firebase emulators and cannot reach the live project.
+`NEXT_PUBLIC_APP_ENV` decides which one the browser uses. Storage has no local
+emulator set up, so photo and attachment uploads fail locally until phase 5 of
+the [migration plan](../../docs/MIGRATION-PLAN.md).
 
 New company owners complete setup after signup by choosing a company color,
 corner style, and SADC country. The country controls public holidays, not
@@ -199,6 +193,6 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Checks and further reading
 
-Run `npm test` for unit tests, `npx tsc --noEmit` for type-checking, and
+Run `npm test` for unit tests, `npm run test:db` for database and API tests, `npx tsc --noEmit` for type-checking, and
 `npm run lint` for linting. See the [web project guide](PROJECT-GUIDE-2.md)
 for routes, workflows, the data model, and limitations.

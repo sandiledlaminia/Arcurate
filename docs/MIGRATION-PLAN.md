@@ -1,6 +1,6 @@
 # Migration plan: Firestore to PostgreSQL
 
-- **Status:** phase 0 (plan only, no app code changed)
+- **Status:** phase 1 complete. See [phase 1](phases/phase-1.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
 - **Date:** 2026-12-23
 - **Branch:** `postgres-migration`
 - **Decision record:** [0001-postgresql.md](decisions/0001-postgresql.md)
@@ -512,6 +512,8 @@ Flutter tests were not run.
 | PostgreSQL 17 | A mature version to use in Docker. Confirm Neon and Cloud SQL both offer it before phase 6 |
 | The standard `pg` driver | Works the same on Docker, Neon and Cloud SQL |
 | All tables created in phase 1 | One reviewed design, and the separation tests cover everything from the start |
+| Firebase tools fixed at version 15 | Version 16 needs Java 25. Version 15 works with Java 21 |
+| The database user's name is always `arcurate_app` | Permissions are granted to it by name, and the app checks for it at start-up |
 | TanStack Query in the browser | It already handles refresh on focus and polling |
 | Bearer tokens, not cookies | Works for web and mobile, and avoids cookie-based forgery attacks |
 | Email interface with a log-only version | No screen sends email today, so Resend is connected when one does |
