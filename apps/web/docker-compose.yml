@@ -1,0 +1,22 @@
+# The local database. Start it with "npm run db:up".
+# It only listens on this computer, and the passwords are for local use only.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local_admin_only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - arcurate-postgres:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h checks the network port, which only opens once first-time setup is done.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U arcurate_owner -d arcurate_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  arcurate-postgres:
