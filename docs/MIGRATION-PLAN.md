@@ -1,0 +1,549 @@
+# Migration plan: Firestore to PostgreSQL
+
+- **Status:** phase 0 (plan only, no app code changed)
+- **Date:** 2026-12-23
+- **Branch:** `postgres-migration`
+- **Decision record:** [0001-postgresql.md](decisions/0001-postgresql.md)
+
+This plan was written from the code, not the guides. Where they disagree, the
+code won.
+
+## Contents
+
+1. [Questions that need your answer](#1-questions-that-need-your-answer)
+2. [How a request will work](#2-how-a-request-will-work)
+3. [Folder layout](#3-folder-layout)
+4. [Table design](#4-table-design)
+5. [Firestore to PostgreSQL map](#5-firestore-to-postgresql-map)
+6. [Country packs and rates](#6-country-packs-and-rates)
+7. [API routes](#7-api-routes)
+8. [Permission map](#8-permission-map)
+9. [Behaviour that will change](#9-behaviour-that-will-change)
+10. [Phases](#10-phases)
+11. [Risks](#11-risks)
+12. [Choices made without asking](#12-choices-made-without-asking)
+13. [Bugs found, not fixed here](#13-bugs-found-not-fixed-here)
+14. [Glossary](#14-glossary)
+
+## 1. Questions that need your answer
+
+Nothing here blocks phase 1. The "needed before" column says when each one does.
+
+| # | Question | My recommendation | Needed before |
+| --- | --- | --- | --- |
+| Q1 | The Settings page lets a company edit tax and provident fund rates. SAN-65 says companies must not edit statutory rates, but rule 10 says keep every screen as it is. Which wins? | Keep the form working while a country pack is **draft**, and make it read-only once the pack is **verified**. | Phase 3 |
+| Q2 | SAN-133 says only verified packs can finalise real payroll. Eswatini starts as draft, so nobody could finalise. Is that what you want? | Allow finalising with a draft pack in local and demo only, with the payslip marked as an estimate. Refuse it in live. | Phase 3 |
+| Q3 | The E4,300 ENPF ceiling in the code is for 2026 only, so January 2027 has no known value. The PAYE table is labelled 2013/14 with no exact start date. Can you get official figures and sources? | Until then, preview with the last known values and today's warning, but refuse to finalise a period with no rate. I will not guess a value. | Phase 3 |
+| Q4 | Cloud Run needs a Google Cloud billing account, which normally means adding a card. R2 needs a subscription checkout, even for its free tier. Are you happy to do both? | Yes to both, with a $5 budget alert on Google Cloud. An alert warns you but does not stop charges. Local work needs neither. | R2: testing against a real bucket in phase 5. Cloud Run: phase 6 |
+| Q5 | Which Firebase project should the demo use for sign-in? Using `ebox-d9faa` would create demo users in the live project. | Create a second Firebase project on the free Spark plan, for the demo only. | Phase 6 |
+| Q6 | Is anything in live Firestore worth keeping, such as real companies, printed NFC tags or activated employees? | Assume no, because there are no clients. IDs will change, so existing NFC tags and activation links would stop working. | Phase 8 |
+| Q7 | SAN-150 says old data is deleted and the Firestore rules deny everything. Your brief says do not delete live data. Which wins? | Your brief. I prepare the "deny everything" rules file and an export guide, and you decide whether to run them. | Phase 8 |
+| Q8 | SAN-149 includes push notifications and offline reading, but neither exists today. Are they part of phase 7? | Treat both as separate features after the switch. | Phase 7 |
+
+## 2. How a request will work
+
+```text
+Browser or phone
+  │  Authorization: Bearer <Firebase ID token>
+  ▼
+/api/v1/... route          reads the input and checks its shape (Zod)
+  ▼
+Token check                Firebase Admin confirms the token is genuine
+  ▼
+Database transaction
+  1. set app.user_uid      from the verified token
+  2. read the membership   gives the company, role and employee
+  3. set app.company_id    from the membership, never from the client
+  4. check permission      role against the permission map
+  5. business logic        plain TypeScript, no framework
+  6. queries               row-level security filters by company
+  ▼
+JSON reply, or one standard error
+```
+
+**Why it is safe with connection pooling.** A pool shares database connections
+between requests, so a leftover setting could leak from one company to the next.
+We use `set_config(name, value, true)`. The `true` means the setting ends with
+the transaction. Neon's pooler does not support ordinary session settings, so
+this is required as well as safer.
+
+**No slow work inside a transaction.** Calls to R2 or the holiday providers
+happen before or after it, so they never hold a connection open.
+
+**Token checks.** Every request checks the token's signature and expiry. Writes
+also ask Firebase whether the session was revoked, as attendance does today.
+Employee status is read from PostgreSQL every time, so deactivating someone
+takes effect immediately.
+
+### One error format
+
+```json
+{
+  "error": {
+    "code": "leave_type_disabled",
+    "message": "This leave type is unavailable. Select an enabled leave type.",
+    "fields": { "leaveType": "Not enabled for this company" },
+    "requestId": "b1e6..."
+  }
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | The input is invalid |
+| 401 | Not signed in, or the session has expired |
+| 403 | Signed in, but not allowed |
+| 404 | Not found. Also used for another company's records, so we never confirm they exist |
+| 409 | Conflicts with current data, such as a request that was already reviewed |
+| 500 | Our fault. Details go to the server log, never to the client |
+
+## 3. Folder layout
+
+All new code sits inside `apps/web`.
+
+```text
+apps/web/
+  domain/            Business rules. No Next.js, Drizzle, Firebase or React.
+    payroll/         The existing engine and its tests, moved here
+    countries/       Country list and country packs (sz/ is the first)
+    leave/ attendance/ calendar/ permissions/ money/
+  server/            Talks to the outside world.
+    db/              Drizzle tables, migrations, the company transaction helper
+    auth/            Token check and membership lookup
+    files/           File storage interface and the R2 version
+    email/           Email interface, with a version that only writes to the log
+    config.ts        Reads settings and refuses to start if one is missing
+  app/api/v1/        Thin routes: check input, call the logic, reply
+```
+
+A lint rule will fail the build if `domain/` imports Next.js, Drizzle, Firebase
+or React.
+
+## 4. Table design
+
+### Rules that apply to every table
+
+- Every table has `company_id` (`companies` uses its own `id`).
+- IDs are UUIDs. The attendance link format already accepts them.
+- Row-level security is **enabled and forced**. The policy compares `company_id`
+  with `app.company_id`. If that is not set, the query returns no rows.
+- **Foreign keys include the company**, for example
+  `(company_id, employee_id) → employees (company_id, id)`. PostgreSQL skips
+  row-level security when it checks foreign keys. Without this, a row could
+  point at another company's employee.
+- Money is `bigint` in whole minor units, in columns ending `_minor`, with a
+  three-letter currency code on the same row.
+- Dates without a time use `date`. Moments use `timestamptz`.
+- The app's database user cannot delete from any table. Today's Firestore rules
+  allow no deletes either.
+
+### Two database users
+
+| User | Used by | Can do |
+| --- | --- | --- |
+| `arcurate_owner` | Migrations only | Owns the tables and changes their structure |
+| `arcurate_app` | The running app and the seed script | Reads, inserts and updates only where granted. Owns nothing and cannot bypass row-level security |
+
+> **Neon trap:** users created in the Neon console, CLI or API can bypass
+> row-level security. `arcurate_app` must be created with SQL. A test will fail
+> if the app's user owns tables or can bypass security.
+
+There are therefore two connection strings: `DATABASE_URL` for the app and
+`MIGRATION_DATABASE_URL` for migrations.
+
+### Companies and people
+
+| Table | Main columns | Notes |
+| --- | --- | --- |
+| `companies` | `id`, `name`, `owner_uid`, `status` (`setup`, `active`), `country_code`, `currency`, `time_zone`, `language`, `contact_email`, `contact_phone`, `address`, `logo_file_id`, `created_at` | Sign-up asks only for a name, and the country comes at set-up. A check requires country, currency, time zone and language once `status` is `active`. |
+| `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `created_at` | `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is required for `employee` and empty for other roles. |
+| `employees` | `id`, `company_id`, `full_name`, `email`, `id_number`, `start_date`, `status` (`active`, `inactive`), `date_of_birth`, `tax_number`, `paypoint`, `grade`, `cost_centre`, `photo_file_id`, `created_at` | Email is unique within a company, ignoring case. The five fields from `date_of_birth` to `cost_centre` are read by payroll today, but no form sets them. |
+| `employment_terms` | `company_id`, `employee_id`, `valid_from`, `job_title`, `basic_salary_minor`, `currency`, `created_by` | Job and pay history. A new row is added instead of overwriting. Unique per employee and `valid_from`. |
+| `pay_items` | `id`, `company_id`, `employee_id`, `name`, `kind`, `taxable`, `reduces_taxable`, `amount_minor`, `currency`, `created_at`, `ended_at` | Recurring allowances and deductions. Removing one sets `ended_at`. At most 30 current items per employee, as today. |
+
+### Settings
+
+One table per topic, one row per company, each with `updated_by` and
+`updated_at`. A missing row means the current defaults apply.
+
+| Table | Main columns |
+| --- | --- |
+| `appearance_settings` | `color`, `corners` |
+| `calendar_settings` | `week_starts_on`, `include_weekends_in_leave_day_count`, `holiday_country_code` |
+| `attendance_settings` | `start_time`, `workdays`, `daily_hours` |
+| `notification_settings` | `in_app_leave_requests` |
+| `leave_type_settings` | `sick_enabled`, `other_enabled` |
+| `payroll_assumptions` | `company_id`, `valid_from`, `settings` (JSON, validated), `pack_id`, `created_by`, `created_at`. Rows are only added, so history is kept. See [Q1](#1-questions-that-need-your-answer). |
+
+`holiday_country_code` is separate from the company's own country. The Settings
+page can change or clear the holiday country today, and that must never change
+which tax rules apply.
+
+### Payroll
+
+| Table | Main columns | Notes |
+| --- | --- | --- |
+| `pay_runs` | `id`, `company_id`, `period` (`YYYY-MM`), `status` (`finalized`), `country_code`, `currency`, `pack_id`, `pack_status`, `rates_label`, `calculation_settings` (JSON snapshot), `employee_count`, five totals, `created_by`, `created_at` | **Unique on `(company_id, period)`** |
+| `payslips` | `id`, `company_id`, `pay_run_id`, `employee_id`, `period`, `currency`, the employee's details at the time, every calculated amount, `lines` (JSON snapshot), `rates_label`, `created_at` | Unique on `(company_id, pay_run_id, employee_id)` |
+
+**How finalising works:**
+
+1. The browser sends the period and a fingerprint of the preview it showed.
+2. The server reads the employees and rates itself and calculates again.
+3. If the figures differ from the preview, it replies 409 and asks for a review.
+4. Otherwise it saves the run and all its payslips in one transaction.
+5. If the run already exists, it saves nothing and returns the existing run. The
+   unique rule makes this safe even for two clicks at the same moment.
+
+**How finalised payroll is locked:**
+
+- `arcurate_app` may only read and insert in these two tables.
+- A trigger also refuses updates and deletes from any user, including the owner.
+- Another trigger refuses a payslip unless its run was created in the same
+  transaction, so nobody can add one to a finished run.
+
+### Leave, calendar and attendance
+
+| Table | Main columns | Notes |
+| --- | --- | --- |
+| `leave_requests` | `id`, `company_id`, `employee_id`, `employee_name`, `requested_by`, `leave_type`, `start_date`, `end_date`, `reason`, `status`, `attachment_file_id`, `reviewed_by`, `reviewed_at`, `created_at` | A review only succeeds while the status is `pending` |
+| `leave_notification_reads` | `company_id`, `firebase_uid`, `leave_request_id`, `read_at` | One row per reviewer and request |
+| `calendar_events` | `id`, `company_id`, `title`, `category`, `start_date`, `end_date`, `description`, `created_by`, `created_at` | Add only, as today |
+| `attendance_tags` | `id`, `company_id`, `name`, `active`, `created_by`, `created_at` | Can be revoked, not reactivated |
+| `attendance_records` | `id`, `company_id`, `employee_id`, `employee_name`, `firebase_uid`, `day`, and for both check-in and check-out: time, request ID, tag and source; `verification`, `review_status`, `reviewed_by`, `reviewed_at` | **Unique on `(company_id, employee_id, day)`** |
+| `attendance_requests` | `company_id`, `firebase_uid`, `request_id`, `employee_id`, `tag_id`, `requested_action`, `action`, `day`, `created_at` | Makes retries safe. Unique on company, user and request ID |
+| `timesheets` | `company_id`, `employee_id`, `day`, `hours` (two decimals, 0 to 24), `updated_by`, `updated_at` | Unique per employee and day |
+
+Clock-in locks the employee's row first, so taps at the same moment are handled
+one after another.
+
+### Files
+
+| Table | Main columns | Notes |
+| --- | --- | --- |
+| `files` | `id`, `company_id`, `purpose` (`profile_photo`, `company_logo`, `leave_attachment`), `employee_id`, `object_key`, `original_name`, `content_type`, `size_bytes`, `status` (`pending`, `ready`, `removed`), `uploaded_by`, `created_at` | Only details are stored here. The file itself is in R2 |
+
+## 5. Firestore to PostgreSQL map
+
+This covers every collection used in the web code, the mobile code and the rules.
+
+| Firestore | PostgreSQL | What changes |
+| --- | --- | --- |
+| `users/{uid}` | `memberships` | Merged with `members` |
+| `tenants/{id}` | `companies` | `setupRequired` becomes `status`; `logoUrl` becomes `logo_file_id` |
+| `tenants/{id}/members/{uid}` | `memberships` | Same roles, plus `employee` |
+| `.../members/{uid}/leaveNotificationReads/{requestId}` | `leave_notification_reads` | None |
+| `tenants/{id}/employees/{id}` | `employees`, `employment_terms`, `pay_items` | Salary and job title move to `employment_terms`; the `payItems` list becomes rows |
+| `tenants/{id}/settings/appearance` | `appearance_settings` | None |
+| `tenants/{id}/settings/calendar` | `calendar_settings` | `countryCode` becomes `holiday_country_code`; set-up also sets the company's country |
+| `tenants/{id}/settings/attendance` | `attendance_settings` | None |
+| `tenants/{id}/settings/notifications` | `notification_settings` | None |
+| `tenants/{id}/settings/leaveTypes` | `leave_type_settings` | None |
+| `tenants/{id}/settings/payroll` | Country pack, plus `payroll_assumptions` | Rates come from the pack; a company's edits are kept with a start date |
+| `tenants/{id}/leaveRequests/{id}` | `leave_requests`, `files` | Attachment details move to `files` |
+| `tenants/{id}/calendarEvents/{id}` | `calendar_events` | None |
+| `tenants/{id}/attendanceTags/{id}` | `attendance_tags` | New IDs, see [Q6](#1-questions-that-need-your-answer) |
+| `tenants/{id}/attendance/{hash}` | `attendance_records` | The hashed ID is replaced by a unique rule |
+| `tenants/{id}/attendanceRequests/{hash}` | `attendance_requests` | The hashed ID is replaced by a unique rule |
+| `tenants/{id}/timesheets/{employeeId__day}` | `timesheets` | The joined ID is replaced by a unique rule |
+| `tenants/{id}/payRuns/{period}` | `pay_runs` | The period is a column, not the ID |
+| `.../payRuns/{period}/payslips/{empId}` | `payslips` | One table replaces the collection group query |
+| Storage `employees/{id}/profile-photo` | R2 and `files` | Phase 5 |
+| Storage `branding/logo` | R2 and `files` | Phase 5 |
+| Storage `leave-attachments/{id}/attachment` | R2 and `files` | Phase 5 |
+
+## 6. Country packs and rates
+
+**Country list.** One file lists the 16 SADC countries, with each one's currency,
+number of decimals, time zone, language and holiday provider. This lets any SADC
+company use the HR features.
+
+**Country pack.** A full pack adds what payroll needs:
+
+- status (`draft` or `verified`)
+- tax bands, rebate and contributions, each with a start date, end date and source
+- pay frequency and contribution labels
+- warning text, source links and money format
+
+**Eswatini pack.** It uses the existing values from
+[`exampleRates.ts`](../apps/web/lib/payroll/exampleRates.ts) unchanged and is
+marked **draft**. The current engine tests must give identical results.
+
+| Value in the code today | Source named in the code or README | What is missing |
+| --- | --- | --- |
+| PAYE bands 20%, 25%, 30%, 33% and E8,200 rebate | ERS PAYE guide, labelled 2013/14 | Exact start date, and proof it still applies |
+| ENPF 5% employee and 5% employer | ENPF 2026 notice | Confirmation of the rates and the pay they apply to |
+| ENPF ceiling E4,300 a month | ENPF 2026 notice | Values from January 2027 |
+
+**Rates live in code, not in a table.** Each change is then reviewed, tested and
+recorded in Git. Every pay run also saves a full copy of the rates it used, so
+later changes cannot affect it. The cost is that a new rate needs a deployment.
+
+**The engine stays as it is.** Its field names end in `Cents`, but it only does
+whole-number arithmetic, so it works for any currency. Only reading and showing
+money needs the number of decimals, and that moves to `domain/money`.
+
+**Country-specific values to remove from shared code:** `Africa/Johannesburg` in
+attendance, the `E ` money prefix, `/ 100` and `* 100` conversions, ERS and ENPF
+text, the Mauritius special case in the holidays route, and "for Eswatini
+businesses" in the page description.
+
+## 7. API routes
+
+All paths start with `/api/v1`. No route accepts a company ID as proof of access.
+
+**Roles:** O = owner, P = payroll, H = HR, E = active employee with a verified
+email, seeing only their own records unless noted.
+
+| Method and path | Who | Purpose |
+| --- | --- | --- |
+| `GET /me` | Any linked user | Company, role, employee and set-up status |
+| `POST /companies` | Signed in, not yet linked | Sign-up: creates the company and its owner |
+| `POST /company/setup` | O | Appearance and country |
+| `GET /company` | O P H E | Company profile |
+| `PATCH /company` | O | Name, email, phone, address |
+| `POST /activation` | Signed in, verified email | Links a user to their employee record |
+| `GET /settings/appearance`, `GET /settings/leave-types`, `GET /settings/calendar` | O P H E | Read shared settings |
+| `PUT /settings/appearance`, `PUT /settings/leave-types` | O H | Change them |
+| `PUT /settings/calendar` | O P H | Change calendar settings |
+| `GET`, `PUT /settings/attendance` | O H | Attendance schedule |
+| `GET`, `PUT /settings/notifications` | O H | In-app notifications |
+| `GET`, `PUT /settings/payroll` | O P H | Payroll assumptions, see [Q1](#1-questions-that-need-your-answer) |
+| `GET /employees`, `POST /employees` | O P H | List and add |
+| `GET /employees/{id}` | O P H E | One employee |
+| `PATCH /employees/{id}` | O P H | Email and status |
+| `POST /employees/{id}/pay-items` | O P H | Add a pay item |
+| `DELETE /employees/{id}/pay-items/{itemId}` | O P H | End a pay item |
+| `POST /payroll/preview` | O P | Calculate without saving |
+| `GET /pay-runs/{period}` | O P | Check whether a month was run |
+| `POST /pay-runs` | O P | Finalise a month |
+| `GET /pay-runs/{period}/payslips` | O P | Payslips in a run |
+| `GET /pay-runs/{period}/payslips/{employeeId}` | O P | One payslip |
+| `GET /me/payslips` | E | Own payslips |
+| `GET /leave-requests` | O H | All requests |
+| `POST /leave-requests/{id}/review` | O H | Approve or decline |
+| `GET`, `POST /me/leave-requests` | E | Own requests |
+| `GET /leave-notifications` | O H | Requests with read status |
+| `PUT /leave-notifications/{requestId}/read` | O H | Mark as read |
+| `GET /calendar-events` | O P H E | Company events |
+| `POST /calendar-events` | O P H | Add an event |
+| `GET /attendance/tags`, `POST /attendance/tags` | O H | Door tags |
+| `POST /attendance/tags/{id}/revoke` | O H | Revoke a tag |
+| `GET /attendance/records` | O H | Latest 100 records |
+| `POST /attendance/records/{id}/review` | O H | Approve or reject |
+| `GET /attendance/summary?day=` | O H | Daily status, calculated on the server |
+| `POST /me/attendance` | E | Clock in or out, by tag or button |
+| `GET /me/timesheets`, `PUT /me/timesheets/{day}` | E | Own hours |
+| `POST /files` | By purpose, see section 8 | Get a short-lived upload link |
+| `POST /files/{id}/complete` | The uploader | Server checks the real size and type |
+| `GET /files/{id}/link` | By purpose, see section 8 | Get a short-lived download link |
+| `GET /holidays?country=&year=` | Public, as today | Public holidays |
+
+The old `/api/attendance` and `/api/holidays` routes stay until phase 8, because
+the current mobile app calls them.
+
+### Special cases
+
+**Sign-up.** The server creates the company ID and takes the owner from the
+token. Repeating the call returns the same company.
+
+**Activation.** The link holds a company ID and an employee ID, and both could be
+altered. The server ignores the company ID. A dedicated database policy only
+finds an active employee whose email matches the *verified* email in the token.
+The company comes from that row.
+
+**NFC links.** A tap opens `/attend?tenant=...&tag=...`. The server uses the
+company from the user's membership. If the link names a different company, or the
+tag is not in the user's company, it refuses.
+
+## 8. Permission map
+
+Every rule in `firestore.rules` and `storage.rules` is listed. "Same" means
+nobody gains or loses access.
+
+| Rule today | Who | In the API | Change |
+| --- | --- | --- | --- |
+| `users` read | Own record | `GET /me` | Same |
+| `users` create, company user | Any signed-in user, for any company ID | `POST /companies` only | Tighter (C1) |
+| `users` create, employee | Verified email matching an active employee | `POST /activation` | Same |
+| `tenants` create | Any signed-in user | One company per sign-in | Tighter (C2) |
+| `tenants` read | O P H E | `GET /company` | Same |
+| `tenants` update | O, with length limits | `PATCH /company` | Same |
+| `members` read | O P H | Own role through `GET /me` | Tighter (C3) |
+| `members` create | Owner, at sign-up | Part of `POST /companies` | Same |
+| `leaveNotificationReads` read and write | O H, own only | `/leave-notifications` | Same |
+| `employees` get | O P H, or own if active | `GET /employees/{id}` | Same |
+| `employees` list, create, update | O P H | `/employees` | Same |
+| `settings/payroll` read and write | O P H | `/settings/payroll` | Depends on Q1 (C4) |
+| `settings/calendar` read; write | O P H E; O P H | `/settings/calendar` | Same |
+| `settings/appearance` read; write | O P H E; O H | `/settings/appearance` | Same |
+| `settings/leaveTypes` read; write | O P H E; O H | `/settings/leave-types` | Same |
+| `settings/attendance` read and write | O H | `/settings/attendance` | Same |
+| `settings/notifications` read and write | O H | `/settings/notifications` | Same |
+| `leaveRequests` read | O H, or own | Two routes | Same |
+| `leaveRequests` create | E, for self, enabled types only | `POST /me/leave-requests` | Same |
+| `leaveRequests` update | O H, pending only | `/review` | Same |
+| `calendarEvents` read; create | O P H E; O P H | `/calendar-events` | Same |
+| `attendanceTags` read, create, revoke | O H | `/attendance/tags` | Same |
+| `attendance` read | O H, or own | `/attendance/records` for O H | Tighter (C5) |
+| `attendance` create | Server only | `POST /me/attendance` | Same |
+| `attendance` review | O H, pending only | `/review` | Same |
+| `timesheets` read | O H, or own | Summary, and `/me/timesheets` | Same |
+| `timesheets` create, update | E, for self | `PUT /me/timesheets/{day}` | Same |
+| `payRuns` read | O P | `GET /pay-runs/{period}` | Same |
+| `payRuns` create | O P, with any figures | `POST /pay-runs`, server's figures | Tighter (C6) |
+| `payslips` read | O P, or own | Two routes | Same |
+| `payslips` create | O P, any time after the run | Only with the run | Tighter (C7) |
+| `payslips` update | O P, to fill in missing IDs | Not possible | Removed (C8) |
+| All deletes | Nobody | Nobody | Same |
+| Photo read; write | O P H, or own; O P H | `/files` | Same |
+| Logo read; write | O P H; O | `/files` | Wider (C9) |
+| Leave attachment create | E, for self | `/files` | Same |
+| Leave attachment read | The requester, or O H | `/files` | Same |
+| Leave attachment delete | The uploader, if unlinked or pending | Unlinked uploads expire | Tighter (C10) |
+
+### Permission changes and why
+
+| # | Change | Why |
+| --- | --- | --- |
+| C1 | A user can no longer link themselves to any company ID | It gave no access without a membership, but it should not be possible |
+| C2 | One sign-in cannot create a second company | The app never supported it, and it left unreachable companies behind |
+| C3 | Staff can no longer list all members | No screen uses it |
+| C4 | Statutory rates may become read-only when a pack is verified | SAN-65, if you agree with Q1 |
+| C5 | Employees have no route to read their own clock records | No web or mobile screen reads them today. Easy to add with a screen |
+| C6 | The browser cannot send payroll figures | Rule 9 and SAN-66 |
+| C7 | Nobody can add a payslip to a finished run | The current rules allow it, which weakens "finalised" |
+| C8 | Payslips can never be edited | The old rule only repaired early records. New ones always have those fields |
+| C9 | Employees may read their own company's logo | The portal and payslips already show it through a public-style link |
+| C10 | Attachments cannot be deleted directly | Only the clean-up after a failed submission used this |
+
+## 9. Behaviour that will change
+
+Screens keep their look and wording except for the following.
+
+| Change | Reason |
+| --- | --- |
+| Screens refresh on focus and by polling, not instantly | Your phase 4 instruction |
+| Payroll only works for countries with a pack. Others see a clear message | Today every country silently gets Eswatini tax |
+| Attendance days use the company's time zone. Eswatini is unaffected | Rule 7 |
+| Money shows the company's currency. Eswatini still shows `E 1,234.00` | Rules 6 and 7 |
+| Finalising asks for a review if data changed after the preview | The saved figures must match what was approved |
+| The limit of 400 employees per run goes away | It was a Firestore limit |
+| Duplicate work emails are refused by the database | Today only the browser checks, so two people could both succeed |
+| Copying an activation link no longer mentions "older payslips prepared" | That repair is no longer needed |
+| Very long names and job titles are refused (over 200 characters) | Some fields have no limit today |
+
+**Polling plan:** leave requests and notifications every 60 seconds. Everything
+else refreshes on focus and after a save. Polling stops while the tab is hidden.
+
+## 10. Phases
+
+| Phase | Delivers | Linear |
+| --- | --- | --- |
+| 0 | This plan and the decision record | Mapping item in SAN-143 |
+| 1 | Docker PostgreSQL, all tables and policies, seed data, token check, error format, separation tests, settings check at start-up, "not live" label, automatic checks on GitHub | SAN-140, SAN-143, SAN-144, SAN-52, SAN-55 |
+| 2 | Companies, sign-up, activation, roles, settings, employees | SAN-147 |
+| 3 | Eswatini pack, server payroll, payslips | SAN-133, SAN-65, SAN-66 |
+| 4 | Leave, calendar, attendance, timesheets, notifications | SAN-148 |
+| 5 | Files on R2 | SAN-62 |
+| 6 | Dockerfile and written steps for the demo | SAN-146 |
+| 7 | Mobile app uses the API | SAN-149 |
+| 8 | Remove Firestore code and update the guides | SAN-150 |
+
+Some Linear items cannot be ticked in their phase. The Neon part of SAN-140 waits
+for phase 6, and "every API route has a denied case" in SAN-55 grows with each
+phase.
+
+**Screens that will be broken along the way.** After phase 2, companies exist
+only in PostgreSQL, so screens that still use Firestore cannot find them. Payroll
+returns in phase 3, and leave, calendar and attendance in phase 4. File uploads
+return in phase 5; they already fail in the live project. **Do not merge this
+branch into `main` before phase 7 is finished.**
+
+**Keeping local work away from live.** Local runs use the made-up project ID
+`demo-arcurate`. Firebase emulators treat IDs starting with `demo-` as fake, with
+no live project behind them. Until phase 8, any remaining Firestore code is
+pointed at an empty local Firestore emulator.
+
+### Tests
+
+- **Schema test:** checks that every table has a company ID, forced row-level
+  security and the right owner. A new table that forgets this fails.
+- **Separation tests:** run as `arcurate_app` against real PostgreSQL, with two
+  companies. They cover reads, inserts, updates and forged foreign keys.
+- **Route tests:** owner, payroll, HR, employee, inactive employee and a user
+  from another company, with at least one refusal per route.
+- **Payroll tests:** the existing engine tests, plus double finalising and
+  attempts to change a finished run.
+
+### Starting point
+
+Checked on 2026-12-23, on `main` with the lockfile change you had staged:
+
+| Check | Result |
+| --- | --- |
+| Tests | 61 passed, 8 skipped (they need the Firebase emulators) |
+| Type check | Passed |
+| Lint | Passed |
+| Build | **Failed** in this copy, with `auth/invalid-api-key`, because there is no `.env.local`. Phase 1 adds `.env.example` and safe local values |
+
+Flutter tests were not run.
+
+## 11. Risks
+
+| Risk | Effect | What we do |
+| --- | --- | --- |
+| The app connects with a powerful database user | Row-level security is silently ignored | Start-up check and test on the user's rights |
+| The Auth emulator setting reaches the demo or live | The server would accept forged tokens | Refuse to start if it is set outside local or test |
+| Eswatini rates are wrong or out of date | Wrong pay and tax | Draft pack, estimate labels, and Q2 and Q3 |
+| A mistake in a finalised run cannot be fixed | A wrong payslip stays | Same as today. Reversals and corrections need their own design before real use |
+| Neon free limits: 100 compute hours, 1 GB storage and 5 GB transfer a month | The demo could stop | Neon sleeps after 5 idle minutes. An open tab that polls keeps it awake, so polling stops in hidden tabs |
+| Cloud Run costs money | A small bill | Frankfurt is in the dearer price tier, but the free allowance is worked out at cheaper rates. Limit instances, sleep at zero, set the alert |
+| Too many database connections | Errors under load | Small pool per container and Neon's pooled address |
+| Someone scripts sign-ups or clock-ins | Fake data, used-up quota | No rate limit exists today either. Must be added before real clients |
+| Salaries and ID numbers in logs | Privacy breach | Log request IDs and error codes, never bodies |
+| Personal data held in Frankfurt | Possible legal limits | Demo uses made-up data only. Get legal advice before real data |
+| The branch drifts from `main` | Painful merge | Merge `main` in at the start of each phase |
+
+## 12. Choices made without asking
+
+| Choice | Reason |
+| --- | --- |
+| PostgreSQL 17 | A mature version to use in Docker. Confirm Neon and Cloud SQL both offer it before phase 6 |
+| The standard `pg` driver | Works the same on Docker, Neon and Cloud SQL |
+| All tables created in phase 1 | One reviewed design, and the separation tests cover everything from the start |
+| TanStack Query in the browser | It already handles refresh on focus and polling |
+| Bearer tokens, not cookies | Works for web and mobile, and avoids cookie-based forgery attacks |
+| Email interface with a log-only version | No screen sends email today, so Resend is connected when one does |
+| No push notifications | Neither app has Firebase Cloud Messaging code today |
+| Payroll uses the terms in force on the last day of the month. If there are none, it uses the earliest | Matches today's results, because current screens cannot change salary |
+
+## 13. Bugs found, not fixed here
+
+Rule 10 says to fix these separately.
+
+1. **Saving the company profile probably fails for new companies.** The page
+   always sends `logoUrl`, but the rules in the repo do not allow that field. The
+   new API avoids this, because the logo has its own route.
+2. **HR and payroll users cannot be added.** The roles exist, but no screen or
+   rule lets an owner create one. The seed script will create them for testing.
+3. **Payroll users see an error on calendar pages**, because they may not read
+   leave requests.
+4. **Payroll includes people who had not started yet**, if you run an earlier
+   month.
+
+## 14. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| API | The set of web addresses the apps call to read or change data |
+| Migration | A saved file that changes the database structure, run in order |
+| ORM | A library, here Drizzle, for writing database queries in TypeScript |
+| Row-level security | PostgreSQL's own filter on which rows a user can touch |
+| Transaction | A group of changes that all succeed or all fail |
+| Connection pool | A small set of open database connections shared by requests |
+| Foreign key | A column that must match a real row in another table |
+| Minor unit | The smallest unit of a currency, such as a cent |
+| Snapshot | A copy saved at a point in time, which later changes do not affect |
+| Idempotent | Safe to repeat: doing it twice has the same effect as once |
+| Emulator | A fake Firebase that runs on your own computer |
