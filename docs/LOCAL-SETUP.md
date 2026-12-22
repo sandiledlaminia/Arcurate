@@ -43,9 +43,14 @@ Every password is `local-only-123`.
 | Sibane Traders | Eswatini | `owner@`, `payroll@`, `hr@`, `employee@` and `inactive@sibane.example.test` |
 | Kopano Works | Botswana | `owner@`, `payroll@`, `hr@`, `employee@` and `inactive@kopano.example.test` |
 
-> **After phase 1, these accounts work with the API but not on the login page.**
-> The screens still look for companies in Firestore, which is empty locally.
-> Phase 2 moves them to the API.
+The `inactive@` accounts belong to people who have left, so the portal refuses
+them. You can also sign up with any made-up email. The emulator does not send
+real email: the verification link is printed in the `npm run emulators` window.
+
+> **After phase 2**, sign-up, set-up, activation, settings and employees work.
+> Payroll and payslips return in phase 3. Leave, calendar, attendance and
+> notifications return in phase 4, and photos and logos in phase 5. Until then
+> those screens show errors or stay empty.
 
 ## Commands
 

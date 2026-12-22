@@ -33,7 +33,8 @@ Every error has the same shape:
 
 - Use `code` in programs. It does not change.
 - Show `message` to people.
-- `fields` only appears when specific inputs are wrong.
+- `fields` only appears when specific inputs are wrong. If only one is wrong,
+  `message` is about that one.
 - `requestId` matches the server log, and the `X-Request-Id` response header.
 
 Any route can return these:
@@ -46,6 +47,7 @@ Any route can return these:
 | 403 | `email_not_verified` | An employee must verify their email first |
 | 403 | `employee_inactive` | The employee has been deactivated |
 | 403 | `not_allowed` | The role does not have permission |
+| 404 | `not_found` | It does not exist, or it belongs to someone else |
 | 500 | `internal_error` | A fault on our side |
 
 ## Routes
@@ -66,11 +68,13 @@ Who is signed in. Any linked user may call it.
     "countryCode": "BW",
     "currency": "BWP",
     "timeZone": "Africa/Gaborone",
-    "language": "en"
+    "language": "en",
+    "logoUrl": null
   },
   "employee": {
     "id": "21000000-0000-4000-8000-000000000001",
-    "fullName": "Kagiso Example"
+    "fullName": "Kagiso Example",
+    "jobTitle": "Site supervisor"
   }
 }
 ```
@@ -79,6 +83,66 @@ Who is signed in. Any linked user may call it.
 - `employee` is `null` for every other role.
 - While `company.status` is `setup`, the country, currency, time zone and
   language may be `null`.
+- `logoUrl` is `null` until file storage arrives in phase 5.
+
+### Sign-up and activation
+
+These two routes are for signed-in people with no company yet.
+
+| Route | Send | Returns |
+| --- | --- | --- |
+| `POST /companies` | `{ "name" }` | `{ "companyId" }`. The caller becomes the owner |
+| `POST /activation` | `{ "employeeId" }` | `{ "companyId", "employeeId" }`. Needs a verified email that matches an active employee |
+
+Both are safe to repeat. Errors: 409 `already_linked`, 403 `activation_refused`.
+
+### Company
+
+| Route | Who | Send |
+| --- | --- | --- |
+| `GET /company` | Everyone | |
+| `PATCH /company` | Owner | `{ "name", "contactEmail", "contactPhone", "address" }` |
+| `POST /company/setup` | Owner, once | `{ "color", "corners", "countryCode" }` |
+
+Set-up takes the currency, time zone and language from the country. A second
+call returns 409 `already_set_up`.
+
+### Settings
+
+`GET` reads a setting and `PUT` replaces it. Both return the current value. If
+nothing has been saved, `GET` returns the defaults.
+
+| Path | Who reads | Who changes | Value |
+| --- | --- | --- | --- |
+| `/settings/appearance` | Everyone | Owner, HR | `{ "color", "corners" }` |
+| `/settings/leave-types` | Everyone | Owner, HR | `{ "sickEnabled", "otherEnabled" }` |
+| `/settings/calendar` | Everyone | Owner, payroll, HR | `{ "weekStartsOn", "includeWeekendsInLeaveDayCount", "countryCode" }` |
+| `/settings/attendance` | Owner, HR | Owner, HR | `{ "startTime", "workdays", "dailyHours" }`, or `null` if never saved |
+| `/settings/notifications` | Owner, HR | Owner, HR | `{ "inAppLeaveRequests" }` |
+| `/settings/payroll` | Owner, payroll, HR | Owner, payroll, HR | `{ "settings" }`, which is `null` when the country has no payroll rules |
+
+Each save of the payroll settings adds a row, so earlier values stay on record.
+`PUT /settings/payroll` takes the flat form made by `serializePayrollSettings`.
+It returns 409 `payroll_unavailable` when the country has no payroll rules.
+
+### Employees
+
+For the owner, payroll and HR. An employee may only use `GET /employees/{id}`,
+and only with their own ID.
+
+| Route | Send | Returns |
+| --- | --- | --- |
+| `GET /employees` | | `{ "employees": [...] }`, sorted by name |
+| `POST /employees` | `{ "fullName", "email", "idNumber", "jobTitle", "startDate", "basicSalaryMinor" }` | The employee |
+| `GET /employees/{id}` | | The employee |
+| `PATCH /employees/{id}` | `{ "email", "status" }`, either or both | The employee |
+| `POST /employees/{id}/pay-items` | `{ "name", "kind", "taxable", "reducesTaxable", "amountMinor" }` | The employee |
+| `DELETE /employees/{id}/pay-items/{itemId}` | | The employee |
+
+- Money is in whole minor units. `basicSalaryMinor: 1234567` with currency `SZL`
+  means E 12,345.67.
+- Errors: 409 `email_taken`, 409 `too_many_pay_items` (the limit is 30), 409
+  `setup_required`.
 
 ## Adding a route
 
@@ -86,5 +150,7 @@ Who is signed in. Any linked user may call it.
 2. Name the permission it needs. Add it to `domain/permissions/permissions.ts`
    if it is new.
 3. Describe the expected input with Zod in `body`.
-4. Use the `tx` you are given for every query. It is limited to one company.
-5. Test it with at least one refused request, and document it here.
+4. Routes for people with no company yet use `newUserRoute` instead. Avoid it
+   unless you must, because it does not check a role.
+5. Use the `tx` you are given for every query. It is limited to one company.
+6. Test it with at least one refused request, and document it here.
