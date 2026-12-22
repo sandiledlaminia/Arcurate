@@ -1,0 +1,42 @@
+// Turns a verified sign-in into a company and role, using only the database.
+
+import { and, eq } from "drizzle-orm";
+import { Problem } from "../../domain/errors";
+import type { Actor } from "../../domain/permissions/permissions";
+import { employees, memberships } from "../db/schema";
+import { enterCompany, type Transaction } from "../db/transaction";
+import type { VerifiedUser } from "./verify-token";
+
+export async function loadActor(tx: Transaction, user: VerifiedUser): Promise<Actor> {
+  const [membership] = await tx
+    .select()
+    .from(memberships)
+    .where(eq(memberships.firebaseUid, user.uid));
+  if (!membership) {
+    throw new Problem("forbidden", "not_linked", "No company is linked to this account.");
+  }
+
+  // From here on, row-level security limits every query to this company.
+  await enterCompany(tx, membership.companyId);
+
+  if (membership.role === "employee") {
+    if (!user.emailVerified) {
+      throw new Problem("forbidden", "email_not_verified", "Verify your email before using the employee portal.");
+    }
+    const [employee] = await tx
+      .select({ status: employees.status })
+      .from(employees)
+      .where(and(eq(employees.companyId, membership.companyId), eq(employees.id, membership.employeeId!)));
+    if (employee?.status !== "active") {
+      throw new Problem("forbidden", "employee_inactive", "This employee profile is not active.");
+    }
+  }
+
+  return {
+    uid: user.uid,
+    email: user.email,
+    companyId: membership.companyId,
+    role: membership.role,
+    employeeId: membership.employeeId,
+  };
+}

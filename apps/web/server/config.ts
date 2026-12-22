@@ -1,0 +1,87 @@
+// Reads the server's settings and refuses to continue if any are missing or
+// unsafe. There are no fallbacks: a missing setting must never mean "use live".
+
+import { z } from "zod";
+
+const LIVE_FIREBASE_PROJECT = "ebox-d9faa";
+const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
+
+const settings = z.object({
+  APP_ENV: z.enum(["local", "test", "demo", "live"]),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  FIREBASE_PROJECT_ID: z.string().min(1),
+  FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
+  // Only for the old /api/attendance route. Remove both with Firestore in phase 8.
+  FIRESTORE_EMULATOR_HOST: z.string().optional(),
+  GOOGLE_CLOUD_PROJECT: z.string().optional(),
+});
+
+export type ServerConfig = {
+  appEnv: "local" | "test" | "demo" | "live";
+  databaseUrl: string;
+  firebaseProjectId: string;
+};
+
+export function readConfig(env: Record<string, string | undefined>): ServerConfig {
+  const parsed = settings.safeParse(env);
+  if (!parsed.success) {
+    // Names only. The values may be secrets.
+    const names = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))];
+    throw new Error(
+      `Missing or invalid settings: ${names.join(", ")}. Copy .env.example to .env.local and fill them in.`
+    );
+  }
+
+  const value = parsed.data;
+  const database = new URL(value.DATABASE_URL);
+  const onThisComputer = value.APP_ENV === "local" || value.APP_ENV === "test";
+  const problems: string[] = [];
+
+  if (database.username !== "arcurate_app") {
+    problems.push("DATABASE_URL must use the arcurate_app user, which cannot bypass row-level security.");
+  }
+  if (onThisComputer) {
+    if (!LOCAL_HOSTS.includes(database.hostname)) {
+      problems.push(`DATABASE_URL must point to this computer when APP_ENV is ${value.APP_ENV}.`);
+    }
+    if (!value.FIREBASE_PROJECT_ID.startsWith("demo-")) {
+      problems.push(`FIREBASE_PROJECT_ID must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
+    }
+    for (const name of ["FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST"] as const) {
+      if (!LOCAL_HOSTS.includes(value[name]?.split(":")[0] ?? "")) {
+        problems.push(`${name} must point to this computer when APP_ENV is ${value.APP_ENV}.`);
+      }
+    }
+    if (value.GOOGLE_CLOUD_PROJECT && !value.GOOGLE_CLOUD_PROJECT.startsWith("demo-")) {
+      problems.push(`GOOGLE_CLOUD_PROJECT must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
+    }
+  } else {
+    // With this set, Firebase accepts unsigned tokens: anyone could sign in as anyone.
+    if (value.FIREBASE_AUTH_EMULATOR_HOST) {
+      problems.push(`FIREBASE_AUTH_EMULATOR_HOST must not be set when APP_ENV is ${value.APP_ENV}.`);
+    }
+    if (value.FIRESTORE_EMULATOR_HOST) {
+      problems.push(`FIRESTORE_EMULATOR_HOST must not be set when APP_ENV is ${value.APP_ENV}.`);
+    }
+    if (value.FIREBASE_PROJECT_ID.startsWith("demo-")) {
+      problems.push(`FIREBASE_PROJECT_ID must be a real project when APP_ENV is ${value.APP_ENV}.`);
+    }
+  }
+  if (value.APP_ENV === "demo" && value.FIREBASE_PROJECT_ID === LIVE_FIREBASE_PROJECT) {
+    problems.push("The demo must not use the live Firebase project.");
+  }
+  if (problems.length > 0) throw new Error(`Unsafe settings:\n- ${problems.join("\n- ")}`);
+
+  return {
+    appEnv: value.APP_ENV,
+    databaseUrl: value.DATABASE_URL,
+    firebaseProjectId: value.FIREBASE_PROJECT_ID,
+  };
+}
+
+let cached: ServerConfig | undefined;
+
+export function getConfig(): ServerConfig {
+  cached ??= readConfig(process.env);
+  return cached;
+}
