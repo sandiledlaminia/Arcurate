@@ -1,9 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import type { Me } from "@/domain/companies/me";
 import { apiRoute } from "@/server/api/route";
-import { companies, employees } from "@/server/db/schema";
+import { companies } from "@/server/db/schema";
+import { getEmployee } from "@/server/employees/employees";
 
 // GET /api/v1/me: who is signed in, and which company and role they have.
-export const GET = apiRoute({ permission: "any" }, async ({ tx, actor }) => {
+export const GET = apiRoute({ permission: "any" }, async ({ tx, actor }): Promise<Me> => {
   const [company] = await tx
     .select({
       id: companies.id,
@@ -16,14 +18,13 @@ export const GET = apiRoute({ permission: "any" }, async ({ tx, actor }) => {
     })
     .from(companies)
     .where(eq(companies.id, actor.companyId));
-  if (!company) throw new Error("The membership points to a missing company.");
+  const employee = actor.employeeId ? await getEmployee(tx, actor, actor.employeeId) : null;
 
-  const [employee] = actor.employeeId
-    ? await tx
-        .select({ id: employees.id, fullName: employees.fullName })
-        .from(employees)
-        .where(and(eq(employees.companyId, actor.companyId), eq(employees.id, actor.employeeId)))
-    : [];
-
-  return { uid: actor.uid, email: actor.email, role: actor.role, company, employee: employee ?? null };
+  return {
+    uid: actor.uid,
+    email: actor.email,
+    role: actor.role,
+    company: { ...company, logoUrl: null }, // logos arrive in phase 5
+    employee: employee && { id: employee.id, fullName: employee.fullName, jobTitle: employee.jobTitle },
+  };
 });
