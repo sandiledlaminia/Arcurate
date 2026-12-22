@@ -1,63 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import { Clock, UserCheck, UserX, Users } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
+import type { Employee } from "@/domain/employees/employee";
+import { useApiQuery, useMe } from "@/hooks/useApi";
+import { errorMessage } from "@/lib/api";
 import { Card, StatCard, buttonPrimary, buttonSecondary } from "@/components/ui";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import { useCalendarAgenda } from "@/hooks/useCalendarAgenda";
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
-  const [active, setActive] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const agenda = useCalendarAgenda(tenantId);
-
-  useEffect(() => {
-    let unsubscribeList: (() => void) | null = null;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tid = userSnap.data()?.tenantId;
-        if (!tid) throw new Error("No company found for this account.");
-        setTenantId(tid);
-
-        unsubscribeList = onSnapshot(
-          collection(db, "tenants", tid, "employees"),
-          (snap) => {
-            setTotal(snap.size);
-            setActive(
-              snap.docs.reduce(
-                (count, employee) =>
-                  count + (employee.data().status === "active" ? 1 : 0),
-                0
-              )
-            );
-          },
-          (err) => setError(err.message)
-        );
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not load dashboard data.");
-      }
-    });
-
-    return () => {
-      unsubscribeAuth();
-      if (unsubscribeList) unsubscribeList();
-    };
-  }, [router]);
-
+  const { data: me } = useMe();
+  const { data, error: loadError } = useApiQuery<{ employees: Employee[] }>("/employees");
+  const agenda = useCalendarAgenda(me?.company.id ?? null);
+  const error = loadError ? errorMessage(loadError, "Could not load dashboard data.") : "";
+  const total = data ? data.employees.length : null;
+  const active = data ? data.employees.filter((employee) => employee.status === "active").length : null;
   const inactive = total !== null && active !== null ? total - active : null;
 
   return (

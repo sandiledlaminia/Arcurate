@@ -1,19 +1,21 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { signOut } from "firebase/auth";
 import { Clock, LayoutDashboard, LogOut, Wallet } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
-import { auth, db } from "@/lib/firebase";
+import { errorMessage } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import ScreenLoading from "@/components/ScreenLoading";
-import { useTenantAppearance } from "@/hooks/useTenantAppearance";
+import { useSession } from "@/components/Providers";
+import { useMe } from "@/hooks/useApi";
+import { useCompanyAppearance } from "@/hooks/useCompanyAppearance";
 
 type PortalIdentity = {
   uid: string;
@@ -57,95 +59,32 @@ export default function EmployeePortalLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [identity, setIdentity] = useState<PortalIdentity | null>(null);
-  const [loading, setLoading] = useState(true);
+  const session = useSession();
+  const { data: me, error: loadError } = useMe();
   const [error, setError] = useState("");
-  const appearanceError = useTenantAppearance(identity?.tenantId ?? null);
+  const signedOut = session.ready && !session.uid;
 
   useEffect(() => {
-    let active = true;
-    let unsubscribeTenant: (() => void) | null = null;
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (unsubscribeTenant) {
-        unsubscribeTenant();
-        unsubscribeTenant = null;
-      }
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
+    if (signedOut) router.replace("/login");
+  }, [signedOut, router]);
 
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const userData = userSnap.data();
-        const tenantId = userData?.tenantId;
-        const employeeId = userData?.employeeId;
-        if (typeof tenantId !== "string" || typeof employeeId !== "string") {
-          throw new Error("This account is not linked to an employee profile.");
-        }
-
-        const [employeeSnap, tenantSnap] = await Promise.all([
-          getDoc(doc(db, "tenants", tenantId, "employees", employeeId)),
-          getDoc(doc(db, "tenants", tenantId)),
-        ]);
-        if (!employeeSnap.exists() || employeeSnap.data().status !== "active") {
-          throw new Error("This employee profile is not active.");
-        }
-
-        if (!active) return;
-        const employee = employeeSnap.data();
-        setIdentity({
-          uid: user.uid,
-          email: user.email ?? "",
-          tenantId,
-          employeeId,
-          employeeName: employee.fullName,
-          jobTitle: employee.jobTitle,
-          companyName: tenantSnap.data()?.name ?? "",
-          logoUrl: typeof tenantSnap.data()?.logoUrl === "string" ? tenantSnap.data()?.logoUrl ?? "" : "",
-        });
-        unsubscribeTenant = onSnapshot(
-          doc(db, "tenants", tenantId),
-          (snapshot) => {
-            if (!active) return;
-            setIdentity((current) =>
-              current?.tenantId === tenantId
-                ? {
-                    ...current,
-                    companyName: snapshot.data()?.name ?? "",
-                    logoUrl:
-                      typeof snapshot.data()?.logoUrl === "string"
-                        ? snapshot.data()?.logoUrl ?? ""
-                        : "",
-                  }
-                : current
-            );
-          },
-          (error) => {
-            if (active) setError(error.message);
+  const identity = useMemo<PortalIdentity | null>(
+    () =>
+      me?.employee
+        ? {
+            uid: me.uid,
+            email: me.email,
+            tenantId: me.company.id,
+            employeeId: me.employee.id,
+            employeeName: me.employee.fullName,
+            jobTitle: me.employee.jobTitle,
+            companyName: me.company.name,
+            logoUrl: me.company.logoUrl ?? "",
           }
-        );
-        setError("");
-      } catch (err) {
-        if (active) {
-          setIdentity(null);
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load your employee profile."
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    });
-
-    return () => {
-      active = false;
-      unsubscribe();
-      if (unsubscribeTenant) unsubscribeTenant();
-    };
-  }, [router]);
+        : null,
+    [me]
+  );
+  const appearanceError = useCompanyAppearance(identity !== null);
 
   async function handleLogout() {
     setError("");
@@ -159,14 +98,14 @@ export default function EmployeePortalLayout({
     }
   }
 
-  if (loading) {
+  if (signedOut || (!me && !loadError)) {
     return <ScreenLoading label="Loading your portal" />;
   }
 
   if (!identity) {
     return (
       <main className="mx-auto max-w-lg p-8">
-        <p className="mb-4 text-sm text-danger">{error || "No employee profile is linked to this account."}</p>
+        <p className="mb-4 text-sm text-danger">{errorMessage(loadError, "This account is not linked to an employee profile.")}</p>
         <Link href="/dashboard" className="text-sm underline">
           Return to company dashboard
         </Link>

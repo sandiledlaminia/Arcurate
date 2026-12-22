@@ -4,8 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, collection, writeBatch, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "../../lib/firebase";
+import { api } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
 
@@ -22,29 +22,12 @@ export default function SignupPage() {
     setLoading(true);
     setMessage("");
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      const uid = cred.user.uid;
-
-      const tenantRef = doc(collection(db, "tenants"));
-      const batch = writeBatch(db);
-
-      batch.set(tenantRef, {
-        name: companyName,
-        ownerUid: uid,
-        setupRequired: true,
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(db, "tenants", tenantRef.id, "members", uid), {
-        email,
-        role: "owner",
-        createdAt: serverTimestamp(),
-      });
-      batch.set(doc(db, "users", uid), {
-        tenantId: tenantRef.id,
-        email,
-      });
-
-      await batch.commit();
+      // If an earlier try created the sign-in but not the company, carry on
+      // from there instead of failing with "email already in use".
+      if (auth.currentUser?.email !== email.trim().toLowerCase()) {
+        await createUserWithEmailAndPassword(auth, email, password);
+      }
+      await api("/companies", "POST", { name: companyName });
       router.replace("/setup");
     } catch (err: unknown) {
       setMessage(

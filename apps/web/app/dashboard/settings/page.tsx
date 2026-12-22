@@ -1,48 +1,34 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  doc,
-  getDoc,
-  onSnapshot,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import ScreenLoading from "@/components/ScreenLoading";
 import AttendanceSettings from "@/components/AttendanceSettings";
 import NotificationSettings from "@/components/NotificationSettings";
 import LeaveTypesSettings from "@/components/LeaveTypesSettings";
 import AppearanceSettings from "@/components/AppearanceSettings";
-import { SADC_COUNTRIES } from "@/lib/holidays";
+import { useSession } from "@/components/Providers";
 import ThemeToggle from "@/components/ThemeToggle";
-import { auth, db, storage } from "@/lib/firebase";
+import type { CompanyProfile } from "@/domain/companies/company";
+import type { CalendarSettings } from "@/domain/companies/settings";
 import {
-  DEFAULT_CALENDAR_PREFERENCES,
-  parseCalendarPreferences,
-  type CalendarPreferences,
-} from "@/lib/calendar";
-import {
-  parsePayrollSettings,
   serializePayrollSettings,
   validatePayrollSettings,
   type PayrollSettings,
 } from "@/domain/payroll/settings";
+import {
+  useApiQuery,
+  useMe,
+  useRefreshApiData,
+  useSetApiData,
+  useSettingsForm,
+} from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
+import { SADC_COUNTRIES } from "@/lib/holidays";
 
-type CompanyProfile = {
-  name: string;
-  contactEmail: string;
-  contactPhone: string;
-  address: string;
-  logoUrl: string;
-};
+type SavedProfile = CompanyProfile & { id: string; logoUrl: string | null };
 
 type PayrollDraft = {
   firstBracketLimit: string;
@@ -59,14 +45,6 @@ type PayrollDraft = {
   employerContributionCeiling: string;
   contributionBase: "basic" | "gross";
   contributionReducesTaxable: boolean;
-};
-
-const emptyProfile: CompanyProfile = {
-  name: "",
-  contactEmail: "",
-  contactPhone: "",
-  address: "",
-  logoUrl: "",
 };
 
 function settingsToDraft(settings: PayrollSettings): PayrollDraft {
@@ -217,262 +195,88 @@ function SaveButton({ saving, label = "Save changes" }: { saving: boolean; label
 }
 
 export default function SettingsPage() {
-  const router = useRouter();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [uid, setUid] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("");
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState("");
+  const { email } = useSession();
+  const { data: me } = useMe();
+  const role = me?.role ?? "";
+  const refreshApiData = useRefreshApiData();
+  const setApiData = useSetApiData();
 
-  const [profile, setProfile] = useState(emptyProfile);
-  const [profileLoading, setProfileLoading] = useState(true);
-  const [profileSaving, setProfileSaving] = useState(false);
-  const [profileLoadError, setProfileLoadError] = useState("");
-  const [profileError, setProfileError] = useState("");
-  const [profileMessage, setProfileMessage] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState("");
+  useEffect(() => {
+    return () => {
+      if (logoPreview) URL.revokeObjectURL(logoPreview);
+    };
+  }, [logoPreview]);
 
-  const [payrollDraft, setPayrollDraft] = useState<PayrollDraft | null>(null);
-  const [payrollLoading, setPayrollLoading] = useState(true);
+  const profileForm = useSettingsForm<SavedProfile>("/company", {
+    saved: "Company profile saved.",
+    loadFailed: "Could not load the company profile.",
+    saveFailed: "Could not save the company profile.",
+    send: sendProfile,
+  });
+  const profile = profileForm.value;
+
+  async function sendProfile(value: SavedProfile) {
+    if (logoFile) {
+      if (logoFile.size > 2 * 1024 * 1024) {
+        throw new Error("The company logo must be 2 MB or smaller.");
+      }
+      if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
+        throw new Error("Upload a JPG, PNG, or WebP company logo.");
+      }
+      // File storage moves to the new system in phase 5.
+      throw new Error(
+        "The company logo could not be uploaded, so the profile was not saved. Logo uploads are not available yet. Remove the logo file to save the other details."
+      );
+    }
+    const saved = await api<SavedProfile>("/company", "PATCH", {
+      name: value.name,
+      contactEmail: value.contactEmail,
+      contactPhone: value.contactPhone,
+      address: value.address,
+    });
+    void refreshApiData("/me"); // the sidebar shows the company name
+    return saved;
+  }
+
+  const calendarForm = useSettingsForm<CalendarSettings>("/settings/calendar", {
+    saved: "Calendar preferences saved and applied to the calendar and agenda.",
+    loadFailed: "Could not read the calendar settings.",
+    saveFailed: "Could not save calendar settings.",
+  });
+  const calendarPreferences = calendarForm.value;
+
+  // The payroll form holds typed text, which is turned into rates when saving.
+  const payroll = useApiQuery<{ settings: PayrollSettings | null }>("/settings/payroll");
+  const [payrollEdits, setPayrollEdits] = useState<PayrollDraft | null>(null);
   const [payrollSaving, setPayrollSaving] = useState(false);
-  const [payrollLoadError, setPayrollLoadError] = useState("");
   const [payrollError, setPayrollError] = useState("");
   const [payrollMessage, setPayrollMessage] = useState("");
-
-  const [calendarPreferences, setCalendarPreferences] =
-    useState<CalendarPreferences>(DEFAULT_CALENDAR_PREFERENCES);
-  const [calendarLoading, setCalendarLoading] = useState(true);
-  const [calendarSaving, setCalendarSaving] = useState(false);
-  const [calendarLoadError, setCalendarLoadError] = useState("");
-  const [calendarError, setCalendarError] = useState("");
-  const [calendarMessage, setCalendarMessage] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    let companyUnsubscribers: Array<() => void> = [];
-
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      companyUnsubscribers.forEach((unsubscribe) => unsubscribe());
-      companyUnsubscribers = [];
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-
-      setEmail(user.email ?? "");
-      void (async () => {
-        try {
-          const userSnapshot = await getDoc(doc(db, "users", user.uid));
-          const currentTenantId = userSnapshot.data()?.tenantId;
-          if (typeof currentTenantId !== "string") {
-            throw new Error("No company is linked to this account.");
-          }
-          const memberSnapshot = await getDoc(
-            doc(db, "tenants", currentTenantId, "members", user.uid)
-          );
-          if (!memberSnapshot.exists()) {
-            throw new Error("Your account is not a member of this company.");
-          }
-          if (!active) return;
-
-          const currentRole = String(memberSnapshot.data().role ?? "");
-          setUid(user.uid);
-          setTenantId(currentTenantId);
-          setRole(currentRole);
-          setPageError("");
-          setPageLoading(false);
-
-          const listeners: Array<() => void> = [
-            onSnapshot(doc(db, "tenants", currentTenantId), (snapshot) => {
-              if (!active) return;
-              if (!snapshot.exists()) {
-                setProfileLoadError("The company profile could not be found.");
-                setProfileLoading(false);
-                return;
-              }
-              const data = snapshot.data();
-              setProfile({
-                name: typeof data.name === "string" ? data.name : "",
-                contactEmail:
-                  typeof data.contactEmail === "string" ? data.contactEmail : "",
-                contactPhone:
-                  typeof data.contactPhone === "string" ? data.contactPhone : "",
-                address: typeof data.address === "string" ? data.address : "",
-                logoUrl: typeof data.logoUrl === "string" ? data.logoUrl : "",
-              });
-              setLogoPreview(
-                typeof data.logoUrl === "string" ? data.logoUrl : ""
-              );
-              setProfileLoading(false);
-              setProfileLoadError("");
-            }, (error) => {
-              if (!active) return;
-              setProfileLoadError(error.message);
-              setProfileLoading(false);
-            }),
-            onSnapshot(
-              doc(db, "tenants", currentTenantId, "settings", "calendar"),
-              (snapshot) => {
-                if (!active) return;
-                try {
-                  setCalendarPreferences(
-                    parseCalendarPreferences(
-                      snapshot.exists() ? snapshot.data() : null
-                    )
-                  );
-                  setCalendarLoadError("");
-                } catch (error) {
-                  setCalendarLoadError(
-                    error instanceof Error
-                      ? error.message
-                      : "Could not read the calendar settings."
-                  );
-                }
-                setCalendarLoading(false);
-              },
-              (error) => {
-                if (!active) return;
-                setCalendarLoadError(error.message);
-                setCalendarLoading(false);
-              }
-            ),
-          ];
-
-          if (currentRole === "owner" || currentRole === "payroll" || currentRole === "hr") {
-            listeners.push(onSnapshot(
-              doc(db, "tenants", currentTenantId, "settings", "payroll"),
-              (snapshot) => {
-                if (!active) return;
-                try {
-                  const settings = parsePayrollSettings(
-                    snapshot.exists() ? snapshot.data() : null
-                  );
-                  setPayrollDraft(settingsToDraft(settings));
-                  setPayrollLoadError("");
-                } catch (error) {
-                  setPayrollDraft(null);
-                  setPayrollLoadError(
-                    error instanceof Error
-                      ? error.message
-                      : "Could not read the payroll settings."
-                  );
-                }
-                setPayrollLoading(false);
-              },
-              (error) => {
-                if (!active) return;
-                setPayrollDraft(null);
-                setPayrollLoadError(error.message);
-                setPayrollLoading(false);
-              }
-            ));
-          } else {
-            setPayrollLoading(false);
-          }
-          companyUnsubscribers = listeners;
-        } catch (error) {
-          if (!active) return;
-          setPageError(
-            error instanceof Error ? error.message : "Could not load settings."
-          );
-          setPageLoading(false);
-        }
-      })();
-    });
-
-    return () => {
-      active = false;
-      unsubscribeAuth();
-      companyUnsubscribers.forEach((unsubscribe) => unsubscribe());
-    };
-  }, [router]);
-
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenantId || profileSaving) return;
-    setProfileSaving(true);
-    setProfileError("");
-    setProfileMessage("");
-    try {
-      let logoUrl = profile.logoUrl;
-      if (logoFile) {
-        if (logoFile.size > 2 * 1024 * 1024) {
-          throw new Error("The company logo must be 2 MB or smaller.");
-        }
-        if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
-          throw new Error("Upload a JPG, PNG, or WebP company logo.");
-        }
-        const logoRef = ref(storage, `tenants/${tenantId}/branding/logo`);
-        await uploadBytes(logoRef, logoFile, { contentType: logoFile.type });
-        logoUrl = await getDownloadURL(logoRef);
-      }
-      await updateDoc(doc(db, "tenants", tenantId), {
-        name: profile.name.trim(),
-        contactEmail: profile.contactEmail.trim(),
-        contactPhone: profile.contactPhone.trim(),
-        address: profile.address.trim(),
-        logoUrl,
-      });
-      setProfile({ ...profile, logoUrl });
-      setLogoFile(null);
-      setProfileMessage("Company profile saved.");
-    } catch (error) {
-      setProfileError(
-        error instanceof Error ? error.message : "Could not save the company profile."
-      );
-    } finally {
-      setProfileSaving(false);
-    }
-  }
+  const payrollDraft =
+    payrollEdits ?? (payroll.data?.settings ? settingsToDraft(payroll.data.settings) : null);
+  const payrollUnavailable = payroll.data?.settings === null;
 
   async function savePayroll(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenantId || !uid || !payrollDraft || payrollSaving) return;
+    if (!payrollDraft || payrollSaving) return;
     setPayrollSaving(true);
     setPayrollError("");
     setPayrollMessage("");
     try {
-      const settings = draftToSettings(payrollDraft);
-      await setDoc(doc(db, "tenants", tenantId, "settings", "payroll"), {
-        ...serializePayrollSettings(settings),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
+      const settings = serializePayrollSettings(draftToSettings(payrollDraft));
+      setApiData(
+        "/settings/payroll",
+        await api<{ settings: PayrollSettings }>("/settings/payroll", "PUT", settings)
+      );
+      setPayrollEdits(null);
       setPayrollMessage(
         "Payroll assumptions saved. They will be used for future previews and new payroll runs."
       );
     } catch (error) {
-      setPayrollError(
-        error instanceof Error ? error.message : "Could not save payroll settings."
-      );
+      setPayrollError(errorMessage(error, "Could not save payroll settings."));
     } finally {
       setPayrollSaving(false);
-    }
-  }
-
-  async function saveCalendar(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenantId || !uid || calendarSaving) return;
-    setCalendarSaving(true);
-    setCalendarError("");
-    setCalendarMessage("");
-    try {
-      await setDoc(doc(db, "tenants", tenantId, "settings", "calendar"), {
-        ...calendarPreferences,
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
-      setCalendarMessage(
-        "Calendar preferences saved and applied to the calendar and agenda."
-      );
-    } catch (error) {
-      setCalendarError(
-        error instanceof Error ? error.message : "Could not save calendar settings."
-      );
-    } finally {
-      setCalendarSaving(false);
     }
   }
 
@@ -480,29 +284,13 @@ export default function SettingsPage() {
     key: K,
     value: PayrollDraft[K]
   ) {
-    setPayrollDraft((current) =>
-      current ? { ...current, [key]: value } : current
-    );
+    if (payrollDraft) setPayrollEdits({ ...payrollDraft, [key]: value });
     setPayrollMessage("");
   }
 
   const canEditProfile = role === "owner";
   const canEditPayroll = role === "owner" || role === "payroll" || role === "hr";
   const canEditCalendar = ["owner", "hr", "payroll"].includes(role);
-
-  if (pageLoading) {
-    return <ScreenLoading label="Loading company settings" />;
-  }
-
-  if (pageError) {
-    return (
-      <main>
-        <p role="alert" className="border border-line bg-surface p-5 text-sm text-danger">
-          {pageError}
-        </p>
-      </main>
-    );
-  }
 
   return (
     <main className="max-w-5xl space-y-5">
@@ -519,29 +307,29 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {tenantId && uid && (role === "owner" || role === "hr") && <AppearanceSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <AttendanceSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <NotificationSettings tenantId={tenantId} uid={uid} />}
-      {tenantId && uid && (role === "owner" || role === "hr") && <LeaveTypesSettings tenantId={tenantId} uid={uid} />}
+      {(role === "owner" || role === "hr") && <AppearanceSettings />}
+      {(role === "owner" || role === "hr") && <AttendanceSettings />}
+      {(role === "owner" || role === "hr") && <NotificationSettings />}
+      {(role === "owner" || role === "hr") && <LeaveTypesSettings />}
       <SettingsSection
         title="Company profile"
         description="The company name appears in the workspace and on payslip documents. Contact details are saved with the company profile."
       >
-        {profileLoading ? (
+        {profileForm.loading ? (
           <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading company profile" segmentSize={6} />
           </div>
-        ) : profileLoadError ? (
+        ) : profileForm.loadError ? (
           <p role="alert" className="text-sm text-danger">
-            {profileLoadError}
+            {profileForm.loadError}
           </p>
-        ) : canEditProfile ? (
-          <form onSubmit={saveProfile} className="space-y-4">
+        ) : canEditProfile && profile ? (
+          <form onSubmit={(event) => profileForm.save(event, profile)} className="space-y-4">
             <div className="flex flex-wrap items-end gap-4">
               <div className="ui-panel flex h-24 w-32 items-center justify-center overflow-hidden border border-line bg-[var(--surface)]">
-                {logoPreview ? (
+                {logoPreview || profile.logoUrl ? (
                   <Image
-                    src={logoPreview}
+                    src={logoPreview || profile.logoUrl!}
                     alt="Company logo preview"
                     width={128}
                     height={96}
@@ -560,9 +348,7 @@ export default function SettingsPage() {
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
                     setLogoFile(file);
-                    setLogoPreview(
-                      file ? URL.createObjectURL(file) : profile.logoUrl
-                    );
+                    setLogoPreview(file ? URL.createObjectURL(file) : "");
                   }}
                 />
               </Field>
@@ -573,7 +359,7 @@ export default function SettingsPage() {
                   className="field"
                   value={profile.name}
                   onChange={(event) =>
-                    setProfile({ ...profile, name: event.target.value })
+                    profileForm.edit({ ...profile, name: event.target.value })
                   }
                   maxLength={120}
                   required
@@ -585,7 +371,7 @@ export default function SettingsPage() {
                   type="email"
                   value={profile.contactEmail}
                   onChange={(event) =>
-                    setProfile({ ...profile, contactEmail: event.target.value })
+                    profileForm.edit({ ...profile, contactEmail: event.target.value })
                   }
                   maxLength={254}
                 />
@@ -596,7 +382,7 @@ export default function SettingsPage() {
                   type="tel"
                   value={profile.contactPhone}
                   onChange={(event) =>
-                    setProfile({ ...profile, contactPhone: event.target.value })
+                    profileForm.edit({ ...profile, contactPhone: event.target.value })
                   }
                   maxLength={40}
                 />
@@ -606,24 +392,24 @@ export default function SettingsPage() {
                   className="field min-h-11"
                   value={profile.address}
                   onChange={(event) =>
-                    setProfile({ ...profile, address: event.target.value })
+                    profileForm.edit({ ...profile, address: event.target.value })
                   }
                   maxLength={500}
                 />
               </Field>
             </div>
-            {profileError && (
+            {profileForm.error && (
               <p role="alert" className="text-sm text-danger">
-                {profileError}
+                {profileForm.error}
               </p>
             )}
-            {profileMessage && (
+            {profileForm.message && (
               <p role="status" className="text-sm text-[var(--ok)]">
-                {profileMessage}
+                {profileForm.message}
               </p>
             )}
             <div className="flex justify-end">
-              <SaveButton saving={profileSaving} />
+              <SaveButton saving={profileForm.saving} />
             </div>
           </form>
         ) : (
@@ -637,32 +423,38 @@ export default function SettingsPage() {
         title="Payroll assumptions"
         description="These controls change the calculation inputs for future payroll previews and runs."
       >
-        <div className="border border-line bg-page p-4 text-sm">
-          <p className="font-semibold">PAYROLL ESTIMATES — VERIFY BEFORE REAL PAY</p>
-          <p className="mt-1 text-muted">
-            Defaults use the ERS published 2013/14 four-band table and ordinary rebate,
-            and the 2026 ENPF ceiling. Legacy example settings are replaced by
-            these defaults; save this form to retain changes. The contribution
-            base, eligibility, non-cash benefits, other reliefs and rates for the
-            pay period must be verified with ERS and ENPF. Rates are not
-            effective-dated. This is not a complete payroll system.
-            Finalized payroll remains unchanged.
-          </p>
-          <p className="mt-2">
-            <a className="underline" href="https://www.ers.org.sz/IncomeTax/Paye" target="_blank" rel="noreferrer">ERS PAYE guide</a>
-            {" · "}
-            <a className="underline" href="https://www.ers.org.sz/Calculator" target="_blank" rel="noreferrer">ERS calculator</a>
-            {" · "}
-            <a className="underline" href="https://enpf.co.sz/" target="_blank" rel="noreferrer">ENPF notice</a>
-          </p>
-        </div>
-        {payrollLoading ? (
+        {!payrollUnavailable && (
+          <div className="border border-line bg-page p-4 text-sm">
+            <p className="font-semibold">PAYROLL ESTIMATES — VERIFY BEFORE REAL PAY</p>
+            <p className="mt-1 text-muted">
+              Defaults use the ERS published 2013/14 four-band table and ordinary rebate,
+              and the 2026 ENPF ceiling. Legacy example settings are replaced by
+              these defaults; save this form to retain changes. The contribution
+              base, eligibility, non-cash benefits, other reliefs and rates for the
+              pay period must be verified with ERS and ENPF. Rates are not
+              effective-dated. This is not a complete payroll system.
+              Finalized payroll remains unchanged.
+            </p>
+            <p className="mt-2">
+              <a className="underline" href="https://www.ers.org.sz/IncomeTax/Paye" target="_blank" rel="noreferrer">ERS PAYE guide</a>
+              {" · "}
+              <a className="underline" href="https://www.ers.org.sz/Calculator" target="_blank" rel="noreferrer">ERS calculator</a>
+              {" · "}
+              <a className="underline" href="https://enpf.co.sz/" target="_blank" rel="noreferrer">ENPF notice</a>
+            </p>
+          </div>
+        )}
+        {payroll.isPending ? (
           <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading payroll settings" segmentSize={6} />
           </div>
-        ) : payrollLoadError ? (
+        ) : !payroll.data ? (
           <p role="alert" className="text-sm text-danger">
-            {payrollLoadError}
+            {errorMessage(payroll.error, "Could not read the payroll settings.")}
+          </p>
+        ) : payrollUnavailable ? (
+          <p className="text-sm text-muted">
+            Payroll is not available for your company&apos;s country yet.
           </p>
         ) : canEditPayroll && payrollDraft ? (
           <form onSubmit={savePayroll} className="space-y-5">
@@ -912,18 +704,18 @@ export default function SettingsPage() {
         title="Leave and calendar"
         description="These company-wide preferences affect the calendar grid and the monthly leave-day overview in both dashboards."
       >
-        {calendarLoading ? (
+        {calendarForm.loading ? (
           <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading calendar preferences" segmentSize={6} />
           </div>
-        ) : calendarLoadError ? (
+        ) : calendarForm.loadError ? (
           <p role="alert" className="text-sm text-danger">
-            {calendarLoadError}
+            {calendarForm.loadError}
           </p>
-        ) : canEditCalendar ? (
-          <form onSubmit={saveCalendar} className="space-y-4">
+        ) : canEditCalendar && calendarPreferences ? (
+          <form onSubmit={(event) => calendarForm.save(event, calendarPreferences)} className="space-y-4">
             <Field label="Company country">
-              <select className="field" value={calendarPreferences.countryCode} onChange={(event) => setCalendarPreferences({ ...calendarPreferences, countryCode: event.target.value })}>
+              <select className="field" value={calendarPreferences.countryCode} onChange={(event) => calendarForm.edit({ ...calendarPreferences, countryCode: event.target.value as CalendarSettings["countryCode"] })}>
                 <option value="">Select a country</option>
                 {SADC_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
               </select>
@@ -934,7 +726,7 @@ export default function SettingsPage() {
                 value={calendarPreferences.weekStartsOn}
                 onChange={(event) => {
                   const weekStartsOn = event.target.value === "0" ? 0 : 1;
-                  setCalendarPreferences({
+                  calendarForm.edit({
                     ...calendarPreferences,
                     weekStartsOn,
                   });
@@ -949,7 +741,7 @@ export default function SettingsPage() {
                 type="checkbox"
                 checked={calendarPreferences.includeWeekendsInLeaveDayCount}
                 onChange={(event) =>
-                  setCalendarPreferences({
+                  calendarForm.edit({
                     ...calendarPreferences,
                     includeWeekendsInLeaveDayCount: event.target.checked,
                   })
@@ -964,18 +756,18 @@ export default function SettingsPage() {
                 </span>
               </span>
             </label>
-            {calendarError && (
+            {calendarForm.error && (
               <p role="alert" className="text-sm text-danger">
-                {calendarError}
+                {calendarForm.error}
               </p>
             )}
-            {calendarMessage && (
+            {calendarForm.message && (
               <p role="status" className="text-sm text-[var(--ok)]">
-                {calendarMessage}
+                {calendarForm.message}
               </p>
             )}
             <div className="flex justify-end">
-              <SaveButton saving={calendarSaving} />
+              <SaveButton saving={calendarForm.saving} />
             </div>
           </form>
         ) : (
@@ -1014,7 +806,7 @@ export default function SettingsPage() {
           <div>
             <dt className="text-xs text-muted">Workspace ID</dt>
             <dd className="mt-1 break-all font-mono text-xs">
-              {tenantId || "Unavailable"}
+              {me?.company.id || "Unavailable"}
             </dd>
           </div>
         </dl>

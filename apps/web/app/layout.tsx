@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import EnvironmentLabel from "@/components/EnvironmentLabel";
+import Providers from "@/components/Providers";
 import { APP_NAME } from "@/lib/config";
 import "./globals.css";
 
@@ -44,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-full flex flex-col font-sans">
-        {children}
+        <Providers>{children}</Providers>
         <EnvironmentLabel />
       </body>
     </html>

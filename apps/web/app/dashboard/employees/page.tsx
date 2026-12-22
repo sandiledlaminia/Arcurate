@@ -2,63 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  writeBatch,
-  type DocumentData,
-  type DocumentReference,
-  type DocumentSnapshot,
-} from "firebase/firestore";
-import {
-  deleteObject,
-  getDownloadURL,
-  ref,
-  uploadBytes,
-  type StorageReference,
-} from "firebase/storage";
 import { Plus, Search } from "lucide-react";
-import { auth, db, storage } from "@/lib/firebase";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
-type Employee = {
-  id: string;
-  fullName: string;
-  email?: string;
-  idNumber: string;
-  jobTitle: string;
-  startDate: string;
-  basicSalaryCents: number;
-  status: string;
-  photoUrl?: string;
-  payItems?: unknown[];
-};
+import type { Employee } from "@/domain/employees/employee";
+import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
+import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
 
-function formatMoney(cents: number) {
-  return (
-    "E " +
-    (cents / 100).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-  );
-}
-
-function normalizeWorkEmail(value: string) {
-  return value.trim().toLowerCase();
-}
+const NO_EMPLOYEES: Employee[] = [];
 
 // startDate is saved as text like "2026-02-01". We split it ourselves
 // instead of using new Date("2026-02-01"), which reads it as UTC and
@@ -84,13 +38,16 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 }
 
 export default function EmployeesPage() {
-  const router = useRouter();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const { data: me } = useMe();
+  const currency = me?.company.currency ?? null;
+  const { data, error: loadError } = useApiQuery<{ employees: Employee[] }>("/employees");
+  const employees = data?.employees ?? NO_EMPLOYEES;
+  const refreshApiData = useRefreshApiData();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [error, setError] = useState("");
+  const [actionError, setError] = useState("");
+  const error = actionError || (loadError ? errorMessage(loadError, "Could not load employees.") : "");
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -105,51 +62,7 @@ export default function EmployeesPage() {
   const [statusSaving, setStatusSaving] = useState(false);
   const [emailDrafts, setEmailDrafts] = useState<Record<string, string>>({});
   const [emailSaving, setEmailSaving] = useState(false);
-  const [activationPreparing, setActivationPreparing] = useState(false);
   const [accessMessage, setAccessMessage] = useState("");
-
-  useEffect(() => {
-    let unsubscribeList: (() => void) | null = null;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tid = userSnap.data()?.tenantId;
-        if (!tid) throw new Error("No company found for this account.");
-        setTenantId(tid);
-
-        const q = query(
-          collection(db, "tenants", tid, "employees"),
-          orderBy("fullName")
-        );
-        unsubscribeList = onSnapshot(
-          q,
-          (snap) => {
-            setEmployees(
-              snap.docs.map((d) => ({
-                id: d.id,
-                ...(d.data() as Omit<Employee, "id">),
-              }))
-            );
-          },
-          (err) => setError(err.message)
-        );
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error ? err.message : "Could not load employees."
-        );
-      }
-    });
-
-    return () => {
-      unsubscribeAuth();
-      if (unsubscribeList) unsubscribeList();
-    };
-  }, [router]);
 
   useEffect(() => {
     return () => {
@@ -178,141 +91,79 @@ export default function EmployeesPage() {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!tenantId) return;
+    if (!currency) return;
     setError("");
-    const normalizedEmail = normalizeWorkEmail(email);
-    if (
-      employees.some(
-        (employee) => employee.email?.toLowerCase() === normalizedEmail
-      )
-    ) {
-      setError("That work email is already assigned to an employee.");
+
+    const basicSalaryMinor = parseMoney(salary, currency);
+    if (basicSalaryMinor === null) {
+      setError("Enter a valid salary.");
       return;
     }
-
-    const salaryNumber = parseFloat(salary);
-    if (isNaN(salaryNumber) || salaryNumber < 0) {
-      setError("Enter a valid salary.");
+    if (photoFile) {
+      // File storage moves to the new system in phase 5.
+      setError(
+        "The profile photo could not be uploaded, so the employee was not saved. Photo uploads are not available yet. Remove the photo to save without it."
+      );
       return;
     }
 
     setSaving(true);
-    let uploadedPhoto: StorageReference | null = null;
-    let photoUploaded = false;
     try {
-      const employeeRef = doc(collection(db, "tenants", tenantId, "employees"));
-      let photoUrl: string | undefined;
-      if (photoFile) {
-        uploadedPhoto = ref(
-          storage,
-          `tenants/${tenantId}/employees/${employeeRef.id}/profile-photo`
-        );
-        await uploadBytes(uploadedPhoto, photoFile, {
-          contentType: photoFile.type,
-        });
-        photoUploaded = true;
-        photoUrl = await getDownloadURL(uploadedPhoto);
-      }
-
-      await setDoc(employeeRef, {
-        fullName: fullName.trim(),
-        email: normalizedEmail,
-        idNumber: idNumber.trim(),
-        jobTitle: jobTitle.trim(),
+      const employee = await api<Employee>("/employees", "POST", {
+        fullName,
+        email,
+        idNumber,
+        jobTitle,
         startDate,
-        basicSalaryCents: Math.round(salaryNumber * 100),
-        status: "active",
-        ...(photoUrl ? { photoUrl } : {}),
-        createdAt: serverTimestamp(),
+        basicSalaryMinor,
       });
+      await refreshApiData("/employees");
       setFullName("");
       setEmail("");
       setIdNumber("");
       setJobTitle("");
       setStartDate("");
       setSalary("");
-      setPhotoFile(null);
-      setPhotoPreviewUrl(null);
-      if (photoInputRef.current) photoInputRef.current.value = "";
       setShowForm(false);
-      setSelectedId(employeeRef.id);
+      setSelectedId(employee.id);
     } catch (err) {
-      let cleanupMessage = "";
-      if (photoUploaded && uploadedPhoto) {
-        try {
-          await deleteObject(uploadedPhoto);
-        } catch (cleanupError) {
-          cleanupMessage = ` The uploaded photo could not be removed: ${
-            cleanupError instanceof Error
-              ? cleanupError.message
-              : "unknown cleanup error"
-          }`;
-        }
-      }
-      const reason = err instanceof Error ? err.message : "Could not add employee.";
-      const photoFailed =
-        photoFile !== null &&
-        !photoUploaded &&
-        typeof err === "object" &&
-        err !== null &&
-        "code" in err &&
-        String((err as { code: unknown }).code).startsWith("storage/");
-      setError(
-        photoFailed
-          ? `The profile photo could not be uploaded, so the employee was not saved. Remove the photo to save without it, or check that Firebase Storage is set up for this project. (${reason})${cleanupMessage}`
-          : `${reason}${cleanupMessage}`
-      );
+      setError(errorMessage(err, "Could not add employee."));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleSaveEmail(employee: Employee) {
-    if (!tenantId) return;
-    const normalizedEmail = normalizeWorkEmail(
-      emailDrafts[employee.id] ?? employee.email ?? ""
-    );
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setError("Enter a valid work email.");
-      return;
-    }
-    if (
-      employees.some(
-        (other) =>
-          other.id !== employee.id &&
-          other.email?.toLowerCase() === normalizedEmail
-      )
-    ) {
-      setError("That work email is already assigned to another employee.");
-      return;
-    }
-
     setError("");
     setAccessMessage("");
     setEmailSaving(true);
     try {
-      await updateDoc(doc(db, "tenants", tenantId, "employees", employee.id), {
-        email: normalizedEmail,
+      await api(`/employees/${employee.id}`, "PATCH", {
+        email: emailDrafts[employee.id] ?? employee.email ?? "",
       });
-      setEmailDrafts((drafts) => ({ ...drafts, [employee.id]: normalizedEmail }));
+      await refreshApiData("/employees");
+      // Forget the typed text, so the field shows the saved address again.
+      setEmailDrafts((drafts) => {
+        const others = { ...drafts };
+        delete others[employee.id];
+        return others;
+      });
       setAccessMessage("Work email saved.");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not save the work email."
-      );
+      setError(errorMessage(err, "Could not save the work email."));
     } finally {
       setEmailSaving(false);
     }
   }
 
   async function handleCopyActivationLink(employee: Employee) {
-    if (!tenantId || !employee.email) return;
+    // The link names only the employee. The server finds the company.
     const url = new URL("/activate", window.location.origin);
-    url.searchParams.set("tenantId", tenantId);
     url.searchParams.set("employeeId", employee.id);
     try {
       await navigator.clipboard.writeText(url.toString());
       setError("");
+      setAccessMessage(`Activation link copied for ${employee.email}.`);
     } catch (err) {
       setAccessMessage("");
       setError(
@@ -320,76 +171,19 @@ export default function EmployeesPage() {
           ? `Could not copy the activation link: ${err.message}`
           : "Could not copy the activation link."
       );
-      return;
     }
-
-    setActivationPreparing(true);
-    let preparedCount = 0;
-    let preparationNote = "";
-    try {
-      const runs = await getDocs(collection(db, "tenants", tenantId, "payRuns"));
-      let batch = writeBatch(db);
-      let batchCount = 0;
-
-      for (const run of runs.docs) {
-        if (run.data().status !== "finalized") continue;
-        const payslipRef: DocumentReference = doc(
-          db,
-          "tenants",
-          tenantId,
-          "payRuns",
-          run.id,
-          "payslips",
-          employee.id
-        );
-        const payslip: DocumentSnapshot = await getDoc(payslipRef);
-        if (!payslip.exists()) continue;
-        const data: DocumentData = payslip.data();
-        if (data.tenantId === tenantId && data.period === run.id) continue;
-
-        batch.update(payslipRef, { tenantId, period: run.id });
-        batchCount += 1;
-        if (batchCount === 450) {
-          await batch.commit();
-          preparedCount += batchCount;
-          batch = writeBatch(db);
-          batchCount = 0;
-        }
-      }
-
-      if (batchCount > 0) {
-        await batch.commit();
-        preparedCount += batchCount;
-      }
-    } catch (err) {
-      preparationNote = ` Older payslips could not all be prepared: ${
-        err instanceof Error ? err.message : "unknown error"
-      }`;
-    } finally {
-      setActivationPreparing(false);
-    }
-
-    const historyMessage =
-      preparedCount === 1
-        ? "1 older payslip was prepared."
-        : `${preparedCount} older payslips were prepared.`;
-    setAccessMessage(
-      `Activation link copied for ${employee.email}. ${historyMessage}${preparationNote}`
-    );
   }
 
   async function handleToggleStatus(emp: Employee) {
-    if (!tenantId) return;
     setError("");
     setStatusSaving(true);
     try {
-      await updateDoc(doc(db, "tenants", tenantId, "employees", emp.id), {
+      await api(`/employees/${emp.id}`, "PATCH", {
         status: emp.status === "active" ? "inactive" : "active",
       });
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Could not update employee status."
-      );
+      await refreshApiData("/employees");
+    } catch (err) {
+      setError(errorMessage(err, "Could not update employee status."));
     } finally {
       setStatusSaving(false);
     }
@@ -508,11 +302,11 @@ export default function EmployeesPage() {
                 </div>
               )}
             </Field>
-            <Field label="Monthly basic salary (E)" hint="Before tax and deductions">
+            <Field label={`Monthly basic salary${currency ? ` (${currencySymbol(currency)})` : ""}`} hint="Before tax and deductions">
               <input
                 className="field"
                 type="number"
-                step="0.01"
+                step={currency ? currencyStep(currency) : "0.01"}
                 min="0"
                 placeholder="0.00"
                 value={salary}
@@ -523,7 +317,7 @@ export default function EmployeesPage() {
             <div className="flex items-end">
               <button
                 className={`${buttonPrimary} w-full`}
-                disabled={saving || !tenantId}
+                disabled={saving || !currency}
               >
                 {saving ? (
                   <SegmentedLoadingIndicator label="Saving employee" segmentSize={3} />
@@ -574,7 +368,7 @@ export default function EmployeesPage() {
                   >
                     <td className="py-3">
                       <div className="flex items-center gap-3">
-                        <Avatar name={emp.fullName} photoUrl={emp.photoUrl} />
+                        <Avatar name={emp.fullName} photoUrl={emp.photoUrl ?? undefined} />
                         <span className="font-medium">{emp.fullName}</span>
                       </div>
                     </td>
@@ -608,7 +402,7 @@ export default function EmployeesPage() {
                 <div className="mb-5 flex flex-col items-center border-b border-line pb-5 text-center">
                   <Avatar
                     name={selected.fullName}
-                    photoUrl={selected.photoUrl}
+                    photoUrl={selected.photoUrl ?? undefined}
                     size="lg"
                   />
                   <h2 className="mt-3 text-xl font-semibold">{selected.fullName}</h2>
@@ -620,11 +414,11 @@ export default function EmployeesPage() {
                   <DetailRow label="Joined" value={formatDate(selected.startDate)} />
                   <DetailRow
                     label="Basic salary"
-                    value={formatMoney(selected.basicSalaryCents)}
+                    value={formatMoney(selected.basicSalaryMinor, selected.currency)}
                   />
                   <DetailRow
                     label="Pay items"
-                    value={(selected.payItems ?? []).length}
+                    value={selected.payItems.length}
                   />
                   <DetailRow
                     label="Status"
@@ -684,14 +478,11 @@ export default function EmployeesPage() {
                       onClick={() => handleCopyActivationLink(selected)}
                       disabled={
                         emailSaving ||
-                        activationPreparing ||
                         selectedEmail.trim().toLowerCase() !==
                           selected.email.toLowerCase()
                       }
                     >
-                      {activationPreparing
-                        ? "Preparing link..."
-                        : "Copy portal activation link"}
+                      Copy portal activation link
                     </button>
                   )}
                   {accessMessage && (

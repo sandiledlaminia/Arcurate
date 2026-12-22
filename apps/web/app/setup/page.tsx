@@ -2,100 +2,75 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
-import { DEFAULT_APPEARANCE, needsCompanySetup, type Appearance } from "@/lib/appearance";
-import { DEFAULT_CALENDAR_PREFERENCES } from "@/lib/calendar";
+import { useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_APPEARANCE, type Appearance } from "@/domain/companies/settings";
+import { useMe } from "@/hooks/useApi";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { SADC_COUNTRIES } from "@/lib/holidays";
 import AppearanceFields from "@/components/AppearanceFields";
+import { useSession } from "@/components/Providers";
 import ScreenLoading from "@/components/ScreenLoading";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 
 export default function CompanySetupPage() {
   const router = useRouter();
-  const [tenantId, setTenantId] = useState("");
-  const [uid, setUid] = useState("");
-  const [companyName, setCompanyName] = useState("");
+  const queryClient = useQueryClient();
+  const session = useSession();
+  const me = useMe();
   const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [country, setCountry] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
+
+  const signedOut = session.ready && !session.uid;
+  const redirect = signedOut
+    ? "/login"
+    : me.data?.role === "employee"
+      ? "/portal"
+      : me.data?.role === "owner" && me.data.company.status === "active"
+        ? "/dashboard"
+        : null;
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
-      try {
-        const profile = await getDoc(doc(db, "users", user.uid));
-        const id = profile.data()?.tenantId;
-        if (typeof id !== "string" || !id) throw new Error("No company is linked to this account.");
-        if (profile.data()?.employeeId) {
-          router.replace("/portal");
-          return;
-        }
-        const [tenant, member, savedAppearance] = await Promise.all([
-          getDoc(doc(db, "tenants", id)),
-          getDoc(doc(db, "tenants", id, "members", user.uid)),
-          getDoc(doc(db, "tenants", id, "settings", "appearance")),
-        ]);
-        if (!tenant.exists() || member.data()?.role !== "owner") {
-          throw new Error("Only the company owner can complete setup.");
-        }
-        if (!needsCompanySetup(tenant.data(), savedAppearance.exists())) {
-          router.replace("/dashboard");
-          return;
-        }
-        if (!active) return;
-        setTenantId(id);
-        setUid(user.uid);
-        setCompanyName(typeof tenant.data().name === "string" ? tenant.data().name : "your company");
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Could not load company setup.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    });
-    return () => { active = false; unsubscribe(); };
-  }, [router]);
+    if (redirect) router.replace(redirect);
+  }, [redirect, router]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenantId || !uid || saving) return;
+    if (saving) return;
     setSaving(true);
-    setError("");
+    setSaveError("");
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, "tenants", tenantId, "settings", "appearance"), {
-        ...appearance, updatedBy: uid, updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, "tenants", tenantId, "settings", "calendar"), {
-        ...DEFAULT_CALENDAR_PREFERENCES, countryCode: country,
-        updatedBy: uid, updatedAt: serverTimestamp(),
-      });
-      await batch.commit();
-      router.replace("/dashboard");
+      await api("/company/setup", "POST", { ...appearance, countryCode: country });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save company setup.");
-      setSaving(false);
+      // Already done, perhaps in another tab: carry on to the dashboard.
+      if (!(err instanceof ApiError && err.code === "already_set_up")) {
+        setSaveError(errorMessage(err, "Could not save company setup."));
+        setSaving(false);
+        return;
+      }
     }
+    // Reloading the company as "active" triggers the redirect above.
+    await queryClient.invalidateQueries();
+    setSaving(false);
   }
 
-  if (loading) return <ScreenLoading label="Loading company setup" />;
+  if (redirect || (!me.data && !me.error)) return <ScreenLoading label="Loading company setup" />;
+
+  const isOwner = me.data?.role === "owner";
+  const error = !me.data
+    ? errorMessage(me.error, "Could not load company setup.")
+    : isOwner ? saveError : "Only the company owner can complete setup.";
 
   return (
     <main className="mx-auto w-full max-w-3xl p-6">
       <Card>
-        <h1 className="text-2xl font-semibold">Set up {companyName || "your company"}</h1>
-        <p className="mt-2 text-sm text-muted">Choose your company&apos;s look and country. You can change these later in Settings.</p>
-        {tenantId && (
+        <h1 className="text-2xl font-semibold">Set up {me.data?.company.name || "your company"}</h1>
+        <p className="mt-2 text-sm text-muted">Choose your company&apos;s look and country. You can change the look later in Settings.</p>
+        {isOwner && (
           <form onSubmit={save} className="mt-6 space-y-6">
             <AppearanceFields value={appearance} onChange={setAppearance} />
-            <Field label="Company country" hint="Used to show national public holidays in the calendar.">
+            <Field label="Company country" hint="Sets your currency, time zone and public holidays. The currency cannot be changed later.">
               <select className="field" required value={country} onChange={(event) => setCountry(event.target.value)}>
                 <option value="">Select a country</option>
                 {SADC_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}

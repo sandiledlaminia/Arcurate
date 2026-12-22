@@ -3,8 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { signOut } from "firebase/auth";
 import {
   Briefcase,
   Calendar,
@@ -19,14 +18,16 @@ import {
   Wallet,
 } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
-import { auth, db } from "@/lib/firebase";
+import { ApiError, errorMessage } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import ScreenLoading from "@/components/ScreenLoading";
 import LeaveRequestNotification from "@/components/LeaveRequestNotification";
-import { useTenantAppearance } from "@/hooks/useTenantAppearance";
-import { needsCompanySetup } from "@/lib/appearance";
+import { useSession } from "@/components/Providers";
+import { useMe } from "@/hooks/useApi";
+import { useCompanyAppearance } from "@/hooks/useCompanyAppearance";
 import { useLeaveNotifications } from "@/hooks/useLeaveNotifications";
 import { NotificationContext } from "@/components/NotificationContext";
 
@@ -159,75 +160,29 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const [companyName, setCompanyName] = useState("");
-  const [tenantId, setTenantId] = useState("");
-  const [email, setEmail] = useState("");
-  const [ready, setReady] = useState(false);
+  const session = useSession();
+  const me = useMe();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const appearanceError = useTenantAppearance(tenantId || null);
-  const notifications = useLeaveNotifications(tenantId || null);
 
+  // Decide where this person belongs before showing anything.
+  const errorCode = me.error instanceof ApiError ? me.error.code : "";
+  const redirect = session.ready && !session.uid
+    ? "/login"
+    : me.data?.role === "employee" || errorCode === "employee_inactive" || errorCode === "email_not_verified"
+      ? "/portal"
+      : me.data?.role === "owner" && me.data.company.status === "setup"
+        ? "/setup"
+        : null;
   useEffect(() => {
-    let active = true;
-    let generation = 0;
-    let unsubscribeTenant: (() => void) | null = null;
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      const currentGeneration = ++generation;
-      setReady(false);
-      setTenantId("");
-      if (unsubscribeTenant) {
-        unsubscribeTenant();
-        unsubscribeTenant = null;
-      }
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      setEmail(user.email ?? "");
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        if (!active || currentGeneration !== generation) return;
-        const userData = userSnap.data();
-        if (userData?.employeeId) {
-          router.replace("/portal");
-          return;
-        }
-        const tenantId = userData?.tenantId;
-        if (typeof tenantId === "string" && tenantId) {
-          const tenant = await getDoc(doc(db, "tenants", tenantId));
-          if (!active || currentGeneration !== generation) return;
-          if (!tenant.exists()) throw new Error("Company profile not found.");
-          if (tenant.data().setupRequired === true) {
-            const appearance = await getDoc(doc(db, "tenants", tenantId, "settings", "appearance"));
-            if (!active || currentGeneration !== generation) return;
-            if (needsCompanySetup(tenant.data(), appearance.exists())) {
-              router.replace("/setup");
-              return;
-            }
-          }
-          setTenantId(tenantId);
-          unsubscribeTenant = onSnapshot(
-            doc(db, "tenants", tenantId),
-            (tenantSnap) => setCompanyName(tenantSnap.data()?.name ?? ""),
-            () => setCompanyName("")
-          );
-        } else {
-          throw new Error("No company is linked to this account.");
-        }
-        setLoadError("");
-      } catch (error) {
-        if (!active || currentGeneration !== generation) return;
-        setLoadError(error instanceof Error ? error.message : "Could not load the company dashboard.");
-      }
-      setReady(true);
-    });
-    return () => {
-      active = false;
-      unsubscribe();
-      if (unsubscribeTenant) unsubscribeTenant();
-    };
-  }, [router]);
+    if (redirect) router.replace(redirect);
+  }, [redirect, router]);
+
+  const ready = redirect === null && me.data !== undefined;
+  const tenantId = ready ? me.data.company.id : "";
+  const companyName = me.data?.company.name ?? "";
+  const email = session.email;
+  const appearanceError = useCompanyAppearance(ready);
+  const notifications = useLeaveNotifications(tenantId || null);
 
   async function handleLogout() {
     await signOut(auth);
@@ -235,10 +190,14 @@ export default function DashboardLayout({
   }
 
   if (!ready) {
+    if (redirect === null && me.error) {
+      return (
+        <main className="p-8">
+          <p role="alert" className="text-danger">{errorMessage(me.error, "Could not load the company dashboard.")}</p>
+        </main>
+      );
+    }
     return <ScreenLoading label="Loading the admin dashboard" />;
-  }
-  if (loadError) {
-    return <main className="p-8"><p role="alert" className="text-danger">{loadError}</p></main>;
   }
 
   // The sidebar content, defined once and used twice

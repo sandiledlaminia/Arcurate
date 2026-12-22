@@ -4,8 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import type { Me } from "@/domain/companies/me";
+import { api, ApiError } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
 
@@ -21,16 +22,22 @@ export default function LoginPage() {
     setLoading(true);
     setMessage("");
     try {
-      const credential = await signInWithEmailAndPassword(auth, email, password);
-      const profile = await getDoc(doc(db, "users", credential.user.uid));
-      const profileData = profile.data();
-      if (!profileData?.tenantId) {
-        await signOut(auth);
-        throw new Error(
-          "This account is not linked to a company or employee profile. Employees must finish activation using their company's portal link; administrators need a company profile."
-        );
+      await signInWithEmailAndPassword(auth, email, password);
+      try {
+        const me = await api<Me>("/me");
+        router.push(me.role === "employee" ? "/portal" : "/dashboard");
+      } catch (err) {
+        const code = err instanceof ApiError ? err.code : "";
+        if (code === "not_linked") {
+          await signOut(auth);
+          throw new Error(
+            "This account is not linked to a company or employee profile. Employees must finish activation using their company's portal link; administrators need a company profile."
+          );
+        }
+        // The portal explains these to the employee.
+        if (code !== "employee_inactive" && code !== "email_not_verified") throw err;
+        router.push("/portal");
       }
-      router.push(profileData.employeeId ? "/portal" : "/dashboard");
     } catch (err) {
       setMessage(
         err instanceof Error ? err.message : "Could not log in. Please try again."

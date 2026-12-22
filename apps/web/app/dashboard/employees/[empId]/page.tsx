@@ -1,47 +1,15 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  arrayRemove,
-  arrayUnion,
-  doc,
-  getDoc,
-  onSnapshot,
-  updateDoc,
-} from "firebase/firestore";
 import { Avatar, buttonBack } from "@/components/ui";
-import { auth, db } from "@/lib/firebase";
+import type { Employee, PayItem } from "@/domain/employees/employee";
+import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
+import { useApiQuery, useRefreshApiData, useSetApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ScreenLoading from "@/components/ScreenLoading";
-
-type PayItem = {
-  name: string;
-  kind: "earning" | "deduction";
-  taxable: boolean;
-  reducesTaxable?: boolean;
-  amountCents: number;
-};
-
-type Employee = {
-  fullName: string;
-  jobTitle: string;
-  basicSalaryCents: number;
-  photoUrl?: string;
-  payItems?: PayItem[];
-};
-
-function formatMoney(cents: number) {
-  return (
-    "E " +
-    (cents / 100).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-  );
-}
 
 function describeKind(item: PayItem) {
   if (item.kind === "deduction") {
@@ -53,10 +21,11 @@ function describeKind(item: PayItem) {
 // The real page content. It reads the address with useParams(),
 // so it must live inside <Suspense> (see the wrapper at the bottom).
 function EmployeeDetail() {
-  const router = useRouter();
   const { empId } = useParams<{ empId: string }>();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [employee, setEmployee] = useState<Employee | null>(null);
+  const path = `/employees/${empId}`;
+  const { data: employee, error: loadError } = useApiQuery<Employee>(path);
+  const setApiData = useSetApiData();
+  const refreshApiData = useRefreshApiData();
   const [error, setError] = useState("");
 
   const [name, setName] = useState("");
@@ -64,101 +33,60 @@ function EmployeeDetail() {
   const [amount, setAmount] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    let unsubscribeDoc: (() => void) | null = null;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tid = userSnap.data()?.tenantId;
-        if (!tid) throw new Error("No company found for this account.");
-        setTenantId(tid);
-
-        unsubscribeDoc = onSnapshot(
-          doc(db, "tenants", tid, "employees", empId),
-          (snap) => {
-            if (!snap.exists()) {
-              setError("Employee not found.");
-              return;
-            }
-            setEmployee(snap.data() as Employee);
-          },
-          (err) => setError(err.message)
-        );
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error ? err.message : "Could not load employee details."
-        );
-      }
-    });
-
-    return () => {
-      unsubscribeAuth();
-      if (unsubscribeDoc) unsubscribeDoc();
-    };
-  }, [router, empId]);
+  // Both changes reply with the updated employee.
+  function showUpdated(updated: Employee) {
+    setApiData(path, updated);
+    void refreshApiData("/employees"); // the list shows the number of pay items
+  }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!tenantId) return;
+    if (!employee) return;
     setError("");
 
-    const amountNumber = parseFloat(amount);
-    if (isNaN(amountNumber) || amountNumber <= 0) {
+    const amountMinor = parseMoney(amount, employee.currency);
+    if (!amountMinor) {
       setError("Enter an amount greater than zero.");
       return;
     }
 
-    const item: PayItem = {
-      name: name.trim(),
-      kind: type.startsWith("deduction") ? "deduction" : "earning",
-      taxable: type === "earning-taxable",
-      ...(type === "deduction-allowable" ? { reducesTaxable: true } : {}),
-      amountCents: Math.round(amountNumber * 100),
-    };
-
     setSaving(true);
     try {
-      await updateDoc(doc(db, "tenants", tenantId, "employees", empId), {
-        payItems: arrayUnion(item),
-      });
+      showUpdated(await api<Employee>(`${path}/pay-items`, "POST", {
+        name,
+        kind: type.startsWith("deduction") ? "deduction" : "earning",
+        taxable: type === "earning-taxable",
+        reducesTaxable: type === "deduction-allowable",
+        amountMinor,
+      }));
       setName("");
       setAmount("");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not add the pay item.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not add the pay item."));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleRemove(item: PayItem) {
-    if (!tenantId) return;
     setError("");
     try {
-      await updateDoc(doc(db, "tenants", tenantId, "employees", empId), {
-        payItems: arrayRemove(item),
-      });
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Could not remove the pay item."
-      );
+      showUpdated(await api<Employee>(`${path}/pay-items/${item.id}`, "DELETE"));
+    } catch (err) {
+      setError(errorMessage(err, "Could not remove the pay item."));
     }
   }
 
   if (!employee) {
-    if (!error) return <ScreenLoading label="Loading employee details" />;
+    if (!loadError) return <ScreenLoading label="Loading employee details" />;
     return (
       <main className="flex items-center gap-3 text-sm text-muted">
-        <span className="text-red-600">{error}</span>
+        <span className="text-red-600">{errorMessage(loadError, "Could not load employee details.")}</span>
       </main>
     );
   }
 
-  const items = employee.payItems ?? [];
+  const items = employee.payItems;
 
   return (
     <main className="max-w-2xl">
@@ -168,13 +96,13 @@ function EmployeeDetail() {
       <div className="mb-6 mt-4 flex items-center gap-4">
         <Avatar
           name={employee.fullName}
-          photoUrl={employee.photoUrl}
+          photoUrl={employee.photoUrl ?? undefined}
           size="lg"
         />
         <div>
           <h2 className="text-2xl font-bold">{employee.fullName}</h2>
           <p className="text-sm text-gray-600">
-            {employee.jobTitle} · Basic salary {formatMoney(employee.basicSalaryCents)}
+            {employee.jobTitle} · Basic salary {formatMoney(employee.basicSalaryMinor, employee.currency)}
           </p>
         </div>
       </div>
@@ -208,16 +136,16 @@ function EmployeeDetail() {
         <input
           className="rounded border p-2"
           type="number"
-          step="0.01"
-          min="0.01"
-          placeholder="Monthly amount (E)"
+          step={currencyStep(employee.currency)}
+          min={currencyStep(employee.currency)}
+          placeholder={`Monthly amount (${currencySymbol(employee.currency)})`}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           required
         />
         <button
           className="rounded bg-black p-2 text-white disabled:opacity-50"
-          disabled={saving || !tenantId}
+          disabled={saving}
         >
           {saving ? (
             <SegmentedLoadingIndicator label="Saving employee pay item" segmentSize={3} />
@@ -239,11 +167,11 @@ function EmployeeDetail() {
           </tr>
         </thead>
         <tbody>
-          {items.map((item, index) => (
-            <tr key={index} className="border-b">
+          {items.map((item) => (
+            <tr key={item.id} className="border-b">
               <td className="py-2">{item.name}</td>
               <td>{describeKind(item)}</td>
-              <td className="text-right">{formatMoney(item.amountCents)}</td>
+              <td className="text-right">{formatMoney(item.amountMinor, employee.currency)}</td>
               <td className="text-right">
                 <button
                   onClick={() => handleRemove(item)}

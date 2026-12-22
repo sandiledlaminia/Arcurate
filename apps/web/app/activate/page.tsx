@@ -7,9 +7,9 @@ import {
   sendEmailVerification,
   signInWithEmailAndPassword,
 } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
 import Link from "next/link";
-import { auth, db } from "@/lib/firebase";
+import { api } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ScreenLoading from "@/components/ScreenLoading";
@@ -17,7 +17,6 @@ import ScreenLoading from "@/components/ScreenLoading";
 function EmployeeActivationForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tenantId = searchParams.get("tenantId") ?? "";
   const employeeId = searchParams.get("employeeId") ?? "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,7 +27,7 @@ function EmployeeActivationForm() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!tenantId || !employeeId) {
+    if (!employeeId) {
       setError("This activation link is incomplete. Ask your company for a new one.");
       return;
     }
@@ -77,11 +76,8 @@ function EmployeeActivationForm() {
         throw new Error("Verify your email first, then select this button again.");
       }
       await refreshedUser.getIdToken(true);
-      await setDoc(doc(db, "users", refreshedUser.uid), {
-        tenantId,
-        employeeId,
-        email: refreshedUser.email,
-      });
+      // The server finds the company itself, from the verified email.
+      await api("/activation", "POST", { employeeId });
       router.replace("/portal");
     } catch (err) {
       setError(

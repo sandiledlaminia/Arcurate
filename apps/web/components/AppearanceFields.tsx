@@ -1,6 +1,6 @@
 "use client";
 
-import { APPEARANCE_COLORS, type Appearance } from "@/lib/appearance";
+import { APPEARANCE_COLORS, type Appearance } from "@/domain/companies/settings";
 
 const colors: Record<Appearance["color"], string> = {
   original: "#8b5cf6", red: "#bd2638", blue: "#2563eb",
