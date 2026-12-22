@@ -17,17 +17,17 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { buttonBack } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { calculatePayslip } from "@/lib/payroll/engine";
-import type { PayItemLine } from "@/lib/payroll/types";
+import { calculatePayslip } from "@/domain/payroll/engine";
+import type { PayItemLine } from "@/domain/payroll/types";
 import {
   RATES_LABEL,
   periodsPerYear,
-} from "@/lib/payroll/exampleRates";
+} from "@/domain/payroll/exampleRates";
 import {
   parsePayrollSettings,
   serializePayrollSettings,
   type PayrollSettings,
-} from "@/lib/payroll/settings";
+} from "@/domain/payroll/settings";
 
 type Employee = {
   id: string;

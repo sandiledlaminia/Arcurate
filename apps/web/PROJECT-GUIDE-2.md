@@ -62,7 +62,7 @@ Arcurate is a multi-company HR and payroll web application. A company account ma
 
 ### Critical payroll safety statement
 
-`lib/payroll/exampleRates.ts` supplies editable ERS-based default rates and the 2026 ENPF ceiling. New payslips are marked as estimates; older example-rate payslips retain their warnings. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources. See the [payroll notes](README.md#payroll-estimates) for sources, limitations, and settings migration.
+`domain/payroll/exampleRates.ts` supplies editable ERS-based default rates and the 2026 ENPF ceiling. New payslips are marked as estimates; older example-rate payslips retain their warnings. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources. See the [payroll notes](README.md#payroll-estimates) for sources, limitations, and settings migration.
 
 ### Current implementation at a glance
 
@@ -644,8 +644,8 @@ Older payslips may not contain the newer `basicCents`, `lines`, `tenantId`, or `
 
 The automated web suite includes:
 
-- `lib/payroll/engine.test.ts`: arithmetic tests for graduated PAYE, calculator samples, rebates, contribution caps, deductions, and net pay.
-- `lib/payroll/settings.test.ts`: tests default round-tripping, legacy replacement, tax-band ordering, allowed rates, and malformed saved settings.
+- `domain/payroll/engine.test.ts`: arithmetic tests for graduated PAYE, calculator samples, rebates, contribution caps, deductions, and net pay.
+- `domain/payroll/settings.test.ts`: tests default round-tripping, legacy replacement, tax-band ordering, allowed rates, and malformed saved settings.
 - `lib/calendar.test.ts`: tests for inclusive month-overlap counts, declined-request exclusion, leap days, weekend policies, and calendar preference validation.
 - `lib/payroll/downloadPayslip.test.ts`: PDF generation, warnings, and year-to-date aggregation.
 

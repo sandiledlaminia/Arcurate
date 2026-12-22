@@ -268,11 +268,11 @@ Add and list employees.
 - The salary is typed in emalangeni and saved as cents: `Math.round(parseFloat(salary) * 100)`. The `Math.round` matters because `19.99 * 100` is `1998.9999999999998` in JavaScript.
 - New employees start with `status: "active"`.
 
-### 6.9 `lib/payroll/types.ts`
+### 6.9 `domain/payroll/types.ts`
 
 Describes the engine's data: `Bracket`, `PayeTable`, `ContributionRule`, `PayslipInput`, `Payslip`. Everything the calculation depends on appears in `PayslipInput`, so nothing is hidden inside the code. `contributionReducesTaxable` is a switch because whether provident fund contributions reduce taxable pay is a rule that must be confirmed with ERS, not assumed.
 
-### 6.10 `lib/payroll/engine.ts`
+### 6.10 `domain/payroll/engine.ts`
 
 Four pure functions:
 
@@ -287,11 +287,11 @@ Worked example of graduated tax with the example bands (10% to E100,000, 20% to 
 
 Rounding happens **once, at the end of each calculation**, not at every step, so small errors don't accumulate.
 
-### 6.11 `lib/payroll/exampleRates.ts`
+### 6.11 `domain/payroll/exampleRates.ts`
 
 Defines the ERS-based default assumptions and 2026 ENPF ceiling. New payslips are marked as estimates, and old example-rate snapshots retain their warning. See the [payroll notes](README.md#payroll-estimates) for sources and limitations; saved company settings can override the defaults.
 
-### 6.12 `lib/payroll/engine.test.ts`
+### 6.12 `domain/payroll/engine.test.ts`
 
 13 tests in groups (`describe`), each a plain-English statement (`it`) with an `expect(actual).toBe(expected)` check. Expected values were calculated by hand first (see the comments). Run with `npm test`. If you change the engine and a test fails, either the code or the test has a mistake. Work out which by recalculating by hand.
 

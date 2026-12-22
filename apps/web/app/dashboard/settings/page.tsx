@@ -34,7 +34,7 @@ import {
   serializePayrollSettings,
   validatePayrollSettings,
   type PayrollSettings,
-} from "@/lib/payroll/settings";
+} from "@/domain/payroll/settings";
 
 type CompanyProfile = {
   name: string;
