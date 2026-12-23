@@ -7,3 +7,11 @@ export function requireId(value: string, notFound: string): string {
   if (!parsed.success) throw new Problem("not_found", "not_found", notFound);
   return parsed.data;
 }
+
+export const periodSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Choose a valid month.");
+
+export function requirePeriod(value: string): string {
+  const parsed = periodSchema.safeParse(value);
+  if (!parsed.success) throw new Problem("invalid", "invalid_period", "Choose a valid month.");
+  return parsed.data;
+}

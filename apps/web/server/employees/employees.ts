@@ -19,8 +19,9 @@ const notFound = () => new Problem("not_found", "not_found", EMPLOYEE_NOT_FOUND)
 const emailTaken = () =>
   new Problem("conflict", "email_taken", "That work email is already assigned to an employee.");
 
-// Pass an ID for one employee, or leave it out for everyone in the company.
-async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promise<Employee[]> {
+// Reads people with the job and salary in force on a day, and their current
+// pay items. Pass an ID for one person, or leave it out for the whole company.
+export async function loadPeople(tx: Transaction, actor: Actor, day: string, id?: string) {
   const { companyId } = actor;
   const people = await tx
     .select()
@@ -43,32 +44,36 @@ async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promis
 
   const termsByEmployee = Map.groupBy(terms, (entry) => entry.employeeId);
   const itemsByEmployee = Map.groupBy(items, (item) => item.employeeId);
-  const today = new Date().toISOString().slice(0, 10);
 
   return people.map((person) => {
-    const current = termsOn(termsByEmployee.get(person.id) ?? [], today);
+    const current = termsOn(termsByEmployee.get(person.id) ?? [], day);
     if (!current) throw new Error("An employee has no employment terms.");
-    return {
-      id: person.id,
-      fullName: person.fullName,
-      email: person.email,
-      idNumber: person.idNumber,
-      jobTitle: current.jobTitle,
-      startDate: person.startDate,
-      status: person.status,
-      basicSalaryMinor: current.basicSalaryMinor,
-      currency: current.currency,
-      photoUrl: null, // photos arrive with file storage in phase 5
-      payItems: (itemsByEmployee.get(person.id) ?? []).map((item) => ({
-        id: item.id,
-        name: item.name,
-        kind: item.kind,
-        taxable: item.taxable,
-        reducesTaxable: item.reducesTaxable,
-        amountMinor: item.amountMinor,
-      })),
-    };
+    return { person, terms: current, items: itemsByEmployee.get(person.id) ?? [] };
   });
+}
+
+async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promise<Employee[]> {
+  const people = await loadPeople(tx, actor, new Date().toISOString().slice(0, 10), id);
+  return people.map(({ person, terms, items }) => ({
+    id: person.id,
+    fullName: person.fullName,
+    email: person.email,
+    idNumber: person.idNumber,
+    jobTitle: terms.jobTitle,
+    startDate: person.startDate,
+    status: person.status,
+    basicSalaryMinor: terms.basicSalaryMinor,
+    currency: terms.currency,
+    photoUrl: null, // photos arrive with file storage in phase 5
+    payItems: items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      kind: item.kind,
+      taxable: item.taxable,
+      reducesTaxable: item.reducesTaxable,
+      amountMinor: item.amountMinor,
+    })),
+  }));
 }
 
 export function listEmployees(tx: Transaction, actor: Actor) {

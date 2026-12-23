@@ -20,7 +20,9 @@ import * as leaveTypes from "../app/api/v1/settings/leave-types/route";
 import * as notifications from "../app/api/v1/settings/notifications/route";
 import * as payroll from "../app/api/v1/settings/payroll/route";
 import type { Employee } from "../domain/employees/employee";
-import { createDefaultPayrollSettings, serializePayrollSettings } from "../domain/payroll/settings";
+import { ESWATINI } from "../domain/countries/eswatini";
+import { officialRates } from "../domain/payroll/pack";
+import { serializePayrollSettings } from "../domain/payroll/settings";
 import { getDatabase } from "../server/db/client";
 import { memberships, payItems } from "../server/db/schema";
 import { KOPANO, SIBANE } from "../server/db/seed-data";
@@ -266,7 +268,11 @@ describe("company profile", () => {
 });
 
 describe("settings", () => {
-  const payrollRates = serializePayrollSettings({ ...createDefaultPayrollSettings(), contributionBase: "gross" });
+  const today = new Date().toISOString().slice(0, 10);
+  const payrollRates = {
+    asOf: today,
+    settings: serializePayrollSettings({ ...officialRates(ESWATINI, today).settings, contributionBase: "gross" }),
+  };
   // path, routes, a valid value, who may read, who may change
   const cases = [
     ["appearance", appearance, { color: "red", corners: "square" }, "owner payroll hr employee", "owner hr"],
@@ -299,7 +305,7 @@ describe("settings", () => {
   });
 
   it("offers no payroll settings where there are no payroll rules", async () => {
-    expect((await call(payroll.GET, "kopano-owner")).json).toEqual({ settings: null });
+    expect((await call(payroll.GET, "kopano-owner")).json.settings).toBeNull();
     expect((await call(payroll.PUT, "kopano-owner", payrollRates)).code).toBe("payroll_unavailable");
   });
 });

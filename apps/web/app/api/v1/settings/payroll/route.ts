@@ -7,6 +7,6 @@ export const GET = apiRoute({ permission: "settings.payroll.read" }, ({ tx, acto
 
 // The payroll rules check the contents, so the same checks apply everywhere.
 export const PUT = apiRoute(
-  { permission: "settings.payroll.update", body: z.record(z.string(), z.unknown()) },
+  { permission: "settings.payroll.update", body: z.strictObject({ asOf: z.iso.date(), settings: z.record(z.string(), z.unknown()) }) },
   ({ tx, actor, body }) => savePayroll(tx, actor, body)
 );

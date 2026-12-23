@@ -15,8 +15,8 @@ import {
 } from "../../domain/companies/settings";
 import { findPayrollPack } from "../../domain/countries/packs";
 import { Problem } from "../../domain/errors";
+import { companyRates, type SavedRates } from "../../domain/payroll/pack";
 import {
-  createDefaultPayrollSettings,
   parsePayrollSettings,
   serializePayrollSettings,
   type PayrollSettings,
@@ -124,47 +124,62 @@ export async function saveLeaveTypes(tx: Transaction, actor: Actor, value: Leave
 
 // Payroll assumptions. Each save adds a row, so earlier ones stay on record.
 
-async function getPack(tx: Transaction, actor: Actor) {
+export async function getPayrollCompany(tx: Transaction, actor: Actor) {
   const [company] = await tx
-    .select({ countryCode: companies.countryCode })
+    .select({ countryCode: companies.countryCode, currency: companies.currency })
     .from(companies)
     .where(eq(companies.id, actor.companyId));
-  return findPayrollPack(company.countryCode);
+  return { currency: company.currency, pack: findPayrollPack(company.countryCode) };
 }
 
-// settings is null when Arcurate has no payroll rules for the country.
-export async function getPayroll(tx: Transaction, actor: Actor): Promise<{ settings: PayrollSettings | null }> {
-  if (!(await getPack(tx, actor))) return { settings: null };
+export async function getSavedRates(tx: Transaction, actor: Actor): Promise<SavedRates | null> {
   const [row] = await tx
-    .select({ settings: payrollAssumptions.settings })
+    .select({ asOf: payrollAssumptions.validFrom, settings: payrollAssumptions.settings })
     .from(payrollAssumptions)
     .where(eq(payrollAssumptions.companyId, actor.companyId))
     .orderBy(desc(payrollAssumptions.createdAt))
     .limit(1);
-  return {
-    settings: row ? parsePayrollSettings(row.settings as Record<string, unknown>) : createDefaultPayrollSettings(),
-  };
+  return row
+    ? { asOf: row.asOf, settings: parsePayrollSettings(row.settings as Record<string, unknown>) }
+    : null;
 }
 
-export async function savePayroll(tx: Transaction, actor: Actor, value: Record<string, unknown>) {
-  const pack = await getPack(tx, actor);
+// The rates in use today. "settings" is null when Arcurate has no payroll
+// rules for the country.
+export async function getPayroll(
+  tx: Transaction,
+  actor: Actor
+): Promise<{ asOf: string; settings: PayrollSettings | null }> {
+  const asOf = new Date().toISOString().slice(0, 10);
+  const { pack } = await getPayrollCompany(tx, actor);
+  if (!pack) return { asOf, settings: null };
+  return { asOf, settings: companyRates(pack, await getSavedRates(tx, actor), asOf).settings };
+}
+
+// "asOf" is the day the form's rates were for. Comparing with that day's
+// official rates shows which values the company really changed, even if the
+// form stayed open over New Year.
+export async function savePayroll(
+  tx: Transaction,
+  actor: Actor,
+  input: { asOf: string; settings: Record<string, unknown> }
+) {
+  const { pack } = await getPayrollCompany(tx, actor);
   if (!pack) {
     throw new Problem("conflict", "payroll_unavailable", "Payroll is not available for your company's country yet.");
   }
   let settings: PayrollSettings;
   try {
-    // Version 1 was example-only, and reading it would silently give defaults.
-    if (value.schemaVersion !== 2) throw new Error("These payroll settings use an unsupported format.");
-    settings = parsePayrollSettings(value);
+    settings = parsePayrollSettings(input.settings);
   } catch (error) {
     throw new Problem("invalid", "invalid_payroll_settings", error instanceof Error ? error.message : "Check the payroll settings.");
   }
   await tx.insert(payrollAssumptions).values({
     companyId: actor.companyId,
-    validFrom: new Date().toISOString().slice(0, 10),
+    validFrom: input.asOf,
     packId: pack.id,
     settings: serializePayrollSettings(settings),
     createdBy: actor.uid,
   });
-  return { settings };
+  return getPayroll(tx, actor);
 }
