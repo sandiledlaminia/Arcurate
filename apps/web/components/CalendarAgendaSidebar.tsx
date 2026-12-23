@@ -16,11 +16,11 @@ import {
   fromDateKey,
   makeCalendarItems,
   toDateKey,
-  type CalendarEvent,
   type CalendarItem,
   type CalendarLeaveRequest,
-  type CalendarPreferences,
 } from "@/lib/calendar";
+import type { CalendarEvent } from "@/domain/calendar/events";
+import type { CalendarSettings } from "@/domain/companies/settings";
 import { useTodayDateKey } from "@/hooks/useCalendarAgenda";
 import { useHolidayEvents } from "@/hooks/useHolidayEvents";
 
@@ -28,7 +28,7 @@ type CalendarAgendaSidebarProps = {
   scope: "admin" | "employee";
   events: CalendarEvent[];
   leaveRequests: CalendarLeaveRequest[];
-  calendarPreferences: CalendarPreferences;
+  calendarPreferences: CalendarSettings;
   loading: boolean;
   eventsError: string;
   leaveError: string;

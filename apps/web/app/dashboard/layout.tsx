@@ -182,7 +182,7 @@ export default function DashboardLayout({
   const companyName = me.data?.company.name ?? "";
   const email = session.email;
   const appearanceError = useCompanyAppearance(ready);
-  const notifications = useLeaveNotifications(tenantId || null);
+  const notifications = useLeaveNotifications();
 
   async function handleLogout() {
     await signOut(auth);

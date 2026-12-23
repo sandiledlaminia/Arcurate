@@ -1,13 +1,14 @@
 "use client";
 
 import type { AttendanceSettings as Schedule } from "@/domain/companies/settings";
-import { useSettingsForm } from "@/hooks/useApi";
+import { useMe, useSettingsForm } from "@/hooks/useApi";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const initial: Schedule = { startTime: "08:00", workdays: [1, 2, 3, 4, 5], dailyHours: 8 };
 
 export default function AttendanceSettings() {
+  const timeZone = useMe().data?.company.timeZone ?? "UTC";
   const form = useSettingsForm<Schedule | null>("/settings/attendance", {
     saved: "Attendance schedule saved.",
     loadFailed: "Could not read the schedule.",
@@ -19,7 +20,7 @@ export default function AttendanceSettings() {
   return (
     <Card>
       <h2 className="text-lg font-semibold">Attendance schedule</h2>
-      <p className="mt-1 text-sm text-muted">Company-wide schedule in Africa/Johannesburg time. Overtime is clocked time above the daily hours threshold; breaks are not deducted.</p>
+      <p className="mt-1 text-sm text-muted">Company-wide schedule in {timeZone} time. Overtime is clocked time above the daily hours threshold; breaks are not deducted.</p>
       {form.loading ? <p className="mt-4 text-sm">Loading schedule…</p> : form.loadError ? <p role="alert" className="mt-4 text-sm text-danger">{form.loadError}</p> : (
         <form onSubmit={(event) => form.save(event, draft)} className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">

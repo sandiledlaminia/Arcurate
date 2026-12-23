@@ -8,8 +8,8 @@ import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import { useCalendarAgenda } from "@/hooks/useCalendarAgenda";
 
 export default function EmployeePortalHome() {
-  const { employeeName, companyName, tenantId, employeeId } = useEmployeePortal();
-  const agenda = useCalendarAgenda(tenantId, employeeId);
+  const { employeeName, companyName } = useEmployeePortal();
+  const agenda = useCalendarAgenda("own");
   const firstName = employeeName.trim().split(/\s+/)[0] || employeeName;
 
   return (

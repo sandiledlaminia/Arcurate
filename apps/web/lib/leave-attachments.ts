@@ -1,24 +1,14 @@
-import { deleteObject, getBytes, ref, uploadBytes } from "firebase/storage";
-import { storage } from "@/lib/firebase";
+// Checks a leave document before it is sent. Uploading and downloading return
+// in phase 5, with the new file storage.
 
 export const MAX_LEAVE_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
-export type LeaveAttachment = {
-  name: string;
-  contentType: string;
-  sizeBytes: number;
-};
-
-export function leaveAttachmentContentType(fileName: string) {
-  const extension = fileName.split(".").pop()?.toLowerCase();
-  if (extension === "pdf") return "application/pdf";
-  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
-  if (extension === "png") return "image/png";
-  return null;
+function hasAllowedType(fileName: string) {
+  return /\.(pdf|jpe?g|png)$/i.test(fileName);
 }
 
 export function validateLeaveAttachment(file: File) {
-  if (!leaveAttachmentContentType(file.name)) {
+  if (!hasAllowedType(file.name)) {
     return "Choose a PDF, JPEG, or PNG file.";
   }
   if (file.size < 1 || file.size > MAX_LEAVE_ATTACHMENT_BYTES) {
@@ -28,56 +18,4 @@ export function validateLeaveAttachment(file: File) {
     return "The file name must be 255 characters or fewer.";
   }
   return null;
-}
-
-export function leaveAttachmentStoragePath(
-  tenantId: string,
-  employeeId: string,
-  requestId: string
-) {
-  return `tenants/${tenantId}/employees/${employeeId}/leave-attachments/${requestId}/attachment`;
-}
-
-export async function uploadLeaveAttachment(
-  file: File,
-  tenantId: string,
-  employeeId: string,
-  requestId: string
-): Promise<LeaveAttachment> {
-  const contentType = leaveAttachmentContentType(file.name);
-  const validationError = validateLeaveAttachment(file);
-  if (!contentType || validationError) {
-    throw new Error(validationError ?? "Unsupported attachment type.");
-  }
-  const path = leaveAttachmentStoragePath(tenantId, employeeId, requestId);
-  await uploadBytes(ref(storage, path), file, { contentType });
-  return { name: file.name, contentType, sizeBytes: file.size };
-}
-
-export async function deleteLeaveAttachment(
-  tenantId: string,
-  employeeId: string,
-  requestId: string
-) {
-  await deleteObject(
-    ref(storage, leaveAttachmentStoragePath(tenantId, employeeId, requestId))
-  );
-}
-
-export async function downloadLeaveAttachment(
-  path: string,
-  attachment: LeaveAttachment
-) {
-  const bytes = await getBytes(ref(storage, path), MAX_LEAVE_ATTACHMENT_BYTES);
-  const url = URL.createObjectURL(
-    new Blob([bytes], { type: attachment.contentType })
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = attachment.name;
-  link.rel = "noopener";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

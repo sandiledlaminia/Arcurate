@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useNotifications } from "@/components/NotificationContext";
-import type { LeaveNotification } from "@/lib/notification-settings";
+import type { LeaveNotification } from "@/domain/leave/notifications";
 
 const leaveLabels = { annual: "Annual leave", sick: "Sick leave", other: "Other leave" };
 
@@ -15,7 +15,7 @@ export default function NotificationList({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const { readIds, markRead } = useNotifications();
+  const { markRead } = useNotifications();
   const [openingId, setOpeningId] = useState("");
   const [error, setError] = useState("");
 
@@ -41,7 +41,7 @@ export default function NotificationList({
       {error && <p role="alert" className="px-4 pt-3 text-sm text-danger">{error}</p>}
       <ul>
         {notifications.map((notification) => {
-          const unread = !readIds?.has(notification.id);
+          const unread = !notification.read;
           return (
             <li key={notification.id} className="border-t border-line">
               <button

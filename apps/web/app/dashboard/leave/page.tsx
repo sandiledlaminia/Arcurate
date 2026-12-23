@@ -1,43 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-  type Timestamp,
-} from "firebase/firestore";
+import { useState } from "react";
+import type { LeaveRequest, LeaveStatus, LeaveType } from "@/domain/leave/leave";
 import { Card, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { auth, db } from "@/lib/firebase";
-import {
-  downloadLeaveAttachment,
-  leaveAttachmentStoragePath,
-  type LeaveAttachment,
-} from "@/lib/leave-attachments";
-
-type LeaveType = "annual" | "sick" | "other";
-type RequestStatus = "pending" | "approved" | "declined";
-
-type LeaveRequest = {
-  id: string;
-  employeeId: string;
-  employeeName: string;
-  requestedBy: string;
-  leaveType: LeaveType;
-  startDate: string;
-  endDate: string;
-  reason: string;
-  status: RequestStatus;
-  createdAt?: Timestamp;
-  attachment?: LeaveAttachment;
-};
+import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
 
 const leaveTypeLabels: Record<LeaveType, string> = {
   annual: "Annual leave",
@@ -55,118 +23,36 @@ function formatDate(value: string) {
   });
 }
 
-function statusStyle(status: RequestStatus) {
+function statusStyle(status: LeaveStatus) {
   if (status === "approved") return "border tone-ok";
   if (status === "declined") return "border tone-danger";
   return "border border-line text-muted";
 }
 
 export default function LeavePage() {
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [uid, setUid] = useState<string | null>(null);
-  const [requests, setRequests] = useState<LeaveRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data, error: loadError, isPending: loading } =
+    useApiQuery<{ leaveRequests: LeaveRequest[] }>("/leave-requests", EVERY_MINUTE);
+  const refreshApiData = useRefreshApiData();
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribeRequests: (() => void) | null = null;
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user) return;
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const currentTenantId = userSnap.data()?.tenantId;
-        if (typeof currentTenantId !== "string") {
-          throw new Error("No company is linked to this account.");
-        }
-        if (!active) return;
-        setTenantId(currentTenantId);
-        setUid(user.uid);
-        unsubscribeRequests = onSnapshot(
-          query(
-            collection(db, "tenants", currentTenantId, "leaveRequests"),
-            orderBy("createdAt", "desc")
-          ),
-          (snapshot) => {
-            setRequests(
-              snapshot.docs.map((item) => ({
-                id: item.id,
-                ...(item.data() as Omit<LeaveRequest, "id">),
-              }))
-            );
-            setLoading(false);
-            setError("");
-          },
-          (snapshotError) => {
-            setError(snapshotError.message);
-            setLoading(false);
-          }
-        );
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not load leave requests."
-          );
-          setLoading(false);
-        }
-      }
-    });
-
-    return () => {
-      active = false;
-      unsubscribeAuth();
-      if (unsubscribeRequests) unsubscribeRequests();
-    };
-  }, []);
+  const [reviewError, setReviewError] = useState("");
+  const requests = data?.leaveRequests ?? [];
+  const error = reviewError || (loadError ? errorMessage(loadError, "Could not load leave requests.") : "");
 
   async function handleReview(
     request: LeaveRequest,
     status: "approved" | "declined"
   ) {
-    if (!tenantId || !uid) return;
-    setError("");
+    setReviewError("");
     setSavingId(request.id);
     try {
-      await updateDoc(
-        doc(db, "tenants", tenantId, "leaveRequests", request.id),
-        {
-          status,
-          reviewedBy: uid,
-          reviewedAt: serverTimestamp(),
-        }
-      );
+      await api(`/leave-requests/${request.id}/review`, "POST", { status });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not update the request."
-      );
+      setReviewError(errorMessage(err, "Could not update the request."));
     } finally {
+      // Also after a refusal: someone else may have reviewed it first.
+      await refreshApiData("/leave-requests");
+      void refreshApiData("/leave-notifications");
       setSavingId(null);
-    }
-  }
-
-  async function handleDownload(request: LeaveRequest) {
-    if (!tenantId || !request.attachment) return;
-    setError("");
-    setDownloadingId(request.id);
-    try {
-      await downloadLeaveAttachment(
-        leaveAttachmentStoragePath(
-          tenantId,
-          request.employeeId,
-          request.id
-        ),
-        request.attachment
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not download the attachment."
-      );
-    } finally {
-      setDownloadingId(null);
     }
   }
 
@@ -203,35 +89,16 @@ export default function LeavePage() {
                   {" – "}
                   {formatDate(request.endDate)}
                 </p>
-                {request.createdAt && (
-                  <p className="mt-1 text-xs text-muted">
-                    Submitted{" "}
-                    {request.createdAt.toDate().toLocaleDateString("en-GB")}
-                  </p>
-                )}
+                <p className="mt-1 text-xs text-muted">
+                  Submitted{" "}
+                  {new Date(request.createdAt).toLocaleDateString("en-GB")}
+                </p>
               </div>
               <span className={`px-3 py-1 text-xs font-medium capitalize ${statusStyle(request.status)}`}>
                 {request.status}
               </span>
             </div>
             <p className="mt-4 whitespace-pre-wrap text-sm">{request.reason}</p>
-            {request.attachment && (
-              <button
-                type="button"
-                className="mt-3 text-sm font-medium underline"
-                disabled={downloadingId !== null}
-                onClick={() => handleDownload(request)}
-              >
-                {downloadingId === request.id
-                  ? (
-                    <span className="inline-flex items-center gap-2">
-                      <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
-                      Downloading...
-                    </span>
-                  )
-                  : `Download attachment: ${request.attachment.name}`}
-              </button>
-            )}
             {request.status === "pending" && (
               <div className="mt-5 flex flex-wrap gap-2">
                 <button

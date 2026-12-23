@@ -3,7 +3,6 @@ import {
   countEmployeeLeaveDays,
   calendarItemCategoryLabel,
   makeCalendarItems,
-  parseCalendarPreferences,
 } from "./calendar";
 
 it("shows a birthday as a calendar event on its entered date", () => {
@@ -84,24 +83,5 @@ describe("countEmployeeLeaveDays", () => {
     expect(
       countEmployeeLeaveDays(request, new Date(2026, 10, 1), false)
     ).toEqual({ approved: 5, pending: 0, total: 5 });
-  });
-});
-
-describe("parseCalendarPreferences", () => {
-  it("uses documented defaults when the company has not saved preferences", () => {
-    expect(parseCalendarPreferences(null)).toEqual({
-      weekStartsOn: 1,
-      includeWeekendsInLeaveDayCount: true,
-      countryCode: "",
-    });
-  });
-
-  it("rejects malformed saved preferences instead of silently resetting them", () => {
-    expect(() =>
-      parseCalendarPreferences({
-        weekStartsOn: 2,
-        includeWeekendsInLeaveDayCount: true,
-      })
-    ).toThrow(/week start day/);
   });
 });

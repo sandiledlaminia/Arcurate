@@ -1,21 +1,13 @@
 "use client";
 
 import {
-  useEffect,
   useMemo,
   useState,
   type FormEvent,
 } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  addDoc,
-  doc,
-  getDoc,
-  collection,
-  serverTimestamp,
-} from "firebase/firestore";
 import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
-import { auth, db } from "@/lib/firebase";
+import { useRefreshApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { X } from "lucide-react";
@@ -28,8 +20,8 @@ import {
   fromDateKey,
   makeCalendarItems,
   toDateKey,
-  type EventCategory,
 } from "@/lib/calendar";
+import type { EventCategory } from "@/domain/calendar/events";
 import { useCalendarAgenda, useTodayDateKey } from "@/hooks/useCalendarAgenda";
 import { useHolidayEvents } from "@/hooks/useHolidayEvents";
 
@@ -57,10 +49,7 @@ function CalendarLegend() {
 
 export default function CalendarPage() {
   const todayKey = useTodayDateKey();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [uid, setUid] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState("");
+  const refreshApiData = useRefreshApiData();
   const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(
     null
   );
@@ -82,46 +71,7 @@ export default function CalendarPage() {
     calendarPreferences,
     preferencesError,
     preferencesLoading,
-  } = useCalendarAgenda(tenantId);
-
-  useEffect(() => {
-    let active = true;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        if (active) {
-          setAuthError("Sign in to view the company calendar.");
-          setAuthLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const userSnapshot = await getDoc(doc(db, "users", user.uid));
-        const currentTenantId = userSnapshot.data()?.tenantId;
-        if (typeof currentTenantId !== "string") {
-          throw new Error("No company is linked to this account.");
-        }
-        if (!active) return;
-
-        setTenantId(currentTenantId);
-        setUid(user.uid);
-        setAuthError("");
-        setAuthLoading(false);
-      } catch (error) {
-        if (!active) return;
-        setAuthError(
-          error instanceof Error ? error.message : "Could not load the calendar."
-        );
-        setAuthLoading(false);
-      }
-    });
-
-    return () => {
-      active = false;
-      unsubscribeAuth();
-    };
-  }, []);
+  } = useCalendarAgenda("company");
 
   const selectedDate = selectedDateOverride ?? todayKey;
   const visibleMonth = selectedDate ? fromDateKey(selectedDate) : null;
@@ -205,7 +155,7 @@ export default function CalendarPage() {
 
   async function handleCreateEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!tenantId || !uid || savingEvent) return;
+    if (savingEvent) return;
     if (!eventTitle.trim()) {
       setSaveError("Enter an event title.");
       return;
@@ -218,44 +168,25 @@ export default function CalendarPage() {
     setSaveError("");
     setSavingEvent(true);
     try {
-      await addDoc(collection(db, "tenants", tenantId, "calendarEvents"), {
-        title: eventTitle.trim(),
+      await api("/calendar-events", "POST", {
+        title: eventTitle,
         category: eventCategory,
         startDate: eventStart,
         endDate: eventEnd,
-        description: eventDescription.trim(),
-        createdBy: uid,
-        createdAt: serverTimestamp(),
+        description: eventDescription,
       });
+      await refreshApiData("/calendar-events");
       selectDate(eventStart);
       setEventDialogOpen(false);
     } catch (error) {
-      setSaveError(
-        error instanceof Error ? error.message : "Could not add this event."
-      );
+      setSaveError(errorMessage(error, "Could not add this event."));
     } finally {
       setSavingEvent(false);
     }
   }
 
-  if (
-    authLoading ||
-    preferencesLoading ||
-    !tenantId ||
-    !selectedDate ||
-    !visibleMonth
-  ) {
+  if (preferencesLoading || !selectedDate || !visibleMonth) {
     return <ScreenLoading label="Loading your calendar" />;
-  }
-
-  if (authError && !tenantId) {
-    return (
-      <main>
-        <p role="alert" className="border border-line bg-surface p-5 text-sm text-danger">
-          {authError}
-        </p>
-      </main>
-    );
   }
 
   const monthLabel = visibleMonth.toLocaleDateString("en", {
@@ -556,7 +487,7 @@ export default function CalendarPage() {
                 <button
                   type="submit"
                   className={buttonPrimary}
-                  disabled={savingEvent || !tenantId}
+                  disabled={savingEvent}
                 >
                   {savingEvent ? (
                     <span className="inline-flex items-center gap-2">

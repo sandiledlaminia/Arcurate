@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { Clock, UserCheck, UserX, Users } from "lucide-react";
 import type { Employee } from "@/domain/employees/employee";
-import { useApiQuery, useMe } from "@/hooks/useApi";
+import { useApiQuery } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
 import { Card, StatCard, buttonPrimary, buttonSecondary } from "@/components/ui";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import { useCalendarAgenda } from "@/hooks/useCalendarAgenda";
 
 export default function DashboardPage() {
-  const { data: me } = useMe();
   const { data, error: loadError } = useApiQuery<{ employees: Employee[] }>("/employees");
-  const agenda = useCalendarAgenda(me?.company.id ?? null);
+  const agenda = useCalendarAgenda("company");
   const error = loadError ? errorMessage(loadError, "Could not load dashboard data.") : "";
   const total = data ? data.employees.length : null;
   const active = data ? data.employees.filter((employee) => employee.status === "active").length : null;

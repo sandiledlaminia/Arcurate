@@ -3,13 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import { isDocumentId } from "@/lib/attendance";
+import { clockSchema, type ClockInput } from "@/domain/attendance/clock";
+import { api, errorMessage } from "@/lib/api";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 
-type LinkData = { tenantId: string; tagId: string; requestId: string };
+const messages: Record<string, string> = {
+  "check-in": "Checked in.",
+  "check-out": "Checked out.",
+  duplicate: "Already checked in. Wait at least one minute before checking out.",
+  complete: "Your check-in and check-out have already been recorded today.",
+};
 
 export default function AttendPage() {
-  const [link, setLink] = useState<LinkData | null>(null);
+  const [link, setLink] = useState<ClockInput | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [email, setEmail] = useState("");
@@ -22,15 +28,18 @@ export default function AttendPage() {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    const tenantId = url.searchParams.get("tenant");
+    const companyId = url.searchParams.get("tenant");
     const tagId = url.searchParams.get("tag");
-    let attendanceLink: LinkData | null = null;
-    if (isDocumentId(tenantId) && isDocumentId(tagId)) {
-      const key = `attendance:${tenantId}:${tagId}`;
+    let attendanceLink: ClockInput | null = null;
+    if (companyId && tagId) {
+      const key = `attendance:${companyId}:${tagId}`;
       const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
       const requestId = (navigation?.type === "reload" && sessionStorage.getItem(key)) || crypto.randomUUID();
-      sessionStorage.setItem(key, requestId);
-      attendanceLink = { tenantId, tagId, requestId };
+      const checked = clockSchema.safeParse({ companyId, tagId, requestId });
+      if (checked.success) {
+        sessionStorage.setItem(key, requestId);
+        attendanceLink = checked.data;
+      }
     }
     const unsubscribe = onAuthStateChanged(auth, (current) => {
       if (!attendanceLink) setMessage("This attendance link is invalid.");
@@ -41,31 +50,15 @@ export default function AttendPage() {
     return unsubscribe;
   }, []);
 
-  async function submit(current: User, attendanceLink: LinkData) {
+  async function submit(attendanceLink: ClockInput) {
     setBusy(true);
     setFailed(false);
     setMessage("Marking attendance...");
     try {
-      const token = await current.getIdToken();
-      const response = await fetch("/api/attendance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(attendanceLink),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not mark attendance.");
-      const messages: Record<string, string> = {
-        "check-in": "Checked in.",
-        "check-out": "Checked out.",
-        duplicate: "Already checked in. Wait at least one minute before checking out.",
-        complete: "Your check-in and check-out have already been recorded today.",
-      };
-      if (typeof result.action !== "string" || !Object.hasOwn(messages, result.action) || typeof result.day !== "string") {
-        throw new Error("Invalid attendance response.");
-      }
+      const result = await api<{ action: string; day: string }>("/me/attendance", "POST", attendanceLink);
       setMessage(`${messages[result.action]} ${result.day}. This is unverified and subject to review.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not mark attendance.");
+      setMessage(errorMessage(error, "Could not mark attendance."));
       setFailed(true);
     } finally {
       setBusy(false);
@@ -75,7 +68,7 @@ export default function AttendPage() {
   useEffect(() => {
     if (!link || !user || submitted.current) return;
     submitted.current = true;
-    void submit(user, link);
+    void submit(link);
   }, [link, user]);
 
   async function signIn(event: React.FormEvent) {
@@ -105,7 +98,7 @@ export default function AttendPage() {
           </form>
         )}
         {link && user && !busy && failed && (
-          <button type="button" className={`${buttonSecondary} mt-5`} onClick={() => void submit(user, link)}>Retry this tap</button>
+          <button type="button" className={`${buttonSecondary} mt-5`} onClick={() => void submit(link)}>Retry this tap</button>
         )}
       </Card>
     </main>

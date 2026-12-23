@@ -1,11 +1,18 @@
 "use client";
 
 import type { NotificationSettings as Settings } from "@/domain/companies/settings";
-import { useSettingsForm } from "@/hooks/useApi";
+import { useRefreshApiData, useSettingsForm } from "@/hooks/useApi";
+import { api } from "@/lib/api";
 import { Card, buttonPrimary } from "@/components/ui";
 
 export default function NotificationSettings() {
+  const refreshApiData = useRefreshApiData();
   const form = useSettingsForm<Settings>("/settings/notifications", {
+    async send(settings) {
+      const saved = await api<Settings>("/settings/notifications", "PUT", settings);
+      void refreshApiData("/leave-notifications"); // shows or hides the bell now
+      return saved;
+    },
     saved: "Notification settings saved.",
     loadFailed: "Could not read notification settings.",
     saveFailed: "Could not save notification settings.",

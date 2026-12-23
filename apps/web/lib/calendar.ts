@@ -1,28 +1,5 @@
-import { isSADCCountry } from "./holidays";
-
-export type EventCategory = "company" | "holiday" | "training" | "birthday";
-export type LeaveType = "annual" | "sick" | "other";
-export type LeaveDayStatus = "pending" | "approved" | "declined";
-export type CalendarPreferences = {
-  weekStartsOn: 0 | 1;
-  includeWeekendsInLeaveDayCount: boolean;
-  countryCode: string;
-};
-
-export const DEFAULT_CALENDAR_PREFERENCES: CalendarPreferences = {
-  weekStartsOn: 1,
-  includeWeekendsInLeaveDayCount: true,
-  countryCode: "",
-};
-
-export type CalendarEvent = {
-  id: string;
-  title: string;
-  category: EventCategory;
-  startDate: string;
-  endDate: string;
-  description?: string;
-};
+import type { CalendarEvent, EventCategory } from "@/domain/calendar/events";
+import type { LeaveStatus, LeaveType } from "@/domain/leave/leave";
 
 export type CalendarLeaveRequest = {
   id: string;
@@ -31,7 +8,7 @@ export type CalendarLeaveRequest = {
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
-  status: LeaveDayStatus;
+  status: LeaveStatus;
 };
 
 export type CalendarItem =
@@ -66,27 +43,6 @@ export const eventCategoryLabels: Record<EventCategory, string> = {
   training: "Training",
   birthday: "Birthday",
 };
-
-export function parseCalendarPreferences(
-  data: Record<string, unknown> | null
-): CalendarPreferences {
-  if (data === null) return { ...DEFAULT_CALENDAR_PREFERENCES };
-  if (data.weekStartsOn !== 0 && data.weekStartsOn !== 1) {
-    throw new Error("Saved calendar settings have an invalid week start day.");
-  }
-  if (typeof data.includeWeekendsInLeaveDayCount !== "boolean") {
-    throw new Error("Saved calendar settings have an invalid leave-day policy.");
-  }
-  if ("countryCode" in data && (typeof data.countryCode !== "string"
-      || (data.countryCode !== "" && !isSADCCountry(data.countryCode)))) {
-    throw new Error("Saved calendar settings have an invalid country.");
-  }
-  return {
-    weekStartsOn: data.weekStartsOn,
-    includeWeekendsInLeaveDayCount: data.includeWeekendsInLeaveDayCount,
-    countryCode: typeof data.countryCode === "string" ? data.countryCode : "",
-  };
-}
 
 export function toDateKey(date: Date) {
   const year = date.getFullYear();

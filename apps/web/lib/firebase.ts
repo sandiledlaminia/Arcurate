@@ -1,7 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
-import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
-import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 // The values come from .env.local. Next.js copies each NEXT_PUBLIC_ value into
 // the browser code, so every one must be written out in full here.
@@ -32,19 +30,9 @@ if (isLocal !== config.projectId.startsWith("demo-")) {
 const isFirstLoad = getApps().length === 0;
 const app = isFirstLoad ? initializeApp(config) : getApp();
 
-// auth = logging in and creating users, db and storage = the old Firestore and
-// Storage code, which later phases replace with the API.
+// Firebase is only used for signing in. All data comes from Arcurate's API.
 export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const storage = getStorage(app);
 
 if (isLocal && isFirstLoad) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectStorageEmulator(storage, "127.0.0.1", 9199);
 }
-
-// By default a failing upload is retried silently for 10 minutes, which leaves
-// "Save" spinning forever. Give up after 30 seconds so the user sees an error.
-storage.maxUploadRetryTime = 30_000;
-storage.maxOperationRetryTime = 30_000;

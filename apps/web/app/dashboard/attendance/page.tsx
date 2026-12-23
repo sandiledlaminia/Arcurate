@@ -1,83 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, type Timestamp } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { useState } from "react";
+import type { AttendanceRecord, AttendanceTag } from "@/domain/attendance/clock";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 import AttendanceSummary from "@/components/AttendanceSummary";
-
-type Tag = { id: string; name: string; active: boolean };
-type Attendance = { id: string; employeeName: string; day: string; checkInAt: Timestamp; checkOutAt?: Timestamp; reviewStatus: string };
+import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
 
 export default function AttendanceAdminPage() {
-  const [tenantId, setTenantId] = useState("");
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [records, setRecords] = useState<Attendance[]>([]);
+  const company = useMe().data?.company;
+  const timeZone = company?.timeZone ?? "UTC";
+  const tagsQuery = useApiQuery<{ tags: AttendanceTag[] }>("/attendance/tags");
+  const recordsQuery = useApiQuery<{ records: AttendanceRecord[] }>("/attendance/records");
+  const refreshApiData = useRefreshApiData();
   const [name, setName] = useState("");
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    let stopTags: (() => void) | undefined;
-    let stopRecords: (() => void) | undefined;
-    const stopAuth = onAuthStateChanged(auth, async (user) => {
-      stopTags?.();
-      stopRecords?.();
-      setTenantId("");
-      if (!user) return;
-      try {
-        const profile = await getDoc(doc(db, "users", user.uid));
-        const id = profile.data()?.tenantId;
-        if (typeof id !== "string") throw new Error("No company found for this account.");
-        if (!active) return;
-        setTenantId(id);
-        const tenant = doc(db, "tenants", id);
-        stopTags = onSnapshot(collection(tenant, "attendanceTags"), (snapshot) => {
-          setTags(snapshot.docs.map((item) => ({ id: item.id, name: item.data().name, active: item.data().active })));
-        }, (err) => setError(err.message));
-        stopRecords = onSnapshot(query(collection(tenant, "attendance"), orderBy("day", "desc"), limit(100)), (snapshot) => {
-          setRecords(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Attendance)));
-        }, (err) => setError(err.message));
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : "Could not load attendance.");
-      }
-    });
-    return () => { active = false; stopAuth(); stopTags?.(); stopRecords?.(); };
-  }, []);
+  const tags = tagsQuery.data?.tags ?? [];
+  const records = recordsQuery.data?.records ?? [];
+  const loadError = tagsQuery.error ?? recordsQuery.error;
+  const error = actionError || (loadError ? errorMessage(loadError, "Could not load attendance.") : "");
+  const time = (value: string) => new Date(value).toLocaleString("en-ZA", { timeZone });
 
   async function createTag(event: React.FormEvent) {
     event.preventDefault();
-    if (!tenantId || !auth.currentUser) return;
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
-      await addDoc(collection(db, "tenants", tenantId, "attendanceTags"), {
-        name: name.trim(), active: true, createdBy: auth.currentUser.uid, createdAt: serverTimestamp(),
-      });
+      await api("/attendance/tags", "POST", { name });
       setName("");
+      void refreshApiData("/attendance/tags");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create tag.");
+      setActionError(errorMessage(err, "Could not create tag."));
     } finally {
       setBusy(false);
     }
   }
 
-  async function update(path: string, values: Record<string, unknown>) {
-    setError("");
+  async function update(path: string, body?: unknown) {
+    setActionError("");
     try {
-      await updateDoc(doc(db, "tenants", tenantId, path), values);
+      await api(`/attendance/${path}`, "POST", body);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update attendance.");
+      setActionError(errorMessage(err, "Could not update attendance."));
     }
+    // Reloads the tags, the records and the day's summary.
+    void refreshApiData("/attendance");
   }
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted">Static NFC links do not prove presence. All attendance requires review. Days use Africa/Johannesburg time.</p>
+      <p className="text-sm text-muted">Static NFC links do not prove presence. All attendance requires review. Days use {timeZone} time.</p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {tenantId && <AttendanceSummary tenantId={tenantId} />}
+      <AttendanceSummary timeZone={timeZone} />
       <Card>
         <h2 className="text-lg font-semibold">Door tags</h2>
         <form onSubmit={createTag} className="mt-4 flex flex-wrap gap-2">
@@ -88,8 +63,8 @@ export default function AttendanceAdminPage() {
           {tags.map((tag) => (
             <li key={tag.id} className="border-t border-line pt-3">
               <p>{tag.name} — {tag.active ? "Active" : "Revoked"}</p>
-              <p className="break-all text-sm text-muted">{typeof window !== "undefined" ? `${window.location.origin}/attend?tenant=${encodeURIComponent(tenantId)}&tag=${encodeURIComponent(tag.id)}` : ""}</p>
-              {tag.active && <button className={`${buttonSecondary} mt-2`} onClick={() => void update(`attendanceTags/${tag.id}`, { active: false })}>Revoke</button>}
+              <p className="break-all text-sm text-muted">{company ? `${window.location.origin}/attend?tenant=${encodeURIComponent(company.id)}&tag=${encodeURIComponent(tag.id)}` : ""}</p>
+              {tag.active && <button className={`${buttonSecondary} mt-2`} onClick={() => void update(`tags/${tag.id}/revoke`)}>Revoke</button>}
             </li>
           ))}
         </ul>
@@ -101,15 +76,13 @@ export default function AttendanceAdminPage() {
             <li key={record.id} className="border-t border-line pt-3">
               <p className="font-medium">{record.employeeName} — {record.day}</p>
               <p className="text-sm text-muted">
-                In: {record.checkInAt?.toDate().toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg" })}
-                {" · "}Out: {record.checkOutAt?.toDate().toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg" }) ?? "Not recorded"}
+                In: {time(record.checkInAt)}
+                {" · "}Out: {record.checkOutAt ? time(record.checkOutAt) : "Not recorded"}
                 {" · "}Unverified · {record.reviewStatus}
               </p>
               {record.reviewStatus === "pending" && <div className="mt-2 flex gap-2">
                 {(["approved", "rejected"] as const).map((status) => (
-                  <button key={status} className={buttonSecondary} onClick={() => void update(`attendance/${record.id}`, {
-                    reviewStatus: status, reviewedBy: auth.currentUser?.uid, reviewedAt: serverTimestamp(),
-                  })}>{status === "approved" ? "Approve" : "Reject"}</button>
+                  <button key={status} className={buttonSecondary} onClick={() => void update(`records/${record.id}/review`, { status })}>{status === "approved" ? "Approve" : "Reject"}</button>
                 ))}
               </div>}
             </li>

@@ -4,14 +4,18 @@ import { useSession } from "@/components/Providers";
 import type { Me } from "@/domain/companies/me";
 import { api, errorMessage } from "@/lib/api";
 
+export const EVERY_MINUTE = 60_000;
+
 // Loads data from the API, and keeps it fresh when the tab is focused again.
-// Pass null to wait until the path is known.
-export function useApiQuery<T>(path: string | null) {
+// Pass null to wait until the path is known. Pass pollEvery to also reload it
+// on a timer, which pauses while the tab is hidden.
+export function useApiQuery<T>(path: string | null, pollEvery?: number) {
   const { uid } = useSession();
   return useQuery({
     queryKey: [uid, path],
     queryFn: () => api<T>(path!),
     enabled: uid !== null && path !== null,
+    refetchInterval: pollEvery,
   });
 }
 
@@ -32,11 +36,15 @@ export function useSetApiData() {
 }
 
 // Marks loaded data as out of date. If it is on screen, it reloads now.
+// "/attendance" also covers everything below it, such as "/attendance/tags".
 export function useRefreshApiData() {
   const { uid } = useSession();
   const queryClient = useQueryClient();
   return useCallback(
-    (path: string) => queryClient.invalidateQueries({ queryKey: [uid, path] }),
+    (path: string) => queryClient.invalidateQueries({
+      predicate: ({ queryKey: [owner, loaded] }) =>
+        owner === uid && typeof loaded === "string" && (loaded === path || loaded.startsWith(`${path}/`)),
+    }),
     [queryClient, uid]
   );
 }

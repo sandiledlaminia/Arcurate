@@ -1,45 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  collection,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  where,
-  type Timestamp,
-} from "firebase/firestore";
+import { useRef, useState } from "react";
+import type { LeaveTypeSettings } from "@/domain/companies/settings";
+import { isLeaveTypeEnabled, type LeaveRequest, type LeaveStatus, type LeaveType } from "@/domain/leave/leave";
 import { Card, Field, buttonPrimary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { useEmployeePortal } from "@/components/EmployeePortalLayout";
-import { db } from "@/lib/firebase";
-import { parseLeaveTypesSettings, type LeaveTypesSettings } from "@/lib/leave-types";
-import {
-  deleteLeaveAttachment,
-  downloadLeaveAttachment,
-  leaveAttachmentStoragePath,
-  uploadLeaveAttachment,
-  validateLeaveAttachment,
-  type LeaveAttachment,
-} from "@/lib/leave-attachments";
-
-type LeaveType = "annual" | "sick" | "other";
-type RequestStatus = "pending" | "approved" | "declined";
-
-type LeaveRequest = {
-  id: string;
-  employeeName: string;
-  leaveType: LeaveType;
-  startDate: string;
-  endDate: string;
-  reason: string;
-  status: RequestStatus;
-  createdAt?: Timestamp;
-  attachment?: LeaveAttachment;
-};
+import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
+import { api, errorMessage } from "@/lib/api";
+import { validateLeaveAttachment } from "@/lib/leave-attachments";
 
 const leaveTypeLabels: Record<LeaveType, string> = {
   annual: "Annual leave",
@@ -65,75 +33,40 @@ function countDays(startDate: string, endDate: string) {
   return Math.floor((end - start) / 86_400_000) + 1;
 }
 
-function statusStyle(status: RequestStatus) {
+function statusStyle(status: LeaveStatus) {
   if (status === "approved") return "border tone-ok";
   if (status === "declined") return "border tone-danger";
   return "border border-line text-muted";
 }
 
 export default function EmployeeLeavePage() {
-  const { uid, tenantId, employeeId, employeeName } = useEmployeePortal();
-  const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const requestsQuery = useApiQuery<{ leaveRequests: LeaveRequest[] }>("/me/leave-requests", EVERY_MINUTE);
+  const leaveTypesQuery = useApiQuery<LeaveTypeSettings>("/settings/leave-types");
+  const refreshApiData = useRefreshApiData();
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [leaveType, setLeaveType] = useState<LeaveType>("annual");
+  const [chosenType, setLeaveType] = useState<LeaveType>("annual");
   const [reason, setReason] = useState("");
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
-  const [leaveTypes, setLeaveTypes] = useState<LeaveTypesSettings | null>(null);
-  const [leaveTypesError, setLeaveTypesError] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [formError, setError] = useState("");
   const [message, setMessage] = useState("");
   const attachmentInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => onSnapshot(
-    doc(db, "tenants", tenantId, "settings", "leaveTypes"),
-    (snapshot) => {
-      try {
-        const settings = parseLeaveTypesSettings(snapshot.exists() ? snapshot.data() : null);
-        setLeaveTypes(settings);
-        setLeaveType((current) => (current === "sick" && !settings.sickEnabled) || (current === "other" && !settings.otherEnabled) ? "annual" : current);
-        setLeaveTypesError("");
-      } catch (err) {
-        setLeaveTypes(null);
-        setLeaveTypesError(err instanceof Error ? err.message : "Could not read leave types.");
-      }
-    },
-    (err) => { setLeaveTypes(null); setLeaveTypesError(err.message); }
-  ), [tenantId]);
-
-  useEffect(() => {
-    const requestQuery = query(
-      collection(db, "tenants", tenantId, "leaveRequests"),
-      where("employeeId", "==", employeeId),
-      orderBy("createdAt", "desc")
-    );
-    return onSnapshot(
-      requestQuery,
-      (snapshot) => {
-        setRequests(
-          snapshot.docs.map((item) => ({
-            id: item.id,
-            ...(item.data() as Omit<LeaveRequest, "id">),
-          }))
-        );
-        setLoading(false);
-        setError("");
-      },
-      (snapshotError) => {
-        setError(snapshotError.message);
-        setLoading(false);
-      }
-    );
-  }, [tenantId, employeeId]);
+  const requests = requestsQuery.data?.leaveRequests ?? [];
+  const loading = requestsQuery.isPending;
+  const error = formError
+    || (requestsQuery.error ? errorMessage(requestsQuery.error, "Could not load your leave requests.") : "");
+  const leaveTypes = leaveTypesQuery.data;
+  const leaveTypesError = leaveTypesQuery.error ? errorMessage(leaveTypesQuery.error, "Could not read leave types.") : "";
+  // If the company switches a type off, fall back to annual leave.
+  const leaveType = leaveTypes && !isLeaveTypeEnabled(chosenType, leaveTypes) ? "annual" : chosenType;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
     setMessage("");
-    if (!leaveTypes || (leaveType === "sick" && !leaveTypes.sickEnabled) || (leaveType === "other" && !leaveTypes.otherEnabled)) {
+    if (!leaveTypes) {
       setError("This leave type is unavailable. Select an enabled leave type.");
       return;
     }
@@ -151,78 +84,23 @@ export default function EmployeeLeavePage() {
         setError(attachmentError);
         return;
       }
+      setError("The document could not be uploaded, so the request was not sent. Document uploads are not available yet. Remove the file to send the request without it.");
+      return;
     }
 
     setSaving(true);
-    const requestRef = doc(collection(db, "tenants", tenantId, "leaveRequests"));
-    let attachmentUploaded = false;
     try {
-      let attachment: LeaveAttachment | undefined;
-      if (attachmentFile) {
-        attachment = await uploadLeaveAttachment(
-          attachmentFile,
-          tenantId,
-          employeeId,
-          requestRef.id
-        );
-        attachmentUploaded = true;
-      }
-      await setDoc(requestRef, {
-        employeeId,
-        employeeName,
-        requestedBy: uid,
-        leaveType,
-        startDate,
-        endDate,
-        reason: reason.trim(),
-        status: "pending",
-        createdAt: serverTimestamp(),
-        ...(attachment ? { attachment } : {}),
-      });
+      await api("/me/leave-requests", "POST", { leaveType, startDate, endDate, reason });
       setStartDate("");
       setEndDate("");
       setLeaveType("annual");
       setReason("");
-      setAttachmentFile(null);
-      if (attachmentInput.current) attachmentInput.current.value = "";
+      void refreshApiData("/me/leave-requests");
       setMessage("Your leave request was sent for review.");
     } catch (err) {
-      let errorMessage =
-        err instanceof Error ? err.message : "Could not submit the leave request.";
-      if (attachmentUploaded) {
-        try {
-          await deleteLeaveAttachment(tenantId, employeeId, requestRef.id);
-        } catch (cleanupError) {
-          errorMessage += ` The uploaded attachment could not be removed: ${
-            cleanupError instanceof Error
-              ? cleanupError.message
-              : "unknown cleanup error"
-          }`;
-        }
-      }
-      setError(
-        errorMessage
-      );
+      setError(errorMessage(err, "Could not submit the leave request."));
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleDownload(request: LeaveRequest) {
-    if (!request.attachment) return;
-    setError("");
-    setDownloadingId(request.id);
-    try {
-      await downloadLeaveAttachment(
-        leaveAttachmentStoragePath(tenantId, employeeId, request.id),
-        request.attachment
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not download the attachment."
-      );
-    } finally {
-      setDownloadingId(null);
     }
   }
 
@@ -365,23 +243,6 @@ export default function EmployeeLeavePage() {
                 </span>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm">{request.reason}</p>
-              {request.attachment && (
-                <button
-                  type="button"
-                  className="mt-3 text-sm font-medium underline"
-                  disabled={downloadingId !== null}
-                  onClick={() => handleDownload(request)}
-                >
-                  {downloadingId === request.id
-                    ? (
-                      <span className="inline-flex items-center gap-2">
-                        <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
-                        Downloading...
-                      </span>
-                    )
-                    : `Download attachment: ${request.attachment.name}`}
-                </button>
-              )}
             </Card>
           ))}
         </div>

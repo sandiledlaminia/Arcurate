@@ -5,10 +5,10 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { useNotifications } from "@/components/NotificationContext";
 import NotificationList from "@/components/NotificationList";
-import { recentLeaveNotifications } from "@/lib/notification-settings";
+import { recentLeaveNotifications } from "@/domain/leave/notifications";
 
 export default function LeaveRequestNotification() {
-  const { visible, requests, readIds, unreadCount, error } = useNotifications();
+  const { visible, notifications, unreadCount, error } = useNotifications();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,9 +57,9 @@ export default function LeaveRequestNotification() {
         <section id="notification-dropdown" aria-label="Recent notifications" className="ui-panel absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] border border-line bg-surface shadow-lg">
           <h2 className="px-4 py-3 text-sm font-semibold">Recent notifications</h2>
           {error ? <p role="alert" className="px-4 pb-4 text-sm text-danger">{error}</p>
-            : !requests || !readIds ? <p className="px-4 pb-4 text-sm text-muted">Loading notifications...</p>
-              : <div className="max-h-80 overflow-y-auto"><NotificationList notifications={recentLeaveNotifications(requests)} onNavigate={() => setOpen(false)} /></div>}
-          {!error && requests && readIds && requests.length > 0 && (
+            : !notifications ? <p className="px-4 pb-4 text-sm text-muted">Loading notifications...</p>
+              : <div className="max-h-80 overflow-y-auto"><NotificationList notifications={recentLeaveNotifications(notifications)} onNavigate={() => setOpen(false)} /></div>}
+          {!error && notifications && notifications.length > 0 && (
             <Link href="/dashboard/notifications" onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 text-center text-sm font-medium hover-tint">
               View all notifications
             </Link>
