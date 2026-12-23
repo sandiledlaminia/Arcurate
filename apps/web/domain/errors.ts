@@ -2,7 +2,7 @@
 // Its message is written for the user, so it is safe to show them.
 // Anything else that is thrown is treated as a bug and hidden from the client.
 
-export type ProblemKind = "invalid" | "signed_out" | "forbidden" | "not_found" | "conflict";
+export type ProblemKind = "invalid" | "signed_out" | "forbidden" | "not_found" | "conflict" | "unavailable";
 
 export class Problem extends Error {
   constructor(

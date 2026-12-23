@@ -25,6 +25,19 @@ export const COUNTRIES = [
   { code: "ZW", name: "Zimbabwe", currency: "ZWG", symbol: "ZiG", decimals: 2, timeZone: "Africa/Harare", language: "en" },
 ] as const;
 
+// Where a country's public holidays come from. Most use the default source,
+// which has every year. A country listed here uses another one, for the years
+// that source covers.
+export type HolidaySource = { provider: "openworkdays"; from: number; to: number };
+
+const HOLIDAY_SOURCES: Partial<Record<string, HolidaySource>> = {
+  MU: { provider: "openworkdays", from: 2024, to: 2030 },
+};
+
+export function findHolidaySource(code: string): HolidaySource | null {
+  return HOLIDAY_SOURCES[code] ?? null;
+}
+
 export type Country = (typeof COUNTRIES)[number];
 export type CountryCode = Country["code"];
 

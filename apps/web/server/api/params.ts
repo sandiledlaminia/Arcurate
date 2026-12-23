@@ -15,3 +15,9 @@ export function requirePeriod(value: string): string {
   if (!parsed.success) throw new Problem("invalid", "invalid_period", "Choose a valid month.");
   return parsed.data;
 }
+
+export function requireDay(value: string): string {
+  const parsed = z.iso.date().safeParse(value);
+  if (!parsed.success) throw new Problem("invalid", "invalid_day", "Choose a valid date.");
+  return parsed.data;
+}

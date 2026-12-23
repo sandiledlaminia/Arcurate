@@ -23,9 +23,13 @@ type Context<Params, Body> = { tx: Transaction; actor: Actor; params: Params; bo
 type Route<Params> = { params: Promise<Params> };
 
 // For everything a linked user does.
-export function apiRoute<Params = Record<string, never>, Body = undefined>(
+//
+// "finish" is optional. It runs after the database work has ended, so a slow
+// call to another service never holds a database connection.
+export function apiRoute<Params = Record<string, never>, Body = undefined, Result = unknown>(
   options: Options<Body>,
-  work: (context: Context<Params, Body>) => Promise<unknown>
+  work: (context: Context<Params, Body>) => Promise<Result>,
+  finish?: (result: Result) => Promise<unknown>
 ) {
   return (request: Request, route: Route<Params>) =>
     handle(request, options.body, async (tx, user, rawBody) => {
@@ -34,7 +38,7 @@ export function apiRoute<Params = Record<string, never>, Body = undefined>(
         throw new Problem("forbidden", "not_allowed", "You do not have permission to do this.");
       }
       return work({ tx, actor, params: await route.params, body: parseBody(options.body, rawBody) });
-    });
+    }, finish);
 }
 
 // Only for sign-up and activation, where the user has no company yet. The work
@@ -48,10 +52,11 @@ export function newUserRoute<Body>(
       work({ tx, user, body: parseBody(options.body, rawBody) }));
 }
 
-async function handle(
+async function handle<Result>(
   request: Request,
   bodySchema: z.ZodType | undefined,
-  work: (tx: Transaction, user: VerifiedUser, rawBody: unknown) => Promise<unknown>
+  work: (tx: Transaction, user: VerifiedUser, rawBody: unknown) => Promise<Result>,
+  finish?: (result: Result) => Promise<unknown>
 ): Promise<Response> {
   // Read before the "try": during a build, Next.js stops here on purpose,
   // and that signal must not be caught and reported as an error.
@@ -65,7 +70,7 @@ async function handle(
     const user = await verifyToken(authorization.slice("Bearer ".length), isWrite);
     const rawBody = bodySchema ? await readJson(request) : undefined;
     const result = await inUserTransaction(user.uid, (tx) => work(tx, user, rawBody));
-    return Response.json(result, {
+    return Response.json(finish ? await finish(result) : result, {
       headers: { "Cache-Control": "no-store", "X-Request-Id": requestId },
     });
   } catch (error) {

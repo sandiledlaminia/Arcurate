@@ -8,6 +8,7 @@ const STATUS: Record<ProblemKind, number> = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  unavailable: 503, // another service we depend on is not answering
 };
 
 export type ApiErrorBody = {
