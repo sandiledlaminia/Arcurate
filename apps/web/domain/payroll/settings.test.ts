@@ -1,22 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  createDefaultPayrollSettings,
   parsePayrollSettings,
   serializePayrollSettings,
   validatePayrollSettings,
 } from "./settings";
+import { ESWATINI } from "../countries/eswatini";
+import { officialRates } from "./pack";
+
+const createDefaultPayrollSettings = () => officialRates(ESWATINI, "2026-11-30").settings;
 
 describe("payroll settings", () => {
   it("round-trips the four-band defaults through the saved document shape", () => {
     const defaults = createDefaultPayrollSettings();
     expect(parsePayrollSettings(serializePayrollSettings(defaults))).toEqual(
       defaults
-    );
-  });
-
-  it("replaces legacy example settings with the new defaults", () => {
-    expect(parsePayrollSettings({ schemaVersion: 1 })).toEqual(
-      createDefaultPayrollSettings()
     );
   });
 
@@ -33,7 +30,7 @@ describe("payroll settings", () => {
   });
 
   it("does not silently replace malformed saved settings with defaults", () => {
-    expect(() => parsePayrollSettings({ schemaVersion: 3 })).toThrow(
+    expect(() => parsePayrollSettings({ schemaVersion: 1 })).toThrow(
       /unsupported format/
     );
     expect(() => parsePayrollSettings({ schemaVersion: 2 })).toThrow(

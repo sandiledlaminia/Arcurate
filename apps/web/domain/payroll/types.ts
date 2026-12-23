@@ -34,10 +34,8 @@ export type PayslipInput = {
   employeeContribution: ContributionRule;
   employerContribution: ContributionRule;
   // Does the employee's contribution reduce the income that gets taxed?
-  // The ERS guide and online calculator differ on this treatment.
   contributionReducesTaxable: boolean;
   // Is the provident fund worked out on basic salary only, or on all earnings?
-  // A rule to confirm with ENPF.
   contributionBase: "basic" | "gross";
 };
 

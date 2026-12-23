@@ -19,13 +19,18 @@ export function currencyStep(currency: string): string {
   return (1 / 10 ** findCurrency(currency).decimals).toString();
 }
 
-export function formatMoney(minor: number, currency: string): string {
-  const { symbol, decimals } = findCurrency(currency);
-  const amount = (minor / 10 ** decimals).toLocaleString("en-US", {
+// "1,234.00", for tables where the currency is already clear.
+export function formatAmount(minor: number, currency: string): string {
+  const { decimals } = findCurrency(currency);
+  return (minor / 10 ** decimals).toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
-  return `${symbol} ${amount}`;
+}
+
+// "E 1,234.00"
+export function formatMoney(minor: number, currency: string): string {
+  return `${currencySymbol(currency)} ${formatAmount(minor, currency)}`;
 }
 
 // Turns a typed amount into minor units. Returns null if it is not a number,

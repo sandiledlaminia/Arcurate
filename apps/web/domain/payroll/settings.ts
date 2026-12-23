@@ -1,10 +1,3 @@
-import {
-  contributionBase,
-  contributionReducesTaxable,
-  employeeContribution,
-  employerContribution,
-  payeTable,
-} from "./exampleRates";
 import type { ContributionRule, PayeTable } from "./types";
 
 export type PayrollSettings = {
@@ -34,19 +27,6 @@ export type PayrollSettingsDocument = {
 };
 
 const MAX_CENTS = 100_000_000_000;
-
-export function createDefaultPayrollSettings(): PayrollSettings {
-  return {
-    paye: {
-      brackets: payeTable.brackets.map((bracket) => ({ ...bracket })),
-      annualRebateCents: payeTable.annualRebateCents,
-    },
-    employeeContribution: { ...employeeContribution },
-    employerContribution: { ...employerContribution },
-    contributionReducesTaxable,
-    contributionBase,
-  };
-}
 
 export function validatePayrollSettings(settings: PayrollSettings) {
   const [first, second, third, top] = settings.paye.brackets;
@@ -150,11 +130,8 @@ export function serializePayrollSettings(
 }
 
 export function parsePayrollSettings(
-  data: Record<string, unknown> | null
+  data: Record<string, unknown>
 ): PayrollSettings {
-  if (data === null) return createDefaultPayrollSettings();
-  // The former three-band settings were explicitly labelled example-only.
-  if (data.schemaVersion === 1) return createDefaultPayrollSettings();
   const savedData = data;
 
   function numberField(key: string) {

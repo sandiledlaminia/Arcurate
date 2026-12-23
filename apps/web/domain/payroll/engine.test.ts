@@ -6,7 +6,10 @@ import {
   calculatePayslip,
 } from "./engine";
 import type { PayeTable, ContributionRule, PayslipInput } from "./types";
-import { createDefaultPayrollSettings } from "./settings";
+import { ESWATINI } from "../countries/eswatini";
+import { officialRates } from "./pack";
+
+const createDefaultPayrollSettings = () => officialRates(ESWATINI, "2026-11-30").settings;
 
 // EXAMPLE NUMBERS ONLY. These are not real Eswatini rates.
 // They exist so we can check that the maths works.
