@@ -6,7 +6,15 @@ import { z } from "zod";
 const LIVE_FIREBASE_PROJECT = "ebox-d9faa";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 
-const settings = z.object({
+// Any storage that speaks S3, such as Cloudflare R2.
+export const storageSettings = z.object({
+  STORAGE_ENDPOINT: z.url({ protocol: /^https?$/ }),
+  STORAGE_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
+  STORAGE_ACCESS_KEY_ID: z.string().min(1),
+  STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
+});
+
+const settings = storageSettings.extend({
   APP_ENV: z.enum(["local", "test", "demo", "live"]),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   FIREBASE_PROJECT_ID: z.string().min(1),
@@ -20,7 +28,24 @@ export type ServerConfig = {
   appEnv: "local" | "test" | "demo" | "live";
   databaseUrl: string;
   firebaseProjectId: string;
+  storage: StorageConfig;
 };
+
+export type StorageConfig = {
+  endpoint: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+};
+
+export function toStorageConfig(value: z.infer<typeof storageSettings>): StorageConfig {
+  return {
+    endpoint: value.STORAGE_ENDPOINT.replace(/\/$/, ""),
+    bucket: value.STORAGE_BUCKET,
+    accessKeyId: value.STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: value.STORAGE_SECRET_ACCESS_KEY,
+  };
+}
 
 export function readConfig(env: Record<string, string | undefined>): ServerConfig {
   const parsed = settings.safeParse(env);
@@ -34,6 +59,7 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
 
   const value = parsed.data;
   const database = new URL(value.DATABASE_URL);
+  const storage = new URL(value.STORAGE_ENDPOINT);
   const onThisComputer = value.APP_ENV === "local" || value.APP_ENV === "test";
   const problems: string[] = [];
 
@@ -43,6 +69,9 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
   if (onThisComputer) {
     if (!LOCAL_HOSTS.includes(database.hostname)) {
       problems.push(`DATABASE_URL must point to this computer when APP_ENV is ${value.APP_ENV}.`);
+    }
+    if (!LOCAL_HOSTS.includes(storage.hostname)) {
+      problems.push(`STORAGE_ENDPOINT must point to this computer when APP_ENV is ${value.APP_ENV}.`);
     }
     if (!value.FIREBASE_PROJECT_ID.startsWith("demo-")) {
       problems.push(`FIREBASE_PROJECT_ID must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
@@ -56,6 +85,9 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
       problems.push(`GOOGLE_CLOUD_PROJECT must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
     }
   } else {
+    if (storage.protocol !== "https:") {
+      problems.push(`STORAGE_ENDPOINT must start with https:// when APP_ENV is ${value.APP_ENV}.`);
+    }
     // With this set, Firebase accepts unsigned tokens: anyone could sign in as anyone.
     if (value.FIREBASE_AUTH_EMULATOR_HOST) {
       problems.push(`FIREBASE_AUTH_EMULATOR_HOST must not be set when APP_ENV is ${value.APP_ENV}.`);
@@ -76,6 +108,7 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
     appEnv: value.APP_ENV,
     databaseUrl: value.DATABASE_URL,
     firebaseProjectId: value.FIREBASE_PROJECT_ID,
+    storage: toStorageConfig(value),
   };
 }
 

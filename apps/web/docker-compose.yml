@@ -1,5 +1,5 @@
-# The local database. Start it with "npm run db:up".
-# It only listens on this computer, and the passwords are for local use only.
+# The local database and file storage. Start them with "npm run db:up".
+# They only listen on this computer, and the passwords are for local use only.
 services:
   postgres:
     image: postgres:17-alpine
@@ -18,5 +18,25 @@ services:
       timeout: 3s
       retries: 30
 
+  # Stands in for Cloudflare R2, which speaks the same language (S3).
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    command: >-
+      mini -dir=/data -bucket=arcurate -webdav=false -admin.ui=false
+      -s3.allowedOrigins=http://localhost:3000
+    environment:
+      AWS_ACCESS_KEY_ID: local_storage
+      AWS_SECRET_ACCESS_KEY: local_storage_only
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - arcurate-storage:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   arcurate-postgres:
+  arcurate-storage:

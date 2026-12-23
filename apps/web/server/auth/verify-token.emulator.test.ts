@@ -18,6 +18,11 @@ describe.skipIf(!enabled)("verifyToken with the Auth emulator", () => {
     vi.stubEnv("APP_ENV", "test");
     vi.stubEnv("DATABASE_URL", "postgresql://arcurate_app:unused@127.0.0.1:5432/unused");
     vi.stubEnv("FIREBASE_PROJECT_ID", projectId);
+    // Required settings that this test never uses.
+    vi.stubEnv("STORAGE_ENDPOINT", "http://127.0.0.1:8333");
+    vi.stubEnv("STORAGE_BUCKET", "unused");
+    vi.stubEnv("STORAGE_ACCESS_KEY_ID", "unused");
+    vi.stubEnv("STORAGE_SECRET_ACCESS_KEY", "unused");
     await auth.createUser({ uid: "token-user", email: "token@example.test", password: "password123", emailVerified: true });
   });
   afterAll(async () => {

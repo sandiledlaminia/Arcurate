@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readConfig } from "./config";
 
+const storage = {
+  STORAGE_ENDPOINT: "http://127.0.0.1:8333",
+  STORAGE_BUCKET: "arcurate",
+  STORAGE_ACCESS_KEY_ID: "key",
+  STORAGE_SECRET_ACCESS_KEY: "secret-key",
+};
 const local = {
+  ...storage,
   APP_ENV: "local",
   DATABASE_URL: "postgresql://arcurate_app:secret-password@127.0.0.1:5432/arcurate",
   FIREBASE_PROJECT_ID: "demo-arcurate",
@@ -9,6 +16,8 @@ const local = {
   FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
 };
 const hosted = {
+  ...storage,
+  STORAGE_ENDPOINT: "https://account.r2.cloudflarestorage.com",
   APP_ENV: "demo",
   DATABASE_URL: "postgresql://arcurate_app:secret-password@db.example.test/arcurate",
   FIREBASE_PROJECT_ID: "a-separate-demo",
@@ -21,13 +30,15 @@ describe("server settings", () => {
     expect(readConfig({ ...hosted, APP_ENV: "live" }).appEnv).toBe("live");
   });
 
-  it.each(["APP_ENV", "DATABASE_URL", "FIREBASE_PROJECT_ID"])("refuses to start without %s", (name) => {
+  it.each(["APP_ENV", "DATABASE_URL", "FIREBASE_PROJECT_ID", "STORAGE_ENDPOINT", "STORAGE_SECRET_ACCESS_KEY"])("refuses to start without %s", (name) => {
     expect(() => readConfig({ ...local, [name]: undefined })).toThrow(name);
   });
 
   it.each([
     ["the emulator setting outside local work", { ...hosted, FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099" }, "must not be set"],
     ["a remote database in local work", { ...local, DATABASE_URL: hosted.DATABASE_URL }, "this computer"],
+    ["remote storage in local work", { ...local, STORAGE_ENDPOINT: hosted.STORAGE_ENDPOINT }, "STORAGE_ENDPOINT"],
+    ["unencrypted storage in the demo", { ...hosted, STORAGE_ENDPOINT: "http://storage.example.test" }, "https://"],
     ["a real Firebase project in local work", { ...local, FIREBASE_PROJECT_ID: "ebox-d9faa" }, "demo-"],
     ["local work without the emulator", { ...local, FIREBASE_AUTH_EMULATOR_HOST: undefined }, "FIREBASE_AUTH_EMULATOR_HOST"],
     ["local work without the Firestore emulator", { ...local, FIRESTORE_EMULATOR_HOST: undefined }, "FIRESTORE_EMULATOR_HOST"],

@@ -4,7 +4,7 @@ const alias = { "@": import.meta.dirname };
 
 // Three groups of tests, because two of them need something running:
 // - unit:     nothing                       npm test
-// - db:       local PostgreSQL              npm run test:db
+// - db:       local database and storage    npm run test:db
 // - emulator: the Firebase emulators        npm run test:emulators
 export default defineConfig({
   test: {
@@ -31,6 +31,10 @@ export default defineConfig({
             FIREBASE_PROJECT_ID: "demo-arcurate",
             FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
             FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+            STORAGE_ENDPOINT: "http://127.0.0.1:8333",
+            STORAGE_BUCKET: "arcurate-test",
+            STORAGE_ACCESS_KEY_ID: "local_storage",
+            STORAGE_SECRET_ACCESS_KEY: "local_storage_only",
           },
         },
       },
