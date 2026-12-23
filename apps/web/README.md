@@ -150,22 +150,20 @@ localhost.
 
 ## Payroll estimates
 
-The monthly payroll preview uses the four-band table and ordinary E8,200
-rebate published in the [ERS PAYE guide](https://www.ers.org.sz/IncomeTax/Paye)
-(labelled 2013/14 by ERS), plus the
-[ENPF 2026 notice](https://enpf.co.sz/) wage ceiling of E4,300. The ERS
-calculator displays E215 ENPF but, in observed tests, does not subtract it
-from taxable pay; the guide says to deduct statutory ENPF. Payroll settings
+Payroll is calculated and saved on the server. Eswatini's rates, dates and
+sources are in [`domain/countries/eswatini.ts`](domain/countries/eswatini.ts),
+and each month uses the rates for that month. The ENPF ceiling is E4,300 in 2026
+and E4,600 in 2027. The employee and the employer each pay 5%, so the 2027
+maximum of E460 is E230 from each.
+
+The ERS calculator displays E215 ENPF but, in observed tests, does not subtract
+it from taxable pay; the guide says to deduct statutory ENPF. Payroll settings
 offer both treatments, defaulting to the guide. Allowable deductions must be
 explicitly marked on employee pay items.
 
 These are estimates, not complete statutory payroll: eligibility, contribution
-base, non-cash benefits, individual reliefs, other rates and effective dates
-need professional verification. Settings are not effective-dated; review them
-for every pay period. Old three-band example settings are replaced by the
-defaults when read; save the settings to persist the replacement. Finalized
-payroll is unchanged. The updated `firestore.rules` must be deployed before
-the new settings format or HR access will work against Firebase.
+base, non-cash benefits, individual reliefs and the PAYE start date need
+professional verification. See [phase 3](../../docs/phases/phase-3.md).
 
 ## Rules and indexes
 

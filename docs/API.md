@@ -122,8 +122,10 @@ nothing has been saved, `GET` returns the defaults.
 | `/settings/payroll` | Owner, payroll, HR | Owner, payroll, HR | `{ "settings" }`, which is `null` when the country has no payroll rules |
 
 Each save of the payroll settings adds a row, so earlier values stay on record.
-`PUT /settings/payroll` takes the flat form made by `serializePayrollSettings`.
-It returns 409 `payroll_unavailable` when the country has no payroll rules.
+`GET /settings/payroll` also returns `asOf`, the day the rates are for. Send it
+back with `PUT`: `{ "asOf", "settings" }`, where `settings` is the flat form made
+by `serializePayrollSettings`. Only values that differ from the official rates on
+that day count as the company's own. `PUT` returns 409 `payroll_unavailable` when the country has no payroll rules.
 
 ### Employees
 
@@ -143,6 +145,27 @@ and only with their own ID.
   means E 12,345.67.
 - Errors: 409 `email_taken`, 409 `too_many_pay_items` (the limit is 30), 409
   `setup_required`.
+
+### Payroll
+
+For the owner and payroll. A period is a month, such as `2027-01`.
+
+| Route | Send | Returns |
+| --- | --- | --- |
+| `GET /payroll/preview/{period}` | | Every figure for the month, without saving |
+| `POST /pay-runs` | `{ "period", "fingerprint", "confirmed": true }` | `{ "period", "alreadyFinalized" }` |
+| `GET /pay-runs/{period}/payslips` | | `{ "payslips": [...] }`, sorted by name |
+| `GET /pay-runs/{period}/payslips/{employeeId}` | | One payslip |
+| `GET /me/payslips` | | An employee's own payslips, newest first. Employees only |
+
+- The server calculates every figure. `fingerprint` comes from the preview and
+  proves which figures the person checked.
+- In the preview, `problem` says why the month cannot be finalised, or is `null`.
+  `changedRates` lists values the company set itself.
+- Finalising twice is safe. The second call saves nothing and returns
+  `"alreadyFinalized": true`.
+- Errors: 409 `figures_changed` (load the preview again), 409 `cannot_finalize`,
+  409 `payroll_unavailable`, 400 `invalid_period`.
 
 ## Adding a route
 

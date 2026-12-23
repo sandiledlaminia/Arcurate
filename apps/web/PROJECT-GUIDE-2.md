@@ -62,7 +62,7 @@ Arcurate is a multi-company HR and payroll web application. A company account ma
 
 ### Critical payroll safety statement
 
-`domain/payroll/exampleRates.ts` supplies editable ERS-based default rates and the 2026 ENPF ceiling. New payslips are marked as estimates; older example-rate payslips retain their warnings. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources. See the [payroll notes](README.md#payroll-estimates) for sources, limitations, and settings migration.
+`domain/countries/eswatini.ts` supplies editable ERS-based default rates and the 2026 ENPF ceiling. New payslips are marked as estimates; older example-rate payslips retain their warnings. This is not a validated Eswatini payroll system. Before real use, a qualified local payroll practitioner must verify the tax tables, provident-fund rules, payslip content, statutory reporting, and payment process against official current sources. See the [payroll notes](README.md#payroll-estimates) for sources, limitations, and settings migration.
 
 ### Current implementation at a glance
 

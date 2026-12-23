@@ -287,7 +287,7 @@ Worked example of graduated tax with the example bands (10% to E100,000, 20% to 
 
 Rounding happens **once, at the end of each calculation**, not at every step, so small errors don't accumulate.
 
-### 6.11 `domain/payroll/exampleRates.ts`
+### 6.11 `domain/countries/eswatini.ts`
 
 Defines the ERS-based default assumptions and 2026 ENPF ceiling. New payslips are marked as estimates, and old example-rate snapshots retain their warning. See the [payroll notes](README.md#payroll-estimates) for sources and limitations; saved company settings can override the defaults.
 

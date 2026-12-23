@@ -1,6 +1,6 @@
 # Migration plan: Firestore to PostgreSQL
 
-- **Status:** phase 2 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
+- **Status:** phase 3 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [phase 3](phases/phase-3.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
 - **Date:** 2026-12-23
 - **Branch:** `postgres-migration`
 - **Decision record:** [0001-postgresql.md](decisions/0001-postgresql.md)
@@ -31,9 +31,9 @@ Nothing here blocks phase 1. The "needed before" column says when each one does.
 
 | # | Question | My recommendation | Needed before |
 | --- | --- | --- | --- |
-| Q1 | The Settings page lets a company edit tax and provident fund rates. SAN-65 says companies must not edit statutory rates, but rule 10 says keep every screen as it is. Which wins? | Keep the form working while a country pack is **draft**, and make it read-only once the pack is **verified**. | Phase 3 |
-| Q2 | SAN-133 says only verified packs can finalise real payroll. Eswatini starts as draft, so nobody could finalise. Is that what you want? | Allow finalising with a draft pack in local and demo only, with the payslip marked as an estimate. Refuse it in live. | Phase 3 |
-| Q3 | The E4,300 ENPF ceiling in the code is for 2026 only, so January 2027 has no known value. The PAYE table is labelled 2013/14 with no exact start date. Can you get official figures and sources? | Until then, preview with the last known values and today's warning, but refuse to finalise a period with no rate. I will not guess a value. | Phase 3 |
+| Q1 | May companies edit tax and provident fund rates? | **Answered 2026-12-24: yes, every company may.** This differs from SAN-65. The preview names any value a company changed | Done |
+| Q2 | May payroll be finalised while the country's rates are still a draft? | **Answered 2026-12-24:** payroll can be finalised once deductions, allowances and working days have been checked, so the page now asks for that. Payslips say "estimate". Live payroll still waits for a verified pack, as SAN-133 requires | Done. Get the rates verified before going live |
+| Q3 | What are the ENPF ceiling for 2027 and the PAYE start date? | **Answered 2026-12-24:** the ceiling is E4,600. The E460 is the total: E230 from the employee and E230 from the employer. The PAYE table starts on 1 July. The year, 2013, comes from the guide's 2013/14 label and needs confirming with ERS | Done |
 | Q4 | Cloud Run needs a Google Cloud billing account, which normally means adding a card. R2 needs a subscription checkout, even for its free tier. Are you happy to do both? | Yes to both, with a $5 budget alert on Google Cloud. An alert warns you but does not stop charges. Local work needs neither. | R2: testing against a real bucket in phase 5. Cloud Run: phase 6 |
 | Q5 | Which Firebase project should the demo use for sign-in? Using `ebox-d9faa` would create demo users in the live project. | Create a second Firebase project on the free Spark plan, for the demo only. | Phase 6 |
 | Q6 | Is anything in live Firestore worth keeping, such as real companies, printed NFC tags or activated employees? | Assume no, because there are no clients. IDs will change, so existing NFC tags and activation links would stop working. | Phase 8 |
@@ -265,15 +265,14 @@ company use the HR features.
 - pay frequency and contribution labels
 - warning text, source links and money format
 
-**Eswatini pack.** It uses the existing values from
-[`exampleRates.ts`](../apps/web/lib/payroll/exampleRates.ts) unchanged and is
-marked **draft**. The current engine tests must give identical results.
+**Eswatini pack.** [`eswatini.ts`](../apps/web/domain/countries/eswatini.ts) is
+marked **draft**. The engine tests give the same results as before.
 
-| Value in the code today | Source named in the code or README | What is missing |
+| Value | Source | Still to confirm |
 | --- | --- | --- |
-| PAYE bands 20%, 25%, 30%, 33% and E8,200 rebate | ERS PAYE guide, labelled 2013/14 | Exact start date, and proof it still applies |
-| ENPF 5% employee and 5% employer | ENPF 2026 notice | Confirmation of the rates and the pay they apply to |
-| ENPF ceiling E4,300 a month | ENPF 2026 notice | Values from January 2027 |
+| PAYE bands 20%, 25%, 30%, 33% and E8,200 rebate, from 2013-07-01 | ERS PAYE guide, labelled 2013/14 | The start year. People over 60 may get a higher rebate, which is not supported |
+| ENPF 5% employee and 5% employer | ENPF notice: E460 at a ceiling of E4,600, shown as 230:230 | Which pay it applies to |
+| ENPF monthly ceiling: 2025 E4,000, 2026 E4,300, 2027 E4,600, 2028 E4,900, 2029 E5,200 | ENPF notice, Legal Notice No. 5 of 2025 | Values from January 2030 |
 
 **Rates live in code, not in a table.** Each change is then reviewed, tested and
 recorded in Git. Every pay run also saves a full copy of the rates it used, so
@@ -314,8 +313,7 @@ email, seeing only their own records unless noted.
 | `PATCH /employees/{id}` | O P H | Email and status |
 | `POST /employees/{id}/pay-items` | O P H | Add a pay item |
 | `DELETE /employees/{id}/pay-items/{itemId}` | O P H | End a pay item |
-| `POST /payroll/preview` | O P | Calculate without saving |
-| `GET /pay-runs/{period}` | O P | Check whether a month was run |
+| `GET /payroll/preview/{period}` | O P | Calculate without saving, and say whether the month was run |
 | `POST /pay-runs` | O P | Finalise a month |
 | `GET /pay-runs/{period}/payslips` | O P | Payslips in a run |
 | `GET /pay-runs/{period}/payslips/{employeeId}` | O P | One payslip |
@@ -409,7 +407,7 @@ nobody gains or loses access.
 | C1 | A user can no longer link themselves to any company ID | It gave no access without a membership, but it should not be possible |
 | C2 | One sign-in cannot create a second company | The app never supported it, and it left unreachable companies behind |
 | C3 | Staff can no longer list all members | No screen uses it |
-| C4 | Statutory rates may become read-only when a pack is verified | SAN-65, if you agree with Q1 |
+| C4 | No change: companies may still edit rates | Your answer to Q1 |
 | C5 | Employees have no route to read their own clock records | No web or mobile screen reads them today. Easy to add with a screen |
 | C6 | The browser cannot send payroll figures | Rule 9 and SAN-66 |
 | C7 | Nobody can add a payslip to a finished run | The current rules allow it, which weakens "finalised" |
@@ -428,6 +426,11 @@ Screens keep their look and wording except for the following.
 | Attendance days use the company's time zone. Eswatini is unaffected | Rule 7 |
 | Money shows the company's currency. Eswatini still shows `E 1,234.00` | Rules 6 and 7 |
 | Finalising asks for a review if data changed after the preview | The saved figures must match what was approved |
+| Finalising needs a tick to confirm that deductions, allowances and working days were checked | Your answer to Q2 |
+| Payroll is refused if an employee's deductions are higher than their pay, or if a month has no official rate | Neither can be paid correctly |
+| The ENPF ceiling changes by itself each January. A value the company changed itself is kept | Your answers to Q1 and Q3 |
+| HR can no longer see the payroll preview. HR never could finalise, and the page showed an error | It follows `canRunPayroll` in the old rules |
+| The PDF shows the first 8 characters of the employee's ID | New IDs are too long for the box |
 | The limit of 400 employees per run goes away | It was a Firestore limit |
 | Duplicate work emails are refused by the database | Today only the browser checks, so two people could both succeed |
 | Copying an activation link no longer mentions "older payslips prepared" | That repair is no longer needed |
