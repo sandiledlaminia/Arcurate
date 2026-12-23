@@ -16,7 +16,7 @@ Run these from `apps/web`:
 ```bash
 npm install
 cp .env.example .env.local   # settings; the example values work as they are
-npm run db:up                # start PostgreSQL
+npm run db:up                # start PostgreSQL and file storage
 npm run db:migrate           # create the tables
 ```
 
@@ -47,18 +47,18 @@ The `inactive@` accounts belong to people who have left, so the portal refuses
 them. You can also sign up with any made-up email. The emulator does not send
 real email: the verification link is printed in the `npm run emulators` window.
 
-> **After phase 4**, every screen uses the new API. Photos, logos and leave
-> documents return in phase 5. Until then, adding one shows a message and saves
-> nothing.
+> **After phase 5**, every screen works, including photos, logos and leave
+> documents.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `npm run db:up` / `npm run db:down` | Start or stop PostgreSQL. Your data is kept |
+| `npm run db:up` / `npm run db:down` | Start or stop PostgreSQL and file storage. Your data is kept |
 | `npm run db:generate` | Write a migration after you change `server/db/schema.ts` |
 | `npm run db:migrate` | Apply new migrations |
 | `npm run db:seed` | Add the made-up companies and users |
+| `npm run storage:check` | Test file storage with a tiny made-up file. See [R2 setup](R2-SETUP.md) |
 | `npm run emulators` | Start the Firebase emulators |
 | `npm test` | Unit tests. Needs nothing running |
 | `npm run test:db` | Database and API tests. Needs `db:up`. Uses its own database, so your local data is safe |
@@ -81,4 +81,7 @@ uses it.
 | `Arcurate did not start` | Read the lines below it. They name the setting to fix |
 | `Firebase project "..." does not match APP_ENV "local"` | `.env.local` has settings from a real project. Copy the values from `.env.example` again |
 | `ECONNREFUSED 127.0.0.1:5432` | Run `npm run db:up` |
+| `Missing or invalid settings: STORAGE_...` | Copy the `STORAGE_` lines from `.env.example` into `.env.local` |
+| `File storage is not answering` or `The upload did not finish` | Run `npm run db:up`, and open the app at `http://localhost:3000`. Storage refuses other addresses |
+| Login or sign-up does nothing | Start `npm run emulators`, then run `npm run db:seed` |
 | `Could not create the sign-in users` | Start `npm run emulators` first |

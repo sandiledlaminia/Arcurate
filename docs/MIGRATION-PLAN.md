@@ -1,6 +1,6 @@
 # Migration plan: Firestore to PostgreSQL
 
-- **Status:** phase 4 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [phase 3](phases/phase-3.md), [phase 4](phases/phase-4.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
+- **Status:** phase 5 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [phase 3](phases/phase-3.md), [phase 4](phases/phase-4.md), [phase 5](phases/phase-5.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
 - **Date:** 2026-12-23
 - **Branch:** `postgres-migration`
 - **Decision record:** [0001-postgresql.md](decisions/0001-postgresql.md)
@@ -334,7 +334,7 @@ email, seeing only their own records unless noted.
 | `GET /me/timesheets`, `PUT /me/timesheets/{day}` | E | Own hours |
 | `POST /files` | By purpose, see section 8 | Get a short-lived upload link |
 | `POST /files/{id}/complete` | The uploader | Server checks the real size and type |
-| `GET /files/{id}/link` | By purpose, see section 8 | Get a short-lived download link |
+| `GET /files/{id}/link` | O H, or the requester | Get a short-lived link to a leave document |
 | `GET /holidays?country=&year=` | Public, as today | Public holidays |
 
 The old `/api/attendance` and `/api/holidays` routes stay until phase 8, because
@@ -436,8 +436,8 @@ Screens keep their look and wording except for the following.
 | Copying an activation link no longer mentions "older payslips prepared" | That repair is no longer needed |
 | Very long names and job titles are refused (over 200 characters) | Some fields have no limit today |
 | The country chosen at set-up fixes the company's currency. Changing the country in Settings later only changes the public holidays | Saved salaries are in that currency |
-| Photo and logo uploads show a clear message and save nothing until phase 5 | File storage moves then. Uploads already failed before |
-| Leave documents show a clear message and the request is not sent until phase 5 | File storage moves then. Sending without the document could mislead HR |
+| An employee is saved before their photo. If the photo fails, the page says so and saving again retries only the photo | A photo must belong to an employee in the database |
+| The server checks how a file really starts, so a renamed file is refused | Before, only the name was checked |
 | The notifications page lists the latest 200 requests, not every one | It reloads every minute, so it must stay small |
 | If two people review the same item, the second is told it was already reviewed | Before, the database refused with a technical message |
 | Door tag links made by the old app do not work | Companies and tags have new IDs. Write the new link to each tag |
@@ -530,6 +530,10 @@ Flutter tests were not run.
 | Removing a pay item marks it as ended | The app's database user cannot delete anything, and payroll history needs it |
 | Email interface with a log-only version | No screen sends email today, so Resend is connected when one does |
 | The attendance summary fetches public holidays after the database work ends | A slow holiday website cannot hold up the database. If it fails, the page says so and does not guess |
+| SeaweedFS stands in for R2 locally | Free, maintained, and speaks the same language as R2. MinIO no longer publishes an image |
+| `aws4fetch` signs the links | Tiny and named in Cloudflare's guides. Amazon's own library is far larger |
+| Photo and logo links come with the employee or company | Showing a list needs no extra request for each photo |
+| Daily upload limits: 20 leave documents, 500 photos and 50 logos for each person | Nobody can fill the storage and run up a bill |
 | No push notifications | Neither app has Firebase Cloud Messaging code today |
 | Payroll uses the terms in force on the last day of the month. If there are none, it uses the earliest | Matches today's results, because current screens cannot change salary |
 

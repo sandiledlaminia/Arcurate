@@ -13,9 +13,8 @@ Existing users can follow the login link; the login page also links to signup.
 ## Firebase
 
 Local development uses the Firebase emulators and cannot reach the live project.
-`NEXT_PUBLIC_APP_ENV` decides which one the browser uses. Storage has no local
-emulator set up, so photo and attachment uploads fail locally until phase 5 of
-the [migration plan](../../docs/MIGRATION-PLAN.md).
+`NEXT_PUBLIC_APP_ENV` decides which one the browser uses. Uploaded files
+go to a local storage server, which `npm run db:up` starts../../docs/MIGRATION-PLAN.md).
 
 New company owners complete setup after signup by choosing a company color,
 corner style, and SADC country. The country controls public holidays, not

@@ -83,7 +83,7 @@ Who is signed in. Any linked user may call it.
 - `employee` is `null` for every other role.
 - While `company.status` is `setup`, the country, currency, time zone and
   language may be `null`.
-- `logoUrl` is `null` until file storage arrives in phase 5.
+- `logoUrl` is a private link that lasts up to two hours, or `null`. Do not store it.
 
 ### Sign-up and activation
 
@@ -175,14 +175,17 @@ Dates are days, such as `2027-03-01`. A request is `pending`, `approved` or
 | Route | Who | Send | Returns |
 | --- | --- | --- | --- |
 | `GET /me/leave-requests` | Employee | | `{ "leaveRequests": [...] }`, their own, newest first |
-| `POST /me/leave-requests` | Employee | `{ "leaveType", "startDate", "endDate", "reason" }` | The request |
+| `POST /me/leave-requests` | Employee | `{ "leaveType", "startDate", "endDate", "reason" }`, and `"attachmentFileId"` if there is a document | The request |
 | `GET /leave-requests` | Owner, HR | | `{ "leaveRequests": [...] }`, everyone's, newest first |
 | `POST /leave-requests/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"declined"` | `{ "id", "status" }` |
 | `GET /leave-notifications` | Owner, HR | | `{ "enabled", "notifications": [...] }`, the latest 200, each with `read` |
 | `PUT /leave-notifications/{id}/read` | Owner, HR | | `{ "id", "read" }`. The ID is the leave request's |
 
 - `leaveType` is `annual`, `sick` or `other`.
-- Errors: 409 `leave_type_unavailable`, 409 `already_reviewed`.
+- `attachment` is `{ "id", "name" }` or `null`. See [Files](#files) to upload or
+  download one.
+- Errors: 409 `leave_type_unavailable`, 409 `already_reviewed`, 409
+  `attachment_unavailable`.
 
 ### Calendar
 
@@ -223,6 +226,34 @@ A day is a calendar day in the company's time zone. Times are in UTC.
   filled in first. Otherwise it is `null`.
 - Errors: 403 `tag_not_allowed`, 409 `clock_refused`, 409 `request_id_used`,
   409 `already_reviewed`, 400 `invalid_day`, 503 `holidays_unavailable`.
+
+### Files
+
+| Route | Who | Send | Returns |
+| --- | --- | --- | --- |
+| `POST /files` | Depends on `purpose` | `{ "purpose", "name", "contentType", "sizeBytes" }` | `{ "id", "upload": { "url", "headers" } }` |
+| `POST /files/{id}/complete` | The uploader | | `{ "id" }` |
+| `GET /files/{id}/link` | Owner, HR, or who sent the request | | `{ "url" }`, which works for one minute |
+
+| `purpose` | Who | Allowed |
+| --- | --- | --- |
+| `profile_photo` | Owner, payroll, HR. Also send `employeeId` | JPEG, PNG, GIF or WebP up to 5 MB |
+| `company_logo` | Owner | JPEG, PNG or WebP up to 2 MB |
+| `leave_attachment` | Employee | PDF, JPEG or PNG up to 5 MB |
+
+To upload a file:
+
+1. Call `POST /files`.
+2. Send the file to `upload.url` with `PUT` and exactly `upload.headers`, within
+   five minutes. Do not send the sign-in token there.
+3. Call `complete`. A photo or logo is in use from this moment. For a leave
+   document, send the `id` as `attachmentFileId` with the request.
+
+- Photos appear as `photoUrl` on employees. Like `logoUrl`, it is a private link
+  that expires.
+- Errors: 400 `invalid_file` (the content is not an allowed type), 409
+  `not_uploaded`, 409 `file_changed`, 409 `too_many_uploads`, 503
+  `storage_unavailable`.
 
 ## Adding a route
 
