@@ -7,8 +7,9 @@ import { summarizeAttendance, type AttendanceDaySummary } from "../../domain/att
 import type { Actor } from "../../domain/permissions/permissions";
 import { loadPublicHolidays } from "../calendar/holidays";
 import { getAttendance, getCalendar } from "../companies/settings";
-import { attendanceRecords, calendarEvents, employees, leaveRequests, timesheets } from "../db/schema";
+import { attendanceRecords, calendarEvents, employees, files, leaveRequests, timesheets } from "../db/schema";
 import type { Transaction } from "../db/transaction";
+import { imageColumns, imageUrl } from "../files/files";
 import { getTimeZone } from "./attendance";
 
 export async function readDay(tx: Transaction, actor: Actor, day: string) {
@@ -19,8 +20,9 @@ export async function readDay(tx: Transaction, actor: Actor, day: string) {
     schedule: await getAttendance(tx, actor),
     countryCode: (await getCalendar(tx, actor)).countryCode,
     people: await tx
-      .select({ id: employees.id, fullName: employees.fullName })
+      .select({ id: employees.id, fullName: employees.fullName, photo: imageColumns })
       .from(employees)
+      .leftJoin(files, and(eq(files.companyId, employees.companyId), eq(files.id, employees.photoFileId)))
       .where(and(eq(employees.companyId, companyId), eq(employees.status, "active"), lte(employees.startDate, day)))
       .orderBy(asc(employees.fullName), asc(employees.id)),
     clocks: await tx
@@ -65,7 +67,7 @@ export async function summarizeDay(facts: Awaited<ReturnType<typeof readDay>>): 
 
   return {
     missing: null,
-    rows: facts.people.map((person) => {
+    rows: await Promise.all(facts.people.map(async (person) => {
       const record = clocks.get(person.id);
       const rejected = record?.reviewStatus === "rejected";
       const { statuses, overtimeMinutes } = summarizeAttendance({
@@ -77,7 +79,7 @@ export async function summarizeDay(facts: Awaited<ReturnType<typeof readDay>>): 
       return {
         employeeId: person.id,
         fullName: person.fullName,
-        photoUrl: null, // photos arrive with file storage in phase 5
+        photoUrl: await imageUrl(person.photo),
         checkInAt: record?.checkInAt.toISOString() ?? null,
         checkOutAt: record?.checkOutAt?.toISOString() ?? null,
         rejected,
@@ -85,6 +87,6 @@ export async function summarizeDay(facts: Awaited<ReturnType<typeof readDay>>): 
         overtimeMinutes,
         statuses,
       };
-    }),
+    })),
   };
 }

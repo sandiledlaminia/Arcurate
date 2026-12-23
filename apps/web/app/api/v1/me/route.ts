@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Me } from "@/domain/companies/me";
 import { apiRoute } from "@/server/api/route";
+import { getLogoUrl } from "@/server/companies/companies";
 import { companies } from "@/server/db/schema";
 import { getEmployee } from "@/server/employees/employees";
 
@@ -24,7 +25,7 @@ export const GET = apiRoute({ permission: "any" }, async ({ tx, actor }): Promis
     uid: actor.uid,
     email: actor.email,
     role: actor.role,
-    company: { ...company, logoUrl: null }, // logos arrive in phase 5
+    company: { ...company, logoUrl: await getLogoUrl(tx, actor) },
     employee: employee && { id: employee.id, fullName: employee.fullName, jobTitle: employee.jobTitle },
   };
 });

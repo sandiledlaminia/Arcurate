@@ -6,6 +6,7 @@ import { Card, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { downloadAttachment } from "@/lib/upload";
 
 const leaveTypeLabels: Record<LeaveType, string> = {
   annual: "Annual leave",
@@ -33,6 +34,7 @@ export default function LeavePage() {
   const { data, error: loadError, isPending: loading } =
     useApiQuery<{ leaveRequests: LeaveRequest[] }>("/leave-requests", EVERY_MINUTE);
   const refreshApiData = useRefreshApiData();
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState("");
   const requests = data?.leaveRequests ?? [];
@@ -53,6 +55,18 @@ export default function LeavePage() {
       await refreshApiData("/leave-requests");
       void refreshApiData("/leave-notifications");
       setSavingId(null);
+    }
+  }
+
+  async function handleDownload(id: string) {
+    setReviewError("");
+    setDownloadingId(id);
+    try {
+      await downloadAttachment(id);
+    } catch (err) {
+      setReviewError(errorMessage(err, "Could not download the attachment."));
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -99,6 +113,23 @@ export default function LeavePage() {
               </span>
             </div>
             <p className="mt-4 whitespace-pre-wrap text-sm">{request.reason}</p>
+            {request.attachment && (
+              <button
+                type="button"
+                className="mt-3 text-sm font-medium underline"
+                disabled={downloadingId !== null}
+                onClick={() => handleDownload(request.attachment!.id)}
+              >
+                {downloadingId === request.attachment.id
+                  ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
+                      Downloading...
+                    </span>
+                  )
+                  : `Download attachment: ${request.attachment.name}`}
+              </button>
+            )}
             {request.status === "pending" && (
               <div className="mt-5 flex flex-wrap gap-2">
                 <button

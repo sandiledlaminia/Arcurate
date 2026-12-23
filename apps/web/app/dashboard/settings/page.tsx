@@ -28,6 +28,7 @@ import {
   useSettingsForm,
 } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { findProblem, uploadFile } from "@/lib/upload";
 import { SADC_COUNTRIES } from "@/lib/holidays";
 
 type SavedProfile = CompanyProfile & { id: string; logoUrl: string | null };
@@ -226,16 +227,11 @@ export default function SettingsPage() {
 
   async function sendProfile(value: SavedProfile) {
     if (logoFile) {
-      if (logoFile.size > 2 * 1024 * 1024) {
-        throw new Error("The company logo must be 2 MB or smaller.");
-      }
-      if (!["image/jpeg", "image/png", "image/webp"].includes(logoFile.type)) {
-        throw new Error("Upload a JPG, PNG, or WebP company logo.");
-      }
-      // File storage moves to the new system in phase 5.
-      throw new Error(
-        "The company logo could not be uploaded, so the profile was not saved. Logo uploads are not available yet. Remove the logo file to save the other details."
-      );
+      const problem = findProblem("company_logo", logoFile);
+      if (problem) throw new Error(problem);
+      await uploadFile("company_logo", logoFile);
+      setLogoFile(null);
+      setLogoPreview("");
     }
     const saved = await api<SavedProfile>("/company", "PATCH", {
       name: value.name,
@@ -243,7 +239,7 @@ export default function SettingsPage() {
       contactPhone: value.contactPhone,
       address: value.address,
     });
-    void refreshApiData("/me"); // the sidebar shows the company name
+    void refreshApiData("/me"); // the sidebar shows the company name, and payslips the logo
     return saved;
   }
 

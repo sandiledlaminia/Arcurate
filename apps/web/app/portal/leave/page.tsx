@@ -7,7 +7,7 @@ import { Card, Field, buttonPrimary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
-import { validateLeaveAttachment } from "@/lib/leave-attachments";
+import { downloadAttachment, findProblem, uploadFile } from "@/lib/upload";
 
 const leaveTypeLabels: Record<LeaveType, string> = {
   annual: "Annual leave",
@@ -48,6 +48,7 @@ export default function EmployeeLeavePage() {
   const [chosenType, setLeaveType] = useState<LeaveType>("annual");
   const [reason, setReason] = useState("");
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -78,29 +79,35 @@ export default function EmployeeLeavePage() {
       setError("Enter a reason for your request.");
       return;
     }
-    if (attachmentFile) {
-      const attachmentError = validateLeaveAttachment(attachmentFile);
-      if (attachmentError) {
-        setError(attachmentError);
-        return;
-      }
-      setError("The document could not be uploaded, so the request was not sent. Document uploads are not available yet. Remove the file to send the request without it.");
-      return;
-    }
 
     setSaving(true);
     try {
-      await api("/me/leave-requests", "POST", { leaveType, startDate, endDate, reason });
+      const attachmentFileId = attachmentFile ? await uploadFile("leave_attachment", attachmentFile) : undefined;
+      await api("/me/leave-requests", "POST", { leaveType, startDate, endDate, reason, attachmentFileId });
       setStartDate("");
       setEndDate("");
       setLeaveType("annual");
       setReason("");
+      setAttachmentFile(null);
+      if (attachmentInput.current) attachmentInput.current.value = "";
       void refreshApiData("/me/leave-requests");
       setMessage("Your leave request was sent for review.");
     } catch (err) {
       setError(errorMessage(err, "Could not submit the leave request."));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDownload(id: string) {
+    setError("");
+    setDownloadingId(id);
+    try {
+      await downloadAttachment(id);
+    } catch (err) {
+      setError(errorMessage(err, "Could not download the attachment."));
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -166,7 +173,7 @@ export default function EmployeeLeavePage() {
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null;
                 const attachmentError = file
-                  ? validateLeaveAttachment(file)
+                  ? findProblem("leave_attachment", file)
                   : null;
                 if (attachmentError) {
                   setError(attachmentError);
@@ -243,6 +250,23 @@ export default function EmployeeLeavePage() {
                 </span>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm">{request.reason}</p>
+              {request.attachment && (
+                <button
+                  type="button"
+                  className="mt-3 text-sm font-medium underline"
+                  disabled={downloadingId !== null}
+                  onClick={() => handleDownload(request.attachment!.id)}
+                >
+                  {downloadingId === request.attachment.id
+                    ? (
+                      <span className="inline-flex items-center gap-2">
+                        <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
+                        Downloading...
+                      </span>
+                    )
+                    : `Download attachment: ${request.attachment.name}`}
+                </button>
+              )}
             </Card>
           ))}
         </div>

@@ -11,6 +11,7 @@ import type { Employee } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
 import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { findProblem, uploadFile } from "@/lib/upload";
 
 const NO_EMPLOYEES: Employee[] = [];
 
@@ -57,6 +58,9 @@ export default function EmployeesPage() {
   const [salary, setSalary] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  // Set when the employee was saved but the photo was not, so that saving again
+  // does not add the person twice.
+  const [savedEmployee, setSavedEmployee] = useState<Employee | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -72,14 +76,9 @@ export default function EmployeesPage() {
 
   function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0] ?? null;
-    const supportedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-    if (file && !supportedTypes.includes(file.type)) {
-      setError("Choose a JPEG, PNG, GIF, or WebP image.");
-      event.currentTarget.value = "";
-      return;
-    }
-    if (file && file.size > 5 * 1024 * 1024) {
-      setError("Profile photos must be 5 MB or smaller.");
+    const problem = file && findProblem("profile_photo", file);
+    if (problem) {
+      setError(problem);
       event.currentTarget.value = "";
       return;
     }
@@ -99,17 +98,13 @@ export default function EmployeesPage() {
       setError("Enter a valid salary.");
       return;
     }
-    if (photoFile) {
-      // File storage moves to the new system in phase 5.
-      setError(
-        "The profile photo could not be uploaded, so the employee was not saved. Photo uploads are not available yet. Remove the photo to save without it."
-      );
-      return;
-    }
 
     setSaving(true);
+    // Work emails are unique, so the same email means the same person.
+    const isRetry = savedEmployee?.email?.toLowerCase() === email.trim().toLowerCase();
+    let employee = isRetry ? savedEmployee : null;
     try {
-      const employee = await api<Employee>("/employees", "POST", {
+      employee ??= await api<Employee>("/employees", "POST", {
         fullName,
         email,
         idNumber,
@@ -117,7 +112,13 @@ export default function EmployeesPage() {
         startDate,
         basicSalaryMinor,
       });
-      await refreshApiData("/employees");
+      setSavedEmployee(employee);
+      // A photo needs an employee to belong to, so it comes second.
+      if (photoFile) await uploadFile("profile_photo", photoFile, employee.id);
+      setSavedEmployee(null);
+      setPhotoFile(null);
+      setPhotoPreviewUrl(null);
+      if (photoInputRef.current) photoInputRef.current.value = "";
       setFullName("");
       setEmail("");
       setIdNumber("");
@@ -127,8 +128,12 @@ export default function EmployeesPage() {
       setShowForm(false);
       setSelectedId(employee.id);
     } catch (err) {
-      setError(errorMessage(err, "Could not add employee."));
+      const reason = errorMessage(err, "Could not add employee.");
+      setError(employee
+        ? `The employee was saved, but the photo was not. ${reason} Save again to retry the photo, or remove it first to finish without it.`
+        : reason);
     } finally {
+      await refreshApiData("/employees");
       setSaving(false);
     }
   }

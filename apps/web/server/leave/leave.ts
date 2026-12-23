@@ -4,8 +4,9 @@ import { isLeaveTypeEnabled, type LeaveRequest, type NewLeaveRequest } from "../
 import type { LeaveNotifications } from "../../domain/leave/notifications";
 import type { Actor } from "../../domain/permissions/permissions";
 import { getLeaveTypes, getNotifications } from "../companies/settings";
-import { employees, leaveNotificationReads, leaveRequests } from "../db/schema";
+import { employees, files, leaveNotificationReads, leaveRequests } from "../db/schema";
 import type { Transaction } from "../db/transaction";
+import { claimAttachment } from "../files/files";
 
 export const LEAVE_NOT_FOUND = "Leave request not found.";
 const MAX_NOTIFICATIONS = 200;
@@ -25,8 +26,9 @@ const columns = {
 // Newest first. Pass an employee's ID for theirs only.
 async function readLeave(tx: Transaction, actor: Actor, employeeId?: string): Promise<LeaveRequest[]> {
   const rows = await tx
-    .select(columns)
+    .select({ ...columns, attachment: { id: files.id, name: files.originalName } })
     .from(leaveRequests)
+    .leftJoin(files, and(eq(files.companyId, leaveRequests.companyId), eq(files.id, leaveRequests.attachmentFileId)))
     .where(and(
       eq(leaveRequests.companyId, actor.companyId),
       employeeId ? eq(leaveRequests.employeeId, employeeId) : undefined
@@ -53,6 +55,7 @@ export async function requestLeave(tx: Transaction, actor: Actor, input: NewLeav
     );
   }
   const employeeId = actor.employeeId!;
+  const attachment = input.attachmentFileId ? await claimAttachment(tx, actor, input.attachmentFileId) : null;
   const [employee] = await tx
     .select({ fullName: employees.fullName })
     .from(employees)
@@ -63,7 +66,7 @@ export async function requestLeave(tx: Transaction, actor: Actor, input: NewLeav
       companyId: actor.companyId, employeeId, employeeName: employee.fullName, requestedBy: actor.uid, ...input,
     })
     .returning(columns);
-  return { ...created, createdAt: created.createdAt.toISOString() };
+  return { ...created, createdAt: created.createdAt.toISOString(), attachment };
 }
 
 // Only a pending request can be decided. If two reviewers answer at the same

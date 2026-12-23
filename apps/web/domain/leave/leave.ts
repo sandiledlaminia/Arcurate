@@ -12,6 +12,7 @@ export const newLeaveRequestSchema = z
     startDate: z.iso.date("Choose a valid date range."),
     endDate: z.iso.date("Choose a valid date range."),
     reason: z.string().trim().min(1, "Enter a reason for your request.").max(1000, "Use 1,000 characters or fewer."),
+    attachmentFileId: z.uuid().optional(), // an uploaded document
   })
   .refine((request) => request.startDate <= request.endDate, "Choose a valid date range.");
 export type NewLeaveRequest = z.infer<typeof newLeaveRequestSchema>;
@@ -36,4 +37,5 @@ export type LeaveRequest = {
   reason: string;
   status: LeaveStatus;
   createdAt: string;
+  attachment: { id: string; name: string } | null;
 };

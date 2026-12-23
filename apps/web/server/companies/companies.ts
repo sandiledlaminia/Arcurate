@@ -5,8 +5,9 @@ import { DEFAULT_CALENDAR_SETTINGS } from "../../domain/companies/settings";
 import { findCountry } from "../../domain/countries/countries";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
-import { companies } from "../db/schema";
+import { companies, files } from "../db/schema";
 import type { Transaction } from "../db/transaction";
+import { imageColumns, imageUrl } from "../files/files";
 import { saveAppearance, saveCalendar } from "./settings";
 
 const profileColumns = {
@@ -17,9 +18,18 @@ const profileColumns = {
   address: companies.address,
 };
 
+export async function getLogoUrl(tx: Transaction, actor: Actor): Promise<string | null> {
+  const [logo] = await tx
+    .select(imageColumns)
+    .from(companies)
+    .innerJoin(files, and(eq(files.companyId, companies.id), eq(files.id, companies.logoFileId)))
+    .where(eq(companies.id, actor.companyId));
+  return imageUrl(logo ?? null);
+}
+
 export async function getCompany(tx: Transaction, actor: Actor) {
   const [company] = await tx.select(profileColumns).from(companies).where(eq(companies.id, actor.companyId));
-  return { ...company, logoUrl: null }; // logos arrive with file storage in phase 5
+  return { ...company, logoUrl: await getLogoUrl(tx, actor) };
 }
 
 export async function updateCompany(tx: Transaction, actor: Actor, profile: CompanyProfile) {

@@ -19,8 +19,9 @@ export function useApiQuery<T>(path: string | null, pollEvery?: number) {
   });
 }
 
+// Reloaded now and then because the link to the company logo expires.
 export function useMe() {
-  return useApiQuery<Me>("/me");
+  return useApiQuery<Me>("/me", 30 * EVERY_MINUTE);
 }
 
 // Replaces stored data after a save, so every screen shows the new value.

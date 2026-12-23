@@ -10,8 +10,9 @@ import { termsOn } from "../../domain/employees/terms";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import { brokeUniqueRule } from "../db/errors";
-import { companies, employees, employmentTerms, payItems } from "../db/schema";
+import { companies, employees, employmentTerms, files, payItems } from "../db/schema";
 import type { Transaction } from "../db/transaction";
+import { imageColumns, imageUrl } from "../files/files";
 
 export const EMPLOYEE_NOT_FOUND = "Employee not found.";
 
@@ -24,8 +25,9 @@ const emailTaken = () =>
 export async function loadPeople(tx: Transaction, actor: Actor, day: string, id?: string) {
   const { companyId } = actor;
   const people = await tx
-    .select()
+    .select({ person: employees, photo: imageColumns })
     .from(employees)
+    .leftJoin(files, and(eq(files.companyId, employees.companyId), eq(files.id, employees.photoFileId)))
     .where(and(eq(employees.companyId, companyId), id ? eq(employees.id, id) : undefined))
     .orderBy(asc(employees.fullName), asc(employees.id));
   const terms = await tx
@@ -45,16 +47,16 @@ export async function loadPeople(tx: Transaction, actor: Actor, day: string, id?
   const termsByEmployee = Map.groupBy(terms, (entry) => entry.employeeId);
   const itemsByEmployee = Map.groupBy(items, (item) => item.employeeId);
 
-  return people.map((person) => {
+  return people.map(({ person, photo }) => {
     const current = termsOn(termsByEmployee.get(person.id) ?? [], day);
     if (!current) throw new Error("An employee has no employment terms.");
-    return { person, terms: current, items: itemsByEmployee.get(person.id) ?? [] };
+    return { person, photo, terms: current, items: itemsByEmployee.get(person.id) ?? [] };
   });
 }
 
 async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promise<Employee[]> {
   const people = await loadPeople(tx, actor, new Date().toISOString().slice(0, 10), id);
-  return people.map(({ person, terms, items }) => ({
+  return Promise.all(people.map(async ({ person, photo, terms, items }) => ({
     id: person.id,
     fullName: person.fullName,
     email: person.email,
@@ -64,7 +66,7 @@ async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promis
     status: person.status,
     basicSalaryMinor: terms.basicSalaryMinor,
     currency: terms.currency,
-    photoUrl: null, // photos arrive with file storage in phase 5
+    photoUrl: await imageUrl(photo),
     payItems: items.map((item) => ({
       id: item.id,
       name: item.name,
@@ -73,7 +75,7 @@ async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promis
       reducesTaxable: item.reducesTaxable,
       amountMinor: item.amountMinor,
     })),
-  }));
+  })));
 }
 
 export function listEmployees(tx: Transaction, actor: Actor) {
