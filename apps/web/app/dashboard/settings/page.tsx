@@ -13,6 +13,8 @@ import { useSession } from "@/components/Providers";
 import ThemeToggle from "@/components/ThemeToggle";
 import type { CompanyProfile } from "@/domain/companies/company";
 import type { CalendarSettings } from "@/domain/companies/settings";
+import { findPayrollPack } from "@/domain/countries/packs";
+import { currencySymbol } from "@/domain/money/money";
 import {
   serializePayrollSettings,
   validatePayrollSettings,
@@ -30,7 +32,11 @@ import { SADC_COUNTRIES } from "@/lib/holidays";
 
 type SavedProfile = CompanyProfile & { id: string; logoUrl: string | null };
 
+// "asOf" is the day the rates are for.
+type PayrollReply = { asOf: string; settings: PayrollSettings | null };
+
 type PayrollDraft = {
+  asOf: string;
   firstBracketLimit: string;
   firstBracketRate: string;
   secondBracketLimit: string;
@@ -47,7 +53,7 @@ type PayrollDraft = {
   contributionReducesTaxable: boolean;
 };
 
-function settingsToDraft(settings: PayrollSettings): PayrollDraft {
+function settingsToDraft(settings: PayrollSettings, asOf: string): PayrollDraft {
   const [first, second, third, top] = settings.paye.brackets;
   if (!first || !second || !third || !top || first.upTo === null || second.upTo === null || third.upTo === null) {
     throw new Error("The saved tax table does not have the expected four bands.");
@@ -57,6 +63,7 @@ function settingsToDraft(settings: PayrollSettings): PayrollDraft {
   const rate = (value: number) => String(value * 100);
 
   return {
+    asOf,
     firstBracketLimit: money(first.upTo),
     firstBracketRate: rate(first.rate),
     secondBracketLimit: money(second.upTo),
@@ -248,13 +255,15 @@ export default function SettingsPage() {
   const calendarPreferences = calendarForm.value;
 
   // The payroll form holds typed text, which is turned into rates when saving.
-  const payroll = useApiQuery<{ settings: PayrollSettings | null }>("/settings/payroll");
+  const payroll = useApiQuery<PayrollReply>("/settings/payroll");
+  const pack = findPayrollPack(me?.company.countryCode);
+  const symbol = me?.company.currency ? currencySymbol(me.company.currency) : "";
   const [payrollEdits, setPayrollEdits] = useState<PayrollDraft | null>(null);
   const [payrollSaving, setPayrollSaving] = useState(false);
   const [payrollError, setPayrollError] = useState("");
   const [payrollMessage, setPayrollMessage] = useState("");
   const payrollDraft =
-    payrollEdits ?? (payroll.data?.settings ? settingsToDraft(payroll.data.settings) : null);
+    payrollEdits ?? (payroll.data?.settings ? settingsToDraft(payroll.data.settings, payroll.data.asOf) : null);
   const payrollUnavailable = payroll.data?.settings === null;
 
   async function savePayroll(event: FormEvent<HTMLFormElement>) {
@@ -267,7 +276,7 @@ export default function SettingsPage() {
       const settings = serializePayrollSettings(draftToSettings(payrollDraft));
       setApiData(
         "/settings/payroll",
-        await api<{ settings: PayrollSettings }>("/settings/payroll", "PUT", settings)
+        await api<PayrollReply>("/settings/payroll", "PUT", { asOf: payrollDraft.asOf, settings })
       );
       setPayrollEdits(null);
       setPayrollMessage(
@@ -423,24 +432,17 @@ export default function SettingsPage() {
         title="Payroll assumptions"
         description="These controls change the calculation inputs for future payroll previews and runs."
       >
-        {!payrollUnavailable && (
+        {pack && (
           <div className="border border-line bg-page p-4 text-sm">
             <p className="font-semibold">PAYROLL ESTIMATES — VERIFY BEFORE REAL PAY</p>
-            <p className="mt-1 text-muted">
-              Defaults use the ERS published 2013/14 four-band table and ordinary rebate,
-              and the 2026 ENPF ceiling. Legacy example settings are replaced by
-              these defaults; save this form to retain changes. The contribution
-              base, eligibility, non-cash benefits, other reliefs and rates for the
-              pay period must be verified with ERS and ENPF. Rates are not
-              effective-dated. This is not a complete payroll system.
-              Finalized payroll remains unchanged.
-            </p>
+            <p className="mt-1 text-muted">{pack.text.settingsWarning}</p>
             <p className="mt-2">
-              <a className="underline" href="https://www.ers.org.sz/IncomeTax/Paye" target="_blank" rel="noreferrer">ERS PAYE guide</a>
-              {" · "}
-              <a className="underline" href="https://www.ers.org.sz/Calculator" target="_blank" rel="noreferrer">ERS calculator</a>
-              {" · "}
-              <a className="underline" href="https://enpf.co.sz/" target="_blank" rel="noreferrer">ENPF notice</a>
+              {pack.links.map((link, index) => (
+                <span key={link.url}>
+                  {index > 0 && " · "}
+                  <a className="underline" href={link.url} target="_blank" rel="noreferrer">{link.label}</a>
+                </span>
+              ))}
             </p>
           </div>
         )}
@@ -459,7 +461,7 @@ export default function SettingsPage() {
         ) : canEditPayroll && payrollDraft ? (
           <form onSubmit={savePayroll} className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Tax band 1 limit (E/year)">
+              <Field label={`Tax band 1 limit (${symbol}/year)`}>
                 <input
                   className="field"
                   type="number"
@@ -486,7 +488,7 @@ export default function SettingsPage() {
                   required
                 />
               </Field>
-              <Field label="Tax band 2 limit (E/year)">
+              <Field label={`Tax band 2 limit (${symbol}/year)`}>
                 <input
                   className="field"
                   type="number"
@@ -513,7 +515,7 @@ export default function SettingsPage() {
                   required
                 />
               </Field>
-              <Field label="Tax band 3 limit (E/year)">
+              <Field label={`Tax band 3 limit (${symbol}/year)`}>
                 <input
                   className="field"
                   type="number"
@@ -554,7 +556,7 @@ export default function SettingsPage() {
                   required
                 />
               </Field>
-              <Field label="Annual tax rebate (E)">
+              <Field label={`Annual tax rebate (${symbol})`}>
                 <input
                   className="field"
                   type="number"
@@ -585,8 +587,8 @@ export default function SettingsPage() {
                 />
               </Field>
               <Field
-                label="Employee monthly ceiling (E)"
-                hint="Maximum monthly wage subject to the rate, not the contribution amount. 2026: E4,300. Leave blank for no ceiling."
+                label={`Employee monthly ceiling (${symbol})`}
+                hint={pack?.text.ceilingHint}
               >
                 <input
                   className="field"
@@ -620,8 +622,8 @@ export default function SettingsPage() {
                 />
               </Field>
               <Field
-                label="Employer monthly ceiling (E)"
-                hint="Maximum monthly wage subject to the rate, not the contribution amount. 2026: E4,300. Leave blank for no ceiling."
+                label={`Employer monthly ceiling (${symbol})`}
+                hint={pack?.text.ceilingHint}
               >
                 <input
                   className="field"
@@ -665,19 +667,16 @@ export default function SettingsPage() {
                   className="mt-1"
                 />
                 <span>
-                  Deduct employee ENPF from taxable pay
+                  Deduct employee {pack?.text.fundName} from taxable pay
                   <span className="mt-1 block text-xs text-muted">
-                    On follows the ERS PAYE guide. Off matches the online
-                    calculator&apos;s observed treatment; the calculator displays
-                    E215 ENPF but does not subtract it from taxable pay. Confirm
-                    the appropriate treatment with ERS.
+                    {pack?.text.reducesTaxableHint}
                   </span>
                 </span>
               </label>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <p className="text-xs text-muted">
-                Pay frequency: monthly · Currency: Emalangeni (E), stored in cents
+                Pay frequency: monthly · Currency: {pack?.text.currencyName}
               </p>
               <SaveButton saving={payrollSaving} />
             </div>

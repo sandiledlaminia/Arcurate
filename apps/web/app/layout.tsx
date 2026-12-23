@@ -18,7 +18,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: APP_NAME,
-  description: `${APP_NAME} payroll and HR for Eswatini businesses`,
+  description: `${APP_NAME} payroll and HR`,
 };
 
 // Runs before the page is drawn, so there is no flash of the wrong theme.

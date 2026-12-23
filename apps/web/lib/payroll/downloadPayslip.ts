@@ -1,37 +1,39 @@
 import { jsPDF } from "jspdf";
+import { formatMoney as formatCurrency } from "@/domain/money/money";
 
 type PayslipLine = {
   name: string;
   kind: "earning" | "deduction";
   taxable: boolean;
-  amountCents: number;
+  amountMinor: number;
 };
 
 export type PayslipPdfData = {
+  currency: string;
   fullName: string;
   jobTitle: string;
   employeeId?: string;
-  idNumber?: string;
-  dateOfBirth?: string;
-  taxNumber?: string;
-  paypoint?: string;
-  startDate?: string;
-  grade?: string;
-  costCentre?: string;
-  basicCents?: number;
+  idNumber?: string | null;
+  dateOfBirth?: string | null;
+  taxNumber?: string | null;
+  paypoint?: string | null;
+  startDate?: string | null;
+  grade?: string | null;
+  costCentre?: string | null;
+  basicMinor?: number;
   lines?: PayslipLine[];
-  grossCents: number;
-  payeCents: number;
-  employeeContributionCents: number;
-  employerContributionCents: number;
-  netCents: number;
-  ratesVersion: string;
+  grossMinor: number;
+  payeMinor: number;
+  employeeContributionMinor: number;
+  employerContributionMinor: number;
+  netMinor: number;
+  ratesLabel: string;
   yearToDate?: {
-    grossCents: number;
-    employeeContributionCents: number;
-    employerContributionCents: number;
-    otherDeductionsCents: number;
-    payeCents: number;
+    grossMinor: number;
+    employeeContributionMinor: number;
+    employerContributionMinor: number;
+    otherDeductionsMinor: number;
+    payeMinor: number;
   };
 };
 
@@ -44,35 +46,28 @@ export function calculateYearToDateTotals(
     .filter((payslip) => payslip.period.startsWith(`${year}-`) && payslip.period <= period)
     .reduce(
       (totals, payslip) => ({
-        grossCents: totals.grossCents + payslip.grossCents,
-        employeeContributionCents:
-          totals.employeeContributionCents +
-          payslip.employeeContributionCents,
-        employerContributionCents:
-          totals.employerContributionCents +
-          payslip.employerContributionCents,
-        otherDeductionsCents:
-          totals.otherDeductionsCents +
+        grossMinor: totals.grossMinor + payslip.grossMinor,
+        employeeContributionMinor:
+          totals.employeeContributionMinor +
+          payslip.employeeContributionMinor,
+        employerContributionMinor:
+          totals.employerContributionMinor +
+          payslip.employerContributionMinor,
+        otherDeductionsMinor:
+          totals.otherDeductionsMinor +
           (payslip.lines ?? [])
             .filter((line) => line.kind === "deduction")
-            .reduce((sum, line) => sum + line.amountCents, 0),
-        payeCents: totals.payeCents + payslip.payeCents,
+            .reduce((sum, line) => sum + line.amountMinor, 0),
+        payeMinor: totals.payeMinor + payslip.payeMinor,
       }),
       {
-        grossCents: 0,
-        employeeContributionCents: 0,
-        employerContributionCents: 0,
-        otherDeductionsCents: 0,
-        payeCents: 0,
+        grossMinor: 0,
+        employeeContributionMinor: 0,
+        employerContributionMinor: 0,
+        otherDeductionsMinor: 0,
+        payeMinor: 0,
       }
     );
-}
-
-function formatMoney(cents: number) {
-  return `E ${(cents / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 function formatPeriodRange(period: string) {
@@ -81,7 +76,7 @@ function formatPeriodRange(period: string) {
   return `${month}/1/${year} to ${month}/${lastDay}/${year}`;
 }
 
-function formatOptionalDate(value?: string) {
+function formatOptionalDate(value?: string | null) {
   if (!value) return "";
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match
@@ -95,6 +90,7 @@ export function createPayslipPdf(
   payslip: PayslipPdfData,
   logoDataUrl?: string
 ) {
+  const formatMoney = (minor: number) => formatCurrency(minor, payslip.currency);
   const pdf = new jsPDF({ orientation: "landscape" });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
@@ -175,7 +171,8 @@ export function createPayslipPdf(
   y += 12;
 
   const employeeCells = [
-    ["Employee No", payslip.employeeId ?? ""],
+    // The start of the ID. The whole ID does not fit in the box.
+    ["Employee No", (payslip.employeeId ?? "").slice(0, 8)],
     ["Date of Birth", formatOptionalDate(payslip.dateOfBirth)],
     ["Identity No", payslip.idNumber ?? ""],
     ["Tax No", payslip.taxNumber ?? ""],
@@ -196,7 +193,7 @@ export function createPayslipPdf(
   y += 18;
 
   const jobCells = [
-    ["Basic Run - Rate of Pay", formatMoney(payslip.basicCents ?? payslip.grossCents)],
+    ["Basic Run - Rate of Pay", formatMoney(payslip.basicMinor ?? payslip.grossMinor)],
     ["Grade", payslip.grade ?? ""],
     ["Cost Centre", payslip.costCentre ?? ""],
     ["Occupation", payslip.jobTitle],
@@ -215,11 +212,11 @@ export function createPayslipPdf(
   );
   y += 18;
 
-  if (payslip.ratesVersion.includes("EXAMPLE") || payslip.ratesVersion.includes("ESTIMATE")) {
+  if (payslip.ratesLabel.includes("EXAMPLE") || payslip.ratesLabel.includes("ESTIMATE")) {
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(8);
     pdf.text(
-      payslip.ratesVersion.includes("EXAMPLE")
+      payslip.ratesLabel.includes("EXAMPLE")
         ? "EXAMPLE RATES - not a valid payslip"
         : "PAYROLL ESTIMATE - verify before real pay",
       margin,
@@ -238,43 +235,43 @@ export function createPayslipPdf(
   const columnGap = 2;
   const columnWidth = (contentWidth - 2 * columnGap) / 3;
   const earnings = [
-    { label: "Normal Pay", value: formatMoney(payslip.basicCents ?? payslip.grossCents) },
+    { label: "Normal Pay", value: formatMoney(payslip.basicMinor ?? payslip.grossMinor) },
     ...earningLines.map((line) => ({
       label:
       `${line.name}${line.taxable ? "" : " (not taxable)"}`,
-      value: formatMoney(line.amountCents),
+      value: formatMoney(line.amountMinor),
     })),
-    { label: "Gross pay", value: formatMoney(payslip.grossCents), bold: true },
+    { label: "Gross pay", value: formatMoney(payslip.grossMinor), bold: true },
   ];
   // Keep the existing deduction labels and amounts intact.
   const deductions = [
-    { label: "PAYE", value: formatMoney(payslip.payeCents) },
+    { label: "PAYE", value: formatMoney(payslip.payeMinor) },
     {
       label: "Provident fund (employee)",
-      value: formatMoney(payslip.employeeContributionCents),
+      value: formatMoney(payslip.employeeContributionMinor),
     },
     ...deductionLines.map((line) => ({
       label: line.name,
-      value: formatMoney(line.amountCents),
+      value: formatMoney(line.amountMinor),
     })),
-    { label: "Net pay", value: formatMoney(payslip.netCents), bold: true },
+    { label: "Net pay", value: formatMoney(payslip.netMinor), bold: true },
   ];
   const ytd = payslip.yearToDate
     ? [
-        { label: "Gross salary", value: formatMoney(payslip.yearToDate.grossCents) },
+        { label: "Gross salary", value: formatMoney(payslip.yearToDate.grossMinor) },
         {
           label: "Employee provident fund",
-          value: formatMoney(payslip.yearToDate.employeeContributionCents),
+          value: formatMoney(payslip.yearToDate.employeeContributionMinor),
         },
         {
           label: "Employer provident fund",
-          value: formatMoney(payslip.yearToDate.employerContributionCents),
+          value: formatMoney(payslip.yearToDate.employerContributionMinor),
         },
         {
           label: "Other deductions",
-          value: formatMoney(payslip.yearToDate.otherDeductionsCents),
+          value: formatMoney(payslip.yearToDate.otherDeductionsMinor),
         },
-        { label: "Tax", value: formatMoney(payslip.yearToDate.payeCents) },
+        { label: "Tax", value: formatMoney(payslip.yearToDate.payeMinor) },
       ]
     : [{ label: "Year-to-date totals", value: "Not available" }];
 
@@ -297,9 +294,9 @@ export function createPayslipPdf(
 
   const totalY = bodyTop + 7 + rowHeight * Math.max(earnings.length, deductions.length, ytd.length);
   const totals = [
-    ["Total Earnings", formatMoney(payslip.grossCents)],
-    ["Total Deductions", formatMoney(payslip.grossCents - payslip.netCents)],
-    ["Net Pay", formatMoney(payslip.netCents)],
+    ["Total Earnings", formatMoney(payslip.grossMinor)],
+    ["Total Deductions", formatMoney(payslip.grossMinor - payslip.netMinor)],
+    ["Net Pay", formatMoney(payslip.netMinor)],
   ];
   totals.forEach(([label, value], index) => {
     drawCell(

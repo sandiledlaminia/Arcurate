@@ -1,51 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
 import {
   buttonBack,
   buttonPrimary,
   buttonSecondary,
 } from "@/components/ui";
+import { formatMoney as formatCurrency } from "@/domain/money/money";
+import type { SavedPayslip } from "@/domain/payroll/run";
+import { useApiQuery, useMe } from "@/hooks/useApi";
+import { errorMessage } from "@/lib/api";
 import { downloadPayslipPdf } from "@/lib/payroll/downloadPayslip";
 import ScreenLoading from "@/components/ScreenLoading";
-
-type PayItemLine = {
-  name: string;
-  kind: "earning" | "deduction";
-  taxable: boolean;
-  amountCents: number;
-};
-
-type Payslip = {
-  fullName: string;
-  jobTitle: string;
-  basicCents?: number; // payslips from before pay items don't have this
-  lines?: PayItemLine[]; // ...or this
-  grossCents: number;
-  taxableCents: number;
-  payeCents: number;
-  employeeContributionCents: number;
-  employerContributionCents: number;
-  netCents: number;
-  employerCostCents: number;
-  ratesVersion: string;
-};
-
-function formatMoney(cents: number) {
-  return (
-    "E " +
-    (cents / 100).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })
-  );
-}
 
 function periodLabel(period: string) {
   const [year, month] = period.split("-").map(Number);
@@ -56,62 +25,23 @@ function periodLabel(period: string) {
 }
 
 function PayslipView() {
-  const router = useRouter();
   const { period, empId } = useParams<{ period: string; empId: string }>();
-  const [companyName, setCompanyName] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
-  const [slip, setSlip] = useState<Payslip | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const { data: me } = useMe();
+  const { data: slip, error: loadError } = useApiQuery<SavedPayslip>(`/pay-runs/${period}/payslips/${empId}`);
   const [error, setError] = useState("");
+  const companyName = me?.company.name ?? "";
+  const logoUrl = me?.company.logoUrl ?? "";
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tenantId = userSnap.data()?.tenantId;
-        if (!tenantId) throw new Error("No company found for this account.");
-
-        const tenantSnap = await getDoc(doc(db, "tenants", tenantId));
-        setCompanyName(tenantSnap.data()?.name ?? "");
-        setLogoUrl(
-          typeof tenantSnap.data()?.logoUrl === "string"
-            ? tenantSnap.data()?.logoUrl ?? ""
-            : ""
-        );
-
-        const slipSnap = await getDoc(
-          doc(db, "tenants", tenantId, "payRuns", period, "payslips", empId)
-        );
-        if (!slipSnap.exists()) throw new Error("Payslip not found.");
-        setSlip(slipSnap.data() as Payslip);
-        setStatus("ready");
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Could not load the payslip."
-        );
-        setStatus("error");
-      }
-    });
-    return () => unsubscribe();
-  }, [router, period, empId]);
-
-  if (status === "loading") {
-    return (
-      <ScreenLoading label="Loading payslip" />
-    );
+  if (!slip) {
+    if (!loadError) return <ScreenLoading label="Loading payslip" />;
+    return <main className="text-red-600">{errorMessage(loadError, "Could not load the payslip.")}</main>;
   }
-  if (status === "error" || !slip)
-    return <main className="text-red-600">{error}</main>;
 
-  const isExample = slip.ratesVersion.includes("EXAMPLE");
-  const isEstimate = slip.ratesVersion.includes("ESTIMATE");
-  const basic = slip.basicCents ?? slip.grossCents;
-  const earningLines = (slip.lines ?? []).filter((l) => l.kind === "earning");
-  const deductionLines = (slip.lines ?? []).filter((l) => l.kind === "deduction");
+  const formatMoney = (minor: number) => formatCurrency(minor, slip.currency);
+  const isExample = slip.ratesLabel.includes("EXAMPLE");
+  const isEstimate = slip.ratesLabel.includes("ESTIMATE");
+  const earningLines = slip.lines.filter((l) => l.kind === "earning");
+  const deductionLines = slip.lines.filter((l) => l.kind === "deduction");
   const payslip = slip;
 
   async function handleDownload() {
@@ -203,7 +133,7 @@ function PayslipView() {
           </tr>
           <tr>
             <td className="border-b border-r border-line px-3 py-2">Basic salary</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(basic)}</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.basicMinor)}</td>
           </tr>
           {earningLines.map((line, i) => (
             <tr key={`e${i}`}>
@@ -213,12 +143,12 @@ function PayslipView() {
                   <span className="text-xs text-gray-500"> (not taxable)</span>
                 )}
               </td>
-              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
+              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountMinor)}</td>
             </tr>
           ))}
           <tr className="border-b font-semibold">
             <td className="border-b border-r border-line px-3 py-2">Gross pay</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.grossCents)}</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.grossMinor)}</td>
           </tr>
 
           <tr className="border-b font-semibold">
@@ -228,24 +158,24 @@ function PayslipView() {
           </tr>
           <tr>
             <td className="border-b border-r border-line px-3 py-2">PAYE</td>
-            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.payeCents)}</td>
+            <td className="border-b border-line px-3 py-2 text-right">{formatMoney(slip.payeMinor)}</td>
           </tr>
           <tr>
             <td className="border-b border-r border-line px-3 py-2">Provident fund (employee)</td>
             <td className="border-b border-line px-3 py-2 text-right">
-              {formatMoney(slip.employeeContributionCents)}
+              {formatMoney(slip.employeeContributionMinor)}
             </td>
           </tr>
           {deductionLines.map((line, i) => (
             <tr key={`d${i}`}>
               <td className="border-b border-r border-line px-3 py-2">{line.name}</td>
-              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountCents)}</td>
+              <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountMinor)}</td>
             </tr>
           ))}
 
           <tr className="border-y-2 text-base font-bold">
             <td className="border-r border-line px-3 py-3">Net pay</td>
-            <td className="px-3 py-3 text-right">{formatMoney(slip.netCents)}</td>
+            <td className="px-3 py-3 text-right">{formatMoney(slip.netMinor)}</td>
           </tr>
         </tbody>
       </table>
@@ -257,7 +187,7 @@ function PayslipView() {
               Employer provident fund contribution (not deducted from pay)
             </td>
             <td className="px-3 py-2 text-right">
-              {formatMoney(slip.employerContributionCents)}
+              {formatMoney(slip.employerContributionMinor)}
             </td>
           </tr>
         </tbody>

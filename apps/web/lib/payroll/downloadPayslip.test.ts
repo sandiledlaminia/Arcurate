@@ -8,28 +8,29 @@ describe("createPayslipPdf", () => {
   it("creates a valid PDF for a payslip", () => {
     const pdf = createPayslipPdf("Arcurate Ltd", "2026-03", {
       fullName: "Asha Mkhonta",
+      currency: "SZL",
       jobTitle: "Accountant",
-      basicCents: 2500000,
+      basicMinor: 2500000,
       lines: [
         {
           name: "Transport allowance",
           kind: "earning",
           taxable: false,
-          amountCents: 120000,
+          amountMinor: 120000,
         },
       ],
-      grossCents: 2620000,
-      payeCents: 150000,
-      employeeContributionCents: 50000,
-      employerContributionCents: 50000,
-      netCents: 2420000,
-      ratesVersion: "EXAMPLE",
+      grossMinor: 2620000,
+      payeMinor: 150000,
+      employeeContributionMinor: 50000,
+      employerContributionMinor: 50000,
+      netMinor: 2420000,
+      ratesLabel: "EXAMPLE",
       yearToDate: {
-        grossCents: 2620000,
-        employeeContributionCents: 50000,
-        employerContributionCents: 50000,
-        otherDeductionsCents: 0,
-        payeCents: 150000,
+        grossMinor: 2620000,
+        employeeContributionMinor: 50000,
+        employerContributionMinor: 50000,
+        otherDeductionsMinor: 0,
+        payeMinor: 150000,
       },
     });
 
@@ -47,13 +48,14 @@ describe("createPayslipPdf", () => {
   it("marks estimated payroll PDFs", () => {
     const pdf = createPayslipPdf("Acme", "2026-11", {
       fullName: "Employee",
+      currency: "SZL",
       jobTitle: "Staff",
-      grossCents: 1000000,
-      payeCents: 134625,
-      employeeContributionCents: 21500,
-      employerContributionCents: 21500,
-      netCents: 843875,
-      ratesVersion: "ESTIMATE-PAYROLL",
+      grossMinor: 1000000,
+      payeMinor: 134625,
+      employeeContributionMinor: 21500,
+      employerContributionMinor: 21500,
+      netMinor: 843875,
+      ratesLabel: "ESTIMATE-PAYROLL",
     });
     expect(pdf.output()).toContain("PAYROLL ESTIMATE - verify before real pay");
   });
@@ -63,25 +65,26 @@ describe("calculateYearToDateTotals", () => {
   it("sums finalized payslips through the selected period in the same year", () => {
     const makePayslip = (
       period: string,
-      grossCents: number,
-      deductionCents: number
+      grossMinor: number,
+      deductionMinor: number
     ) => ({
       period,
       fullName: "Asha Mkhonta",
+      currency: "SZL",
       jobTitle: "Accountant",
-      basicCents: grossCents,
-      grossCents,
-      payeCents: 100,
-      employeeContributionCents: 50,
-      employerContributionCents: 50,
-      netCents: grossCents - 200,
-      ratesVersion: "2026-v1",
+      basicMinor: grossMinor,
+      grossMinor,
+      payeMinor: 100,
+      employeeContributionMinor: 50,
+      employerContributionMinor: 50,
+      netMinor: grossMinor - 200,
+      ratesLabel: "2026-v1",
       lines: [
         {
           name: "Other deduction",
           kind: "deduction" as const,
           taxable: false,
-          amountCents: deductionCents,
+          amountMinor: deductionMinor,
         },
       ],
     });
@@ -97,11 +100,11 @@ describe("calculateYearToDateTotals", () => {
         "2026-10"
       )
     ).toEqual({
-      grossCents: 3000,
-      employeeContributionCents: 100,
-      employerContributionCents: 100,
-      otherDeductionsCents: 100,
-      payeCents: 200,
+      grossMinor: 3000,
+      employeeContributionMinor: 100,
+      employerContributionMinor: 100,
+      otherDeductionsMinor: 100,
+      payeMinor: 200,
     });
   });
 });

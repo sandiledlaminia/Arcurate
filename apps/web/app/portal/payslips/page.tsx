@@ -1,37 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  collectionGroup,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
+import { useState } from "react";
 import { Card, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
-import { db } from "@/lib/firebase";
+import { formatMoney } from "@/domain/money/money";
+import type { SavedPayslip } from "@/domain/payroll/run";
+import { useApiQuery } from "@/hooks/useApi";
+import { errorMessage } from "@/lib/api";
 import {
   calculateYearToDateTotals,
   downloadPayslipPdf,
-  type PayslipPdfData,
 } from "@/lib/payroll/downloadPayslip";
-
-type Payslip = PayslipPdfData & {
-  documentPath: string;
-  employeeId: string;
-  tenantId: string;
-  period: string;
-  taxableCents?: number;
-};
-
-function formatMoney(cents: number) {
-  return `E ${(cents / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 function formatPeriod(period: string) {
   const [year, month] = period.split("-").map(Number);
@@ -42,39 +22,13 @@ function formatPeriod(period: string) {
 }
 
 export default function EmployeePayslipsPage() {
-  const { tenantId, employeeId, companyName, logoUrl } = useEmployeePortal();
-  const [payslips, setPayslips] = useState<Payslip[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const { companyName, logoUrl } = useEmployeePortal();
+  const { data, error: loadError, isPending: loading } = useApiQuery<{ payslips: SavedPayslip[] }>("/me/payslips");
+  const payslips = data?.payslips ?? [];
+  const [downloadError, setError] = useState("");
+  const error = downloadError || (!data && loadError ? errorMessage(loadError, "Could not load payslips.") : "");
 
-  useEffect(() => {
-    const payslipQuery = query(
-      collectionGroup(db, "payslips"),
-      where("employeeId", "==", employeeId),
-      where("tenantId", "==", tenantId),
-      orderBy("period", "desc")
-    );
-
-    return onSnapshot(
-      payslipQuery,
-      (snapshot) => {
-        setPayslips(
-          snapshot.docs.map((item) => ({
-            ...(item.data() as Omit<Payslip, "documentPath">),
-            documentPath: item.ref.path,
-          }))
-        );
-        setError("");
-        setLoading(false);
-      },
-      (err) => {
-        setError(err.message);
-        setLoading(false);
-      }
-    );
-  }, [tenantId, employeeId]);
-
-  async function handleDownload(payslip: Payslip) {
+  async function handleDownload(payslip: SavedPayslip) {
     try {
       const yearToDate = calculateYearToDateTotals(payslips, payslip.period);
       await downloadPayslipPdf(
@@ -114,14 +68,14 @@ export default function EmployeePayslipsPage() {
       )}
       <div className="space-y-4">
         {payslips.map((payslip) => (
-          <Card key={payslip.documentPath}>
+          <Card key={payslip.id}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold">
                   {formatPeriod(payslip.period)}
                 </h2>
                 <p className="text-sm text-muted">
-                  {payslip.jobTitle} · {payslip.ratesVersion}
+                  {payslip.jobTitle} · {payslip.ratesLabel}
                 </p>
               </div>
               <button
@@ -132,9 +86,9 @@ export default function EmployeePayslipsPage() {
                 Download PDF
               </button>
             </div>
-            {(payslip.ratesVersion.includes("EXAMPLE") || payslip.ratesVersion.includes("ESTIMATE")) && (
+            {(payslip.ratesLabel.includes("EXAMPLE") || payslip.ratesLabel.includes("ESTIMATE")) && (
               <p className="mt-4 border border-line p-3 text-sm text-muted">
-                {payslip.ratesVersion.includes("EXAMPLE")
+                {payslip.ratesLabel.includes("EXAMPLE")
                   ? "Example rates were used for this payslip. It is for testing only."
                   : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
               </p>
@@ -142,21 +96,18 @@ export default function EmployeePayslipsPage() {
             <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
               <div>
                 <p className="text-sm text-muted">Gross pay</p>
-                <p className="font-medium">{formatMoney(payslip.grossCents)}</p>
+                <p className="font-medium">{formatMoney(payslip.grossMinor, payslip.currency)}</p>
               </div>
               <div>
                 <p className="text-sm text-muted">Deductions</p>
                 <p className="font-medium">
-                  {formatMoney(
-                    payslip.grossCents -
-                      payslip.netCents
-                  )}
+                  {formatMoney(payslip.grossMinor - payslip.netMinor, payslip.currency)}
                 </p>
               </div>
               <div>
                 <p className="text-sm text-muted">Net pay</p>
                 <p className="text-lg font-semibold">
-                  {formatMoney(payslip.netCents)}
+                  {formatMoney(payslip.netMinor, payslip.currency)}
                 </p>
               </div>
             </div>
@@ -165,28 +116,28 @@ export default function EmployeePayslipsPage() {
               <dl className="mt-3 space-y-2">
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">Basic salary</dt>
-                  <dd>{formatMoney(payslip.basicCents ?? payslip.grossCents)}</dd>
+                  <dd>{formatMoney(payslip.basicMinor, payslip.currency)}</dd>
                 </div>
-                {(payslip.lines ?? []).map((line, index) => (
+                {payslip.lines.map((line, index) => (
                   <div
                     key={`${line.kind}-${line.name}-${index}`}
                     className="flex justify-between gap-4"
                   >
                     <dt className="text-muted">{line.name}</dt>
-                    <dd>{formatMoney(line.amountCents)}</dd>
+                    <dd>{formatMoney(line.amountMinor, payslip.currency)}</dd>
                   </div>
                 ))}
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">PAYE</dt>
-                  <dd>{formatMoney(payslip.payeCents)}</dd>
+                  <dd>{formatMoney(payslip.payeMinor, payslip.currency)}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">Provident fund (employee)</dt>
-                  <dd>{formatMoney(payslip.employeeContributionCents)}</dd>
+                  <dd>{formatMoney(payslip.employeeContributionMinor, payslip.currency)}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted">Provident fund (employer)</dt>
-                  <dd>{formatMoney(payslip.employerContributionCents)}</dd>
+                  <dd>{formatMoney(payslip.employerContributionMinor, payslip.currency)}</dd>
                 </div>
               </dl>
             </details>

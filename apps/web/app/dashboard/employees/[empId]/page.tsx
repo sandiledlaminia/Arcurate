@@ -6,7 +6,8 @@ import Link from "next/link";
 import { Avatar, buttonBack } from "@/components/ui";
 import type { Employee, PayItem } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
-import { useApiQuery, useRefreshApiData, useSetApiData } from "@/hooks/useApi";
+import { findPayrollPack } from "@/domain/countries/packs";
+import { useApiQuery, useMe, useRefreshApiData, useSetApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import ScreenLoading from "@/components/ScreenLoading";
@@ -24,6 +25,9 @@ function EmployeeDetail() {
   const { empId } = useParams<{ empId: string }>();
   const path = `/employees/${empId}`;
   const { data: employee, error: loadError } = useApiQuery<Employee>(path);
+  const { data: me } = useMe();
+  const allowableHint = findPayrollPack(me?.company.countryCode)?.text.allowableDeductionHint
+    ?? "when it is allowable under your country's tax rules";
   const setApiData = useSetApiData();
   const refreshApiData = useRefreshApiData();
   const [error, setError] = useState("");
@@ -109,8 +113,7 @@ function EmployeeDetail() {
 
       <h2 className="mb-3 text-lg font-semibold">Allowances and deductions</h2>
       <p className="mb-4 text-sm text-gray-600">
-        These apply every month. Mark a deduction as reducing taxable pay only
-        when it is allowable under ERS rules. All deductions reduce net pay.
+        These apply every month. Mark a deduction as reducing taxable pay only {allowableHint}. All deductions reduce net pay.
         Non-cash benefits are not supported: earnings entered here increase
         cash pay.
       </p>

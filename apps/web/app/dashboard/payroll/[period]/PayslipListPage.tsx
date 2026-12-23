@@ -1,79 +1,25 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import { collection, doc, getDoc, getDocs, orderBy, query } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
 import { buttonBack, buttonPrimary } from "@/components/ui";
-import { downloadPayslipPdf, type PayslipPdfData } from "@/lib/payroll/downloadPayslip";
+import { formatAmount } from "@/domain/money/money";
+import type { SavedPayslip } from "@/domain/payroll/run";
+import { useApiQuery, useMe } from "@/hooks/useApi";
+import { errorMessage } from "@/lib/api";
+import { downloadPayslipPdf } from "@/lib/payroll/downloadPayslip";
 import ScreenLoading from "@/components/ScreenLoading";
 
-type PayslipRow = PayslipPdfData & {
-  id: string;
-};
-
-function formatMoney(cents: number) {
-  return (cents / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
 function PayslipList() {
-  const router = useRouter();
   const { period } = useParams<{ period: string }>();
-  const [slips, setSlips] = useState<PayslipRow[]>([]);
-  const [companyName, setCompanyName] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const { data: me } = useMe();
+  const { data, error: loadError } = useApiQuery<{ payslips: SavedPayslip[] }>(`/pay-runs/${period}/payslips`);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tenantId = userSnap.data()?.tenantId;
-        if (!tenantId) throw new Error("No company found for this account.");
-
-        const tenantSnap = await getDoc(doc(db, "tenants", tenantId));
-        setCompanyName(tenantSnap.data()?.name ?? "");
-        setLogoUrl(
-          typeof tenantSnap.data()?.logoUrl === "string"
-            ? tenantSnap.data()?.logoUrl ?? ""
-            : ""
-        );
-
-        const q = query(
-          collection(db, "tenants", tenantId, "payRuns", period, "payslips"),
-          orderBy("fullName")
-        );
-        const snap = await getDocs(q);
-        setSlips(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<PayslipRow, "id">),
-          }))
-        );
-        setStatus("ready");
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Could not load payslips."
-        );
-        setStatus("error");
-      }
-    });
-    return () => unsubscribe();
-  }, [router, period]);
-
-  async function handleDownload(slip: PayslipRow) {
+  async function handleDownload(slip: SavedPayslip) {
     try {
-      await downloadPayslipPdf(companyName, period, slip, logoUrl);
+      await downloadPayslipPdf(me?.company.name ?? "", period, slip, me?.company.logoUrl ?? "");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not download the payslip."
@@ -81,12 +27,11 @@ function PayslipList() {
     }
   }
 
-  if (status === "loading") {
-    return (
-      <ScreenLoading label="Loading payslips" />
-    );
+  if (!data) {
+    if (!loadError) return <ScreenLoading label="Loading payslips" />;
+    return <main className="text-red-600">{errorMessage(loadError, "Could not load payslips.")}</main>;
   }
-  if (status === "error") return <main className="text-red-600">{error}</main>;
+  const slips = data.payslips;
 
   return (
     <main className="max-w-3xl">
@@ -110,8 +55,8 @@ function PayslipList() {
             <tr key={s.id} className="border-b">
               <td className="py-2">{s.fullName}</td>
               <td>{s.jobTitle}</td>
-              <td className="text-right">{formatMoney(s.grossCents)}</td>
-              <td className="text-right">{formatMoney(s.netCents)}</td>
+              <td className="text-right">{formatAmount(s.grossMinor, s.currency)}</td>
+              <td className="text-right">{formatAmount(s.netMinor, s.currency)}</td>
               <td className="text-right">
                 <button
                   type="button"

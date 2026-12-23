@@ -1,49 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
-import {
-  collection,
-  doc,
-  getDoc,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  writeBatch,
-} from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
 import { buttonBack } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { calculatePayslip } from "@/domain/payroll/engine";
-import type { PayItemLine } from "@/domain/payroll/types";
-import {
-  RATES_LABEL,
-  periodsPerYear,
-} from "@/domain/payroll/exampleRates";
-import {
-  parsePayrollSettings,
-  serializePayrollSettings,
-  type PayrollSettings,
-} from "@/domain/payroll/settings";
-
-type Employee = {
-  id: string;
-  fullName: string;
-  jobTitle: string;
-  idNumber?: string;
-  dateOfBirth?: string;
-  taxNumber?: string;
-  paypoint?: string;
-  startDate?: string;
-  grade?: string;
-  costCentre?: string;
-  basicSalaryCents: number;
-  status: string;
-  payItems?: PayItemLine[];
-};
+import { findPayrollPack } from "@/domain/countries/packs";
+import { formatAmount } from "@/domain/money/money";
+import type { PayrollPreview } from "@/domain/payroll/run";
+import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
+import { api, ApiError, errorMessage } from "@/lib/api";
 
 function subscribeToPeriodChange(onStoreChange: () => void) {
   const interval = window.setInterval(onStoreChange, 60_000);
@@ -59,18 +24,10 @@ function getServerPeriod() {
   return "";
 }
 
-function formatMoney(cents: number) {
-  return (cents / 100).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
 export default function PayrollPage() {
-  const router = useRouter();
-  const [tenantId, setTenantId] = useState<string | null>(null);
-  const [uid, setUid] = useState<string | null>(null);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const { data: me } = useMe();
+  const pack = findPayrollPack(me?.company.countryCode);
+  const refreshApiData = useRefreshApiData();
   const currentPeriod = useSyncExternalStore(
     subscribeToPeriodChange,
     getCurrentPeriod,
@@ -78,207 +35,39 @@ export default function PayrollPage() {
   );
   const [selectedPeriod, setSelectedPeriod] = useState<string | null>(null);
   const period = selectedPeriod ?? currentPeriod;
-  const [payRunStatus, setPayRunStatus] = useState<{
-    tenantId: string;
-    period: string;
-    alreadyRun: boolean;
-  } | null>(null);
-  const alreadyRun =
-    payRunStatus?.tenantId === tenantId &&
-    payRunStatus.period === period &&
-    payRunStatus.alreadyRun;
+  const path = period ? `/payroll/preview/${period}` : null;
+  const { data: preview, error: loadError } = useApiQuery<PayrollPreview>(path);
+  // The figures that were on screen when the box was ticked. If they change,
+  // the box clears itself, because the new figures have not been checked.
+  const [checkedFigures, setCheckedFigures] = useState<string | null>(null);
+  const confirmed = preview !== undefined && checkedFigures === preview.fingerprint;
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [message, setMessage] = useState("");
-  const [payrollSettings, setPayrollSettings] =
-    useState<PayrollSettings | null>(null);
-  const [payrollSettingsError, setPayrollSettingsError] = useState("");
-  const [legacyPayrollSettings, setLegacyPayrollSettings] = useState(false);
 
-  // 1. Check login, find the company, and listen to its employees.
-  useEffect(() => {
-    let unsubscribeList: (() => void) | null = null;
-    let unsubscribeSettings: (() => void) | null = null;
+  const alreadyRun = preview?.finalized ?? false;
+  const rows = preview?.rows ?? [];
+  const error =
+    actionError || (!preview && loadError ? errorMessage(loadError, "Could not load payroll data.") : "");
+  const formatMoney = (minor: number) => (preview ? formatAmount(minor, preview.currency) : "");
 
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (unsubscribeList) unsubscribeList();
-      if (unsubscribeSettings) unsubscribeSettings();
-      setPayrollSettings(null);
-      setPayrollSettingsError("");
-      setLegacyPayrollSettings(false);
-      setEmployees([]);
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      setUid(user.uid);
-      try {
-        const userSnap = await getDoc(doc(db, "users", user.uid));
-        const tid = userSnap.data()?.tenantId;
-        if (!tid) throw new Error("No company found for this account.");
-        setTenantId(tid);
-
-        const q = query(
-          collection(db, "tenants", tid, "employees"),
-          orderBy("fullName")
-        );
-        unsubscribeList = onSnapshot(
-          q,
-          (snap) =>
-            setEmployees(
-              snap.docs.map((d) => ({
-                id: d.id,
-                ...(d.data() as Omit<Employee, "id">),
-              }))
-            ),
-          (err) => setError(err.message)
-        );
-        unsubscribeSettings = onSnapshot(
-          doc(db, "tenants", tid, "settings", "payroll"),
-          (snapshot) => {
-            try {
-              const savedSettings = snapshot.exists() ? snapshot.data() : null;
-              setPayrollSettings(
-                parsePayrollSettings(savedSettings)
-              );
-              setLegacyPayrollSettings(savedSettings?.schemaVersion === 1);
-              setPayrollSettingsError("");
-            } catch (error) {
-              setPayrollSettings(null);
-              setPayrollSettingsError(
-                error instanceof Error
-                  ? error.message
-                  : "Could not read the payroll settings."
-              );
-            }
-          },
-          (err) => {
-            setPayrollSettings(null);
-            setPayrollSettingsError(err.message);
-          }
-        );
-      } catch (err: unknown) {
-        setError(
-          err instanceof Error ? err.message : "Could not load payroll data."
-        );
-      }
-    });
-
-    return () => {
-      unsubscribeAuth();
-      if (unsubscribeList) unsubscribeList();
-      if (unsubscribeSettings) unsubscribeSettings();
-    };
-  }, [router]);
-
-  // 2. Whenever the month changes, check whether that month was already run.
-  useEffect(() => {
-    if (!tenantId || !period) return;
-    getDoc(doc(db, "tenants", tenantId, "payRuns", period))
-      .then((snap) =>
-        setPayRunStatus({ tenantId, period, alreadyRun: snap.exists() })
-      )
-      .catch((err: unknown) =>
-        setError(
-          err instanceof Error ? err.message : "Could not check payroll status."
-        )
-      );
-  }, [tenantId, period]);
-
-  // 3. Calculate a payslip for every active employee.
-  const rows = useMemo(
-    () =>
-      payrollSettings
-        ? employees
-            .filter((e) => e.status === "active")
-            .map((emp) => ({
-              emp,
-              slip: calculatePayslip({
-                basicCents: emp.basicSalaryCents,
-                items: (emp.payItems ?? []).filter(
-                  (item) =>
-                    Number.isInteger(item.amountCents) && item.amountCents >= 0
-                ),
-                periodsPerYear,
-                paye: payrollSettings.paye,
-                employeeContribution: payrollSettings.employeeContribution,
-                employerContribution: payrollSettings.employerContribution,
-                contributionReducesTaxable:
-                  payrollSettings.contributionReducesTaxable,
-                contributionBase: payrollSettings.contributionBase,
-              }),
-            }))
-        : [],
-    [employees, payrollSettings]
-  );
-
-  const totals = rows.reduce(
-    (t, { slip }) => ({
-      gross: t.gross + slip.grossCents,
-      paye: t.paye + slip.payeCents,
-      contribution: t.contribution + slip.employeeContributionCents,
-      net: t.net + slip.netCents,
-      employerCost: t.employerCost + slip.employerCostCents,
-    }),
-    { gross: 0, paye: 0, contribution: 0, net: 0, employerCost: 0 }
-  );
-
-  // 4. Save the run permanently.
+  // The server calculates again and saves its own figures.
   async function handleFinalize() {
-    if (!tenantId || !uid || !payrollSettings || rows.length === 0) return;
-    if (rows.length > 400) {
-      setError("Too many employees for one save. This needs batching.");
-      return;
-    }
+    if (!preview || !path || !confirmed || saving) return;
     setSaving(true);
-    setError("");
+    setActionError("");
     setMessage("");
     try {
-      const batch = writeBatch(db);
-
-      batch.set(doc(db, "tenants", tenantId, "payRuns", period), {
+      const result = await api<{ alreadyFinalized: boolean }>("/pay-runs", "POST", {
         period,
-        status: "finalized",
-        ratesVersion: RATES_LABEL,
-        calculationSettings: serializePayrollSettings(payrollSettings),
-        employeeCount: rows.length,
-        totalGrossCents: totals.gross,
-        totalPayeCents: totals.paye,
-        totalEmployeeContributionCents: totals.contribution,
-        totalNetCents: totals.net,
-        totalEmployerCostCents: totals.employerCost,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
+        fingerprint: preview.fingerprint,
+        confirmed: true,
       });
-
-      for (const { emp, slip } of rows) {
-        batch.set(
-          doc(db, "tenants", tenantId, "payRuns", period, "payslips", emp.id),
-          {
-            employeeId: emp.id,
-            tenantId,
-            period,
-            fullName: emp.fullName,
-            jobTitle: emp.jobTitle,
-            ...(emp.idNumber ? { idNumber: emp.idNumber } : {}),
-            ...(emp.dateOfBirth ? { dateOfBirth: emp.dateOfBirth } : {}),
-            ...(emp.taxNumber ? { taxNumber: emp.taxNumber } : {}),
-            ...(emp.paypoint ? { paypoint: emp.paypoint } : {}),
-            ...(emp.startDate ? { startDate: emp.startDate } : {}),
-            ...(emp.grade ? { grade: emp.grade } : {}),
-            ...(emp.costCentre ? { costCentre: emp.costCentre } : {}),
-            ...slip,
-            ratesVersion: RATES_LABEL,
-            createdAt: serverTimestamp(),
-          }
-        );
-      }
-
-      await batch.commit();
-      setPayRunStatus({ tenantId, period, alreadyRun: true });
-      setMessage(`Payroll for ${period} was finalized and saved.`);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not finalize payroll.");
+      if (!result.alreadyFinalized) setMessage(`Payroll for ${period} was finalized and saved.`);
+      await refreshApiData(path);
+    } catch (err) {
+      setActionError(errorMessage(err, "Could not finalize payroll."));
+      if (err instanceof ApiError && err.code === "figures_changed") await refreshApiData(path);
     } finally {
       setSaving(false);
     }
@@ -289,37 +78,28 @@ export default function PayrollPage() {
       <Link href="/dashboard" className={buttonBack}>
         ← Back to dashboard
       </Link>
-      <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-        Payroll estimates use editable ERS-based tax assumptions and the 2026
-        ENPF ceiling by default. Confirm the rates for the selected period,
-        contribution base, eligibility and individual reliefs with ERS and ENPF
-        before real pay. Non-cash benefits and special cases are not fully supported.{" "}
-        <Link href="/dashboard/settings" className="underline">
-          Review payroll assumptions
-        </Link>
-      </div>
-      {legacyPayrollSettings && (
+      {pack && (
+        <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
+          {pack.text.payrollWarning}{" "}
+          <Link href="/dashboard/settings" className="underline">
+            Review payroll assumptions
+          </Link>
+        </div>
+      )}
+      {preview && preview.changedRates.length > 0 && (
         <p role="status" className="mb-4 border border-line p-3 text-sm">
-          Previous three-band example settings have been replaced in this preview
-          by the new defaults. Review and save them in payroll assumptions to
-          persist the replacement.
+          Your company uses its own values, not the official ones, for: {preview.changedRates.join(", ")}.
         </p>
       )}
-      {period && !period.startsWith("2026-") && (
+      {preview && preview.missingRates.length > 0 && (
         <p role="status" className="mb-4 border border-line p-3 text-sm">
-          The default ENPF ceiling applies to 2026. Settings are not automatically
-          effective-dated; verify the ceiling and PAYE rates for {period} before
-          running payroll.
+          There is no official {preview.missingRates.join(" or ")} rate for {period}. This
+          preview uses the nearest known rate.
         </p>
       )}
-      {payrollSettingsError && (
-        <p role="alert" className="mb-4 text-sm text-danger">
-          Payroll settings could not be used: {payrollSettingsError}
-        </p>
-      )}
-      {!payrollSettings && !payrollSettingsError && (
+      {!preview && !error && (
         <div className="mb-4 flex justify-center py-4">
-          <SegmentedLoadingIndicator label="Loading payroll assumptions" segmentSize={6} />
+          <SegmentedLoadingIndicator label="Loading payroll" segmentSize={6} />
         </div>
       )}
 
@@ -335,6 +115,7 @@ export default function PayrollPage() {
           onChange={(e) => {
             setSelectedPeriod(e.target.value);
             setMessage("");
+            setActionError("");
           }}
         />
       </div>
@@ -347,7 +128,7 @@ export default function PayrollPage() {
         </p>
       )}
 
-            {alreadyRun && period && (
+      {alreadyRun && period && (
         <p className="mb-4 text-sm">
           <Link href={`/dashboard/payroll/${period}`} className="underline">
             View payslips for {period} →
@@ -367,19 +148,19 @@ export default function PayrollPage() {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ emp, slip }) => (
-            <tr key={emp.id} className="border-b">
-              <td className="py-2">{emp.fullName}</td>
-              <td className="text-right">{formatMoney(slip.grossCents)}</td>
-              <td className="text-right">{formatMoney(slip.payeCents)}</td>
+          {rows.map((row) => (
+            <tr key={row.employeeId} className="border-b">
+              <td className="py-2">{row.fullName}</td>
+              <td className="text-right">{formatMoney(row.grossMinor)}</td>
+              <td className="text-right">{formatMoney(row.payeMinor)}</td>
               <td className="text-right">
-                {formatMoney(slip.employeeContributionCents)}
+                {formatMoney(row.employeeContributionMinor)}
               </td>
-              <td className="text-right">{formatMoney(slip.netCents)}</td>
-              <td className="text-right">{formatMoney(slip.employerCostCents)}</td>
+              <td className="text-right">{formatMoney(row.netMinor)}</td>
+              <td className="text-right">{formatMoney(row.employerCostMinor)}</td>
             </tr>
           ))}
-          {rows.length === 0 && payrollSettings && (
+          {rows.length === 0 && preview && (
             <tr>
               <td colSpan={6} className="py-4 text-gray-500">
                 No active employees. Add some on the employees page first.
@@ -387,30 +168,45 @@ export default function PayrollPage() {
             </tr>
           )}
         </tbody>
-        {rows.length > 0 && (
+        {preview && rows.length > 0 && (
           <tfoot>
             <tr className="font-bold">
               <td className="py-2">Totals</td>
-              <td className="text-right">{formatMoney(totals.gross)}</td>
-              <td className="text-right">{formatMoney(totals.paye)}</td>
-              <td className="text-right">{formatMoney(totals.contribution)}</td>
-              <td className="text-right">{formatMoney(totals.net)}</td>
-              <td className="text-right">{formatMoney(totals.employerCost)}</td>
+              <td className="text-right">{formatMoney(preview.totals.grossMinor)}</td>
+              <td className="text-right">{formatMoney(preview.totals.payeMinor)}</td>
+              <td className="text-right">{formatMoney(preview.totals.employeeContributionMinor)}</td>
+              <td className="text-right">{formatMoney(preview.totals.netMinor)}</td>
+              <td className="text-right">{formatMoney(preview.totals.employerCostMinor)}</td>
             </tr>
           </tfoot>
         )}
       </table>
 
+      {preview && !alreadyRun && preview.problem && rows.length > 0 && (
+        <p role="status" className="mb-4 text-sm text-danger">{preview.problem}</p>
+      )}
+      {preview && !alreadyRun && !preview.problem && (
+        <label className="mb-4 flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={confirmed}
+            onChange={(event) => setCheckedFigures(event.target.checked ? preview.fingerprint : null)}
+          />
+          <span>
+            I have checked the deductions, allowances and working days for {period}.
+            <span className="mt-1 block text-xs text-muted">
+              Pay is a full month for everyone. For missed days, add a deduction to the
+              employee first, and remove it before the next month. Finalized payroll
+              cannot be changed.
+            </span>
+          </span>
+        </label>
+      )}
+
       <button
         onClick={handleFinalize}
-        disabled={
-          saving ||
-          alreadyRun ||
-          rows.length === 0 ||
-          !period ||
-          !payrollSettings ||
-          Boolean(payrollSettingsError)
-        }
+        disabled={saving || alreadyRun || !confirmed || preview?.problem !== null}
         className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
       >
         {saving ? (
