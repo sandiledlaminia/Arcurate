@@ -47,10 +47,9 @@ The `inactive@` accounts belong to people who have left, so the portal refuses
 them. You can also sign up with any made-up email. The emulator does not send
 real email: the verification link is printed in the `npm run emulators` window.
 
-> **After phase 3**, sign-up, set-up, activation, settings, employees, payroll
-> and payslips work. Leave, calendar, attendance and notifications return in
-> phase 4, and photos and logos in phase 5. Until then
-> those screens show errors or stay empty.
+> **After phase 4**, every screen uses the new API. Photos, logos and leave
+> documents return in phase 5. Until then, adding one shows a message and saves
+> nothing.
 
 ## Commands
 

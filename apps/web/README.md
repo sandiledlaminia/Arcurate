@@ -50,7 +50,7 @@ between clock-in and clock-out above the configured daily hours, without
 deducting breaks. Absent means no non-rejected clock-in on a past scheduled workday that
 isn't a holiday or approved leave; it is an inference, not proof of absence.
 Clock claims and these calculated statuses must not be used as verified payroll
-evidence. The schedule and attendance day use Africa/Johannesburg time.
+evidence. The schedule and attendance day use the company's own time zone.
 
 ## Public holidays and calendar events
 
@@ -86,7 +86,7 @@ future submissions. Always create tags on the production site's canonical
 domain. A verified, active employee signs in normally; the tap is submitted
 automatically. The first accepted tap is check-in, a tap within one minute is
 ignored, and the next tap is check-out. Further taps that day are ignored.
-The day is the server's Africa/Johannesburg calendar day, so overnight shifts
+The day is the calendar day in the company's time zone, so overnight shifts
 crossing midnight need manual handling. Browser reloads and retries use the
 same request ID; a fresh link navigation is another tap.
 

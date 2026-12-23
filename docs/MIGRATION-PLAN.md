@@ -1,6 +1,6 @@
 # Migration plan: Firestore to PostgreSQL
 
-- **Status:** phase 3 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [phase 3](phases/phase-3.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
+- **Status:** phase 4 complete. See [phase 1](phases/phase-1.md), [phase 2](phases/phase-2.md), [phase 3](phases/phase-3.md), [phase 4](phases/phase-4.md), [local setup](LOCAL-SETUP.md) and the [API guide](API.md)
 - **Date:** 2026-12-23
 - **Branch:** `postgres-migration`
 - **Decision record:** [0001-postgresql.md](decisions/0001-postgresql.md)
@@ -322,14 +322,14 @@ email, seeing only their own records unless noted.
 | `POST /leave-requests/{id}/review` | O H | Approve or decline |
 | `GET`, `POST /me/leave-requests` | E | Own requests |
 | `GET /leave-notifications` | O H | Requests with read status |
-| `PUT /leave-notifications/{requestId}/read` | O H | Mark as read |
+| `PUT /leave-notifications/{id}/read` | O H | Mark as read |
 | `GET /calendar-events` | O P H E | Company events |
 | `POST /calendar-events` | O P H | Add an event |
 | `GET /attendance/tags`, `POST /attendance/tags` | O H | Door tags |
 | `POST /attendance/tags/{id}/revoke` | O H | Revoke a tag |
 | `GET /attendance/records` | O H | Latest 100 records |
 | `POST /attendance/records/{id}/review` | O H | Approve or reject |
-| `GET /attendance/summary?day=` | O H | Daily status, calculated on the server |
+| `GET /attendance/summary/{day}` | O H | Daily status, calculated on the server |
 | `POST /me/attendance` | E | Clock in or out, by tag or button |
 | `GET /me/timesheets`, `PUT /me/timesheets/{day}` | E | Own hours |
 | `POST /files` | By purpose, see section 8 | Get a short-lived upload link |
@@ -437,6 +437,10 @@ Screens keep their look and wording except for the following.
 | Very long names and job titles are refused (over 200 characters) | Some fields have no limit today |
 | The country chosen at set-up fixes the company's currency. Changing the country in Settings later only changes the public holidays | Saved salaries are in that currency |
 | Photo and logo uploads show a clear message and save nothing until phase 5 | File storage moves then. Uploads already failed before |
+| Leave documents show a clear message and the request is not sent until phase 5 | File storage moves then. Sending without the document could mislead HR |
+| The notifications page lists the latest 200 requests, not every one | It reloads every minute, so it must stay small |
+| If two people review the same item, the second is told it was already reviewed | Before, the database refused with a technical message |
+| Door tag links made by the old app do not work | Companies and tags have new IDs. Write the new link to each tag |
 | Signing up again after a dropped connection finishes the job | Before, it failed with "email already in use" and left an account with no company |
 
 **Polling plan:** leave requests and notifications every 60 seconds. Everything
@@ -525,6 +529,7 @@ Flutter tests were not run.
 | The country and currency list was written from the ISO 4217 standard, from memory | It holds currency codes, symbols and decimals, but no tax rates. Check it before a company outside Eswatini uses it. Zimbabwe uses `ZWG` |
 | Removing a pay item marks it as ended | The app's database user cannot delete anything, and payroll history needs it |
 | Email interface with a log-only version | No screen sends email today, so Resend is connected when one does |
+| The attendance summary fetches public holidays after the database work ends | A slow holiday website cannot hold up the database. If it fails, the page says so and does not guess |
 | No push notifications | Neither app has Firebase Cloud Messaging code today |
 | Payroll uses the terms in force on the last day of the month. If there are none, it uses the earliest | Matches today's results, because current screens cannot change salary |
 

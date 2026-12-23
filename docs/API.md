@@ -167,6 +167,63 @@ For the owner and payroll. A period is a month, such as `2027-01`.
 - Errors: 409 `figures_changed` (load the preview again), 409 `cannot_finalize`,
   409 `payroll_unavailable`, 400 `invalid_period`.
 
+### Leave
+
+Dates are days, such as `2027-03-01`. A request is `pending`, `approved` or
+`declined`.
+
+| Route | Who | Send | Returns |
+| --- | --- | --- | --- |
+| `GET /me/leave-requests` | Employee | | `{ "leaveRequests": [...] }`, their own, newest first |
+| `POST /me/leave-requests` | Employee | `{ "leaveType", "startDate", "endDate", "reason" }` | The request |
+| `GET /leave-requests` | Owner, HR | | `{ "leaveRequests": [...] }`, everyone's, newest first |
+| `POST /leave-requests/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"declined"` | `{ "id", "status" }` |
+| `GET /leave-notifications` | Owner, HR | | `{ "enabled", "notifications": [...] }`, the latest 200, each with `read` |
+| `PUT /leave-notifications/{id}/read` | Owner, HR | | `{ "id", "read" }`. The ID is the leave request's |
+
+- `leaveType` is `annual`, `sick` or `other`.
+- Errors: 409 `leave_type_unavailable`, 409 `already_reviewed`.
+
+### Calendar
+
+| Route | Who | Send | Returns |
+| --- | --- | --- | --- |
+| `GET /calendar-events` | Everyone | | `{ "events": [...] }` |
+| `POST /calendar-events` | Owner, payroll, HR | `{ "title", "category", "startDate", "endDate", "description" }` | The event |
+| `GET /holidays?country=SZ&year=2027` | Anyone, without signing in | | `{ "holidays": [{ "date", "name" }] }` |
+
+- `category` is `company`, `holiday`, `training` or `birthday`.
+- 503 `holidays_unavailable` means the public holiday website did not answer.
+
+### Attendance and timesheets
+
+A day is a calendar day in the company's time zone. Times are in UTC.
+
+| Route | Who | Send | Returns |
+| --- | --- | --- | --- |
+| `POST /me/attendance` | Employee | See below | `{ "action", "day" }` |
+| `GET /me/timesheets` | Employee | | `{ "timesheets": [{ "day", "hours" }] }` |
+| `PUT /me/timesheets/{day}` | Employee | `{ "hours" }`, from 0 to 24 | The timesheet |
+| `GET /attendance/tags` | Owner, HR | | `{ "tags": [...] }` |
+| `POST /attendance/tags` | Owner, HR | `{ "name" }` | The tag |
+| `POST /attendance/tags/{id}/revoke` | Owner, HR | | The tag, with `"active": false` |
+| `GET /attendance/records` | Owner, HR | | `{ "records": [...] }`, the latest 100 |
+| `POST /attendance/records/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"rejected"` | `{ "id", "reviewStatus" }` |
+| `GET /attendance/summary/{day}` | Owner, HR | | `{ "missing", "rows": [...] }` |
+
+- **A button** sends `{ "requestId", "action" }`, where `action` is `check-in` or
+  `check-out`.
+- **A door tag** sends `{ "requestId", "tagId", "companyId" }`. The server decides
+  the action, which can also be `duplicate` (within a minute of checking in) or
+  `complete` (already checked out). `companyId` is only compared with the
+  employee's own company.
+- Make a new `requestId` for each tap, and send the same one again if you retry.
+  The server then repeats its first answer and never counts the tap twice.
+- In the summary, `missing` is `schedule` or `country` when a setting must be
+  filled in first. Otherwise it is `null`.
+- Errors: 403 `tag_not_allowed`, 409 `clock_refused`, 409 `request_id_used`,
+  409 `already_reviewed`, 400 `invalid_day`, 503 `holidays_unavailable`.
+
 ## Adding a route
 
 1. Create `app/api/v1/<path>/route.ts` and wrap the handler in `apiRoute`.
