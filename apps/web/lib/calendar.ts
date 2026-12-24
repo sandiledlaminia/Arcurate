@@ -105,12 +105,12 @@ export function makeCalendarItems(
 
 export function calendarItemColor(item: CalendarItem) {
   if (item.kind === "leave") {
-    return item.status === "approved" ? "border-l-blue-600" : "border-l-amber-500";
+    return item.status === "approved" ? "bg-blue-600" : "bg-amber-500";
   }
-  if (item.category === "holiday") return "border-l-rose-500";
-  if (item.category === "training") return "border-l-cyan-600";
-  if (item.category === "birthday") return "border-l-pink-600";
-  return "border-l-violet-600";
+  if (item.category === "holiday") return "bg-rose-500";
+  if (item.category === "training") return "bg-cyan-600";
+  if (item.category === "birthday") return "bg-pink-600";
+  return "bg-violet-600";
 }
 
 export function calendarItemCategoryLabel(item: CalendarItem) {

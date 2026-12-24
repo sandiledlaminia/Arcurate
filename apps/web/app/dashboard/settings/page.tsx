@@ -166,7 +166,7 @@ function Settings() {
               aria-selected={tab === id}
               aria-controls="settings-panel"
               onClick={() => openTab(id)}
-              className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${tab === id ? "border-accent text-main" : "border-transparent text-muted hover-tint"}`}
+              className={`square -mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium ${tab === id ? "border-accent text-main" : "border-transparent text-muted hover-tint"}`}
             >
               {label}
               {changed.some((group) => group.tab === id) && <span className="ml-1.5 text-accent" title="Unsaved changes">•<span className="sr-only"> unsaved changes</span></span>}

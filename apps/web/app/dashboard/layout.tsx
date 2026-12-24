@@ -106,10 +106,10 @@ function NavLinks({ role, onNavigate, waitingCount }: { role: Role; onNavigate: 
                   href={href}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`ui-nav-link flex items-center gap-3 border-l-4 px-4 py-2 text-sm ${
+                  className={`ui-nav-link flex items-center gap-3 pl-5 pr-4 py-2 text-sm ${
                     active
                       ? "ui-nav-selected"
-                      : "border-transparent text-muted hover-tint"
+                      : "text-muted hover-tint"
                   }`}
                 >
                   <Icon size={18} strokeWidth={active ? 2.5 : 2} />
@@ -243,7 +243,7 @@ export default function DashboardLayout({
         <p className="mb-3 truncate px-4 text-xs text-muted">{email}</p>
         <button
           onClick={handleLogout}
-          className="flex w-full items-center gap-2 border-l-4 border-transparent px-4 py-2 text-sm text-muted hover-tint"
+          className="flex w-full items-center gap-2 pl-5 pr-4 py-2 text-sm text-muted hover-tint"
         >
           <LogOut size={16} />
           Log out

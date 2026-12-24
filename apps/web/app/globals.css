@@ -74,7 +74,10 @@
   --hover: color-mix(in srgb, var(--company-dark) 12%, transparent);
 }
 
-/* Round controls and standalone surfaces, not icons or structural separators. */
+/* Round controls and standalone surfaces, not icons or structural separators.
+   Only a shape with a full outline, or none, may be round: a line on one side
+   would bend at its ends. So list rows, and anything marked "square", stay
+   square, and buttons in a "joined" group share one rounded outline. */
 :root[data-company-corners="rounded"] :is(
   button,
   button[role="switch"] > span,
@@ -90,14 +93,17 @@
   label.border,
   span.border,
   .ui-panel,
-  .border-l-2.bg-page,
   .rounded,
   .rounded-full,
   .stat-card,
   :is(div, section, article, aside, p).border:is([class^="p-"], [class*=" p-"])
-) {
+):not(.square, .divide-y > *, .joined > *) {
   border-radius: 0.5rem !important;
 }
+:root[data-company-corners="rounded"] .joined > :first-child { border-radius: 0.5rem 0 0 0.5rem !important; }
+:root[data-company-corners="rounded"] .joined > :last-child { border-radius: 0 0.5rem 0.5rem 0 !important; }
+/* Coloured rows inside a panel must not poke out of its corners. */
+:root[data-company-corners="rounded"] .ui-panel { overflow: clip; }
 
 /* Printing is always light, whatever theme is on screen. */
 @media print {

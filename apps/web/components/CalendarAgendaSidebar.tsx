@@ -47,7 +47,7 @@ function AgendaItem({ item, dateLabel, onSelect }: {
     : `${formatCalendarDate(item.startDate, { day: "numeric", month: "short" })} – ${formatCalendarDate(item.endDate)}`;
   const content = (
     <>
-      <span className={`w-1 shrink-0 self-stretch border-l-4 ${calendarItemColor(item)}`} aria-hidden="true" />
+      <span className={`mt-1.5 h-2 w-2 shrink-0 ${calendarItemColor(item)}`} aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{item.title}</span>
         <span className="mt-0.5 block text-xs text-muted">
@@ -207,7 +207,7 @@ export default function CalendarAgendaSidebar({
         {monthStats && (
           <div className="space-y-3 px-5 py-4">
             {showLeave && (
-              <div className="flex items-center justify-between border-l-2 border-l-blue-600 bg-page px-3 py-2">
+              <div className="flex items-center justify-between ui-panel bg-page px-3 py-2">
                 <div>
                   <p className="text-sm font-medium">
                     {scope === "employee" ? "My leave days" : "Employee leave days"}

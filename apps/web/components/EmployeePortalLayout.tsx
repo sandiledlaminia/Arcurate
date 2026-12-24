@@ -135,10 +135,10 @@ export default function EmployeePortalLayout({
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`ui-nav-link flex shrink-0 items-center gap-3 border-l-4 px-3 py-2 text-sm ${
+                  className={`ui-nav-link flex shrink-0 items-center gap-3 pl-4 pr-3 py-2 text-sm ${
                     active
                       ? "ui-nav-selected"
-                      : "border-transparent text-muted hover-tint"
+                      : "text-muted hover-tint"
                   }`}
                 >
                   <Icon size={18} strokeWidth={active ? 2.5 : 2} />
@@ -158,7 +158,7 @@ export default function EmployeePortalLayout({
             <button
               type="button"
               onClick={handleLogout}
-              className="flex w-full items-center gap-2 border-l-4 border-transparent px-3 py-2 text-sm text-muted hover-tint"
+              className="flex w-full items-center gap-2 pl-4 pr-3 py-2 text-sm text-muted hover-tint"
             >
               <LogOut size={16} />
               Log out

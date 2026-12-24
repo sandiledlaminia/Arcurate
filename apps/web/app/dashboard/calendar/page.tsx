@@ -220,7 +220,7 @@ export default function CalendarPage() {
         <section className="ui-panel flex min-w-0 flex-col border border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-4 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex items-center">
+              <div className="joined flex items-center">
                 <button
                   type="button"
                   aria-label={view === "month" ? "Previous month" : "Previous week"}
@@ -308,7 +308,7 @@ export default function CalendarPage() {
                     year: "numeric",
                   })}${dayItems.length ? `, ${dayItems.length} calendar items` : ""}`}
                   onClick={() => selectDate(date)}
-                  className={`flex min-h-20 flex-col border-b border-r border-line p-1.5 text-left transition-colors hover-tint sm:min-h-[6.5rem] sm:p-2 ${
+                  className={`square flex min-h-20 flex-col border-b border-r border-line p-1.5 text-left transition-colors hover-tint sm:min-h-[6.5rem] sm:p-2 ${
                     isSelected
                       ? "bg-tint ring-1 ring-inset ring-[var(--accent)]"
                       : "bg-surface"
@@ -332,11 +332,10 @@ export default function CalendarPage() {
                       <span
                         key={`${item.kind}-${item.id}`}
                         title={`${item.title} · ${calendarItemCategoryLabel(item)}`}
-                        className={`block truncate border-l-2 bg-page px-1 py-0.5 text-[10px] leading-4 text-main sm:px-1.5 sm:text-xs ${calendarItemColor(
-                          item
-                        )}`}
+                        className="ui-panel flex items-center gap-1 bg-page px-1 py-0.5 text-[10px] leading-4 text-main sm:px-1.5 sm:text-xs"
                       >
-                        {item.title}
+                        <span className={`h-1.5 w-1.5 shrink-0 ${calendarItemColor(item)}`} aria-hidden="true" />
+                        <span className="truncate">{item.title}</span>
                       </span>
                     ))}
                     {dayItems.length > 3 && (

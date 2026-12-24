@@ -136,7 +136,7 @@ export default function PayrollPage() {
       <Card flush>
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex">
+            <div className="joined flex">
               <button type="button" aria-label="Month before" className={`${buttonSecondary} !px-2.5`} disabled={!period} onClick={() => moveMonth(-1)}><ChevronLeft size={18} /></button>
               <input
                 aria-label="Pay month"
