@@ -78,6 +78,13 @@ export type PayrollPreview = {
   totals: RunTotals;
 };
 
+// One finished month in the list of past payrolls.
+export type PastRun = Pick<RunTotals, "grossMinor" | "netMinor" | "employerCostMinor"> & {
+  period: string;
+  currency: string;
+  employeeCount: number;
+};
+
 // A saved payslip, as the API returns it. It never changes.
 export type SavedPayslip = {
   id: string;

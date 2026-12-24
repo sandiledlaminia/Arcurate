@@ -186,6 +186,7 @@ For the owner and payroll. A period is a month, such as `2027-01`.
 | --- | --- | --- |
 | `GET /payroll/preview/{period}` | | Every figure for the month, without saving |
 | `POST /pay-runs` | `{ "period", "fingerprint", "confirmed": true }` | `{ "period", "alreadyFinalized" }` |
+| `GET /pay-runs` | | `{ "payRuns": [...] }`: every finalized month with its totals, newest first |
 | `GET /pay-runs/{period}/payslips` | | `{ "payslips": [...] }`, sorted by name |
 | `GET /pay-runs/{period}/payslips/{employeeId}` | | One payslip |
 | `GET /me/payslips` | | An employee's own payslips, newest first. Employees only |

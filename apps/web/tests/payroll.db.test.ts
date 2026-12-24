@@ -11,7 +11,7 @@ import { POST as createEmployee } from "../app/api/v1/employees/route";
 import { GET as ownPayslips } from "../app/api/v1/me/payslips/route";
 import { GET as onePayslip } from "../app/api/v1/pay-runs/[period]/payslips/[employeeId]/route";
 import { GET as runPayslips } from "../app/api/v1/pay-runs/[period]/payslips/route";
-import { POST as finalise } from "../app/api/v1/pay-runs/route";
+import { GET as pastRuns, POST as finalise } from "../app/api/v1/pay-runs/route";
 import { GET as preview } from "../app/api/v1/payroll/preview/[period]/route";
 import { GET as getRates, PUT as putRates } from "../app/api/v1/settings/payroll/route";
 import { serializePayrollSettings } from "../domain/payroll/settings";
@@ -172,6 +172,18 @@ describe("finalising", () => {
     expect((await run("2026-12")).json.alreadyFinalized).toBe(false);
     const { payslips } = (await call(runPayslips, PAYROLL, undefined, { period: "2026-12" })).json;
     expect(payslips.map((slip: { fullName: string }) => slip.fullName)).toEqual(["Worker"]);
+  });
+
+  it("lists this company's finished months, newest first, for the owner and payroll only", async () => {
+    const { payRuns: runs } = (await call(pastRuns, PAYROLL)).json;
+    expect(runs.map((past: { period: string }) => past.period)).toEqual(["2026-12", "2026-11"]);
+    const { totals } = (await look("2026-11")).json;
+    expect(runs[1]).toEqual({
+      period: "2026-11", currency: "SZL", employeeCount: 2,
+      grossMinor: totals.grossMinor, netMinor: totals.netMinor, employerCostMinor: totals.employerCostMinor,
+    });
+    expect((await call(pastRuns, HR)).code).toBe("not_allowed");
+    expect((await call(pastRuns, EMPLOYEE)).code).toBe("not_allowed");
   });
 });
 

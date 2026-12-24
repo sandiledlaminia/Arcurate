@@ -10,6 +10,7 @@ import { companyRates, lastDayOf, ratesLabel } from "../../domain/payroll/pack";
 import {
   calculateRun,
   findFinaliseProblem,
+  type PastRun,
   type PayrollPreview,
   type SavedPayslip,
 } from "../../domain/payroll/run";
@@ -212,6 +213,22 @@ export async function finalisePayroll(
     await tx.insert(payslips).values(rows.slice(start, start + 500));
   }
   return { period, alreadyFinalized: false };
+}
+
+// Every finished month, newest first. The figures were saved with the run.
+export async function listRuns(tx: Transaction, actor: Actor): Promise<PastRun[]> {
+  return tx
+    .select({
+      period: payRuns.period,
+      currency: payRuns.currency,
+      employeeCount: payRuns.employeeCount,
+      grossMinor: payRuns.totalGrossMinor,
+      netMinor: payRuns.totalNetMinor,
+      employerCostMinor: payRuns.totalEmployerCostMinor,
+    })
+    .from(payRuns)
+    .where(eq(payRuns.companyId, actor.companyId))
+    .orderBy(desc(payRuns.period));
 }
 
 const payslipColumns = {
