@@ -7,6 +7,7 @@ import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/firebase";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE, signInMessage } from "@/lib/sign-in-errors";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
 
@@ -44,9 +45,7 @@ export default function SignupPage() {
       await api("/companies", "POST", { name: companyName });
       router.replace("/setup");
     } catch (err: unknown) {
-      setMessage(
-        err instanceof Error ? err.message : "Could not create the account."
-      );
+      setMessage(signInMessage(err, "Could not create the account. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -74,11 +73,15 @@ export default function SignupPage() {
         <input
           className="rounded border p-2"
           type="password"
-          placeholder="Password (6+ characters)"
+          placeholder="Password"
+          autoComplete="new-password"
+          minLength={PASSWORD_MIN_LENGTH}
+          aria-describedby="password-rule"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
+        <p id="password-rule" className="text-xs text-muted">{PASSWORD_RULE}</p>
         <button
           className="rounded bg-black p-2 text-white disabled:opacity-50"
           disabled={loading}

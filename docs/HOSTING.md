@@ -47,8 +47,10 @@ Firebase and Google Cloud share one project, so this makes both.
    **Email/Password** only.
 5. Open **Authentication > Settings > Authorized domains** and add
    `portal.arcurate.app`.
-6. In **Authentication > Settings**, set the password policy to at least 8
-   characters, and require it.
+6. In **Authentication > Settings > Password policy**, require at least 8
+   characters, a capital letter, a small letter, a number and a symbol. Choose
+   **Require enforcement**. If you change this rule, also change the words in
+   `apps/web/lib/sign-in-errors.ts`.
 7. Open **Project settings > General > Your apps**, add a **Web app**, and name it
    `Arcurate portal`. Leave Firebase Hosting unticked. Keep the values it shows for
    step 5.

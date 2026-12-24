@@ -11,6 +11,7 @@ import {
 } from "firebase/auth";
 import Link from "next/link";
 import { auth } from "@/lib/firebase";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE, signInMessage } from "@/lib/sign-in-errors";
 import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
@@ -60,11 +61,7 @@ export default function AccountActivation({
       await sendEmailVerification(credential.user);
       setVerificationSent(true);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not start account activation. Please try again."
-      );
+      setError(signInMessage(err, "Could not start account activation. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -88,11 +85,7 @@ export default function AccountActivation({
       await refreshedUser.getIdToken(true);
       await onVerified();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : linkFailed
-      );
+      setError(signInMessage(err, linkFailed));
     } finally {
       setLoading(false);
     }
@@ -129,11 +122,15 @@ export default function AccountActivation({
                   autoComplete={
                     mode === "create" ? "new-password" : "current-password"
                   }
-                  minLength={6}
+                  minLength={mode === "create" ? PASSWORD_MIN_LENGTH : undefined}
+                  aria-describedby={mode === "create" ? "password-rule" : undefined}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   required
                 />
+                {mode === "create" && (
+                  <span id="password-rule" className="mt-1 block text-xs text-muted">{PASSWORD_RULE}</span>
+                )}
               </label>
               {error && (
                 <p role="alert" className="text-sm text-danger">

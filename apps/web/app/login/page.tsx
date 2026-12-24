@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import type { Me } from "@/domain/companies/me";
 import { api, ApiError } from "@/lib/api";
+import { signInMessage } from "@/lib/sign-in-errors";
 import { auth } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
@@ -43,9 +44,7 @@ export default function LoginPage() {
         router.push("/portal");
       }
     } catch (err) {
-      setMessage(
-        err instanceof Error ? err.message : "Could not log in. Please try again."
-      );
+      setMessage(signInMessage(err, "Could not log in. Please try again."));
       setLoading(false);
     }
   }
