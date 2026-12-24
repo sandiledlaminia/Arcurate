@@ -91,8 +91,14 @@ export const memberships = pgTable("memberships", {
   email: text("email").notNull(),
   role: text("role", { enum: ["owner", "payroll", "hr", "employee"] }).notNull(),
   employeeId: uuid("employee_id"),
+  // "removed" keeps the row, so there is a record of who had access. A trigger
+  // stops owners and employees from being changed here.
+  status: text("status", { enum: ["active", "removed"] }).notNull().default("active"),
+  changedBy: text("changed_by"),
+  changedAt: moment("changed_at"),
   createdAt: createdAt(),
 }, (t) => [
+  check("memberships_status_check", sql`${t.status} in ('active', 'removed')`),
   check("memberships_role_check", sql`${t.role} in ('owner', 'payroll', 'hr', 'employee')`),
   // Employees are always linked to an employee record. Other roles never are.
   check("memberships_employee_check", sql`(${t.role} = 'employee') = (${t.employeeId} is not null)`),
@@ -102,6 +108,26 @@ export const memberships = pgTable("memberships", {
     columns: [t.companyId, t.employeeId],
     foreignColumns: [employees.companyId, employees.id],
   }),
+]).enableRLS();
+
+// Invites someone to join the company's team. They are found by their verified
+// email, so the link in the invitation is not a secret.
+export const teamInvitations = pgTable("team_invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: companyId(),
+  email: text("email").notNull(),
+  role: text("role", { enum: ["payroll", "hr"] }).notNull(),
+  status: text("status", { enum: ["pending", "accepted", "cancelled"] }).notNull().default("pending"),
+  invitedBy: text("invited_by").notNull(),
+  createdAt: createdAt(),
+  expiresAt: moment("expires_at").notNull(),
+  acceptedBy: text("accepted_by"),
+  acceptedAt: moment("accepted_at"),
+}, (t) => [
+  check("team_invitations_role_check", sql`${t.role} in ('payroll', 'hr')`),
+  check("team_invitations_status_check", sql`${t.status} in ('pending', 'accepted', 'cancelled')`),
+  check("team_invitations_email_check", sql`char_length(${t.email}) between 4 and 254`),
+  uniqueIndex("team_invitations_pending_key").on(t.companyId, sql`lower(${t.email})`).where(sql`${t.status} = 'pending'`),
 ]).enableRLS();
 
 export const employees = pgTable("employees", {

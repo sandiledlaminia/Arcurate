@@ -10,13 +10,13 @@ import type { VerifiedUser } from "./verify-token";
 
 // Makes a double click wait for the first one to finish, then returns any
 // link that already exists.
-async function findExistingLink(tx: Transaction, uid: string) {
+export async function findExistingLink(tx: Transaction, uid: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${uid}, 0))`);
   const [membership] = await tx.select().from(memberships).where(eq(memberships.firebaseUid, uid));
   return membership;
 }
 
-const alreadyLinked = () =>
+export const alreadyLinked = () =>
   new Problem("conflict", "already_linked", "This account is already linked to a company or employee profile.");
 
 export async function createCompany(tx: Transaction, user: VerifiedUser, name: string) {

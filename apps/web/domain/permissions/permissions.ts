@@ -27,6 +27,8 @@ export const permissions = {
   "company.update": OWNER,
   "company.setup": OWNER,
 
+  "team.manage": OWNER,
+
   "settings.appearance.read": EVERYONE,
   "settings.appearance.update": REVIEWERS,
   "settings.leaveTypes.read": EVERYONE,

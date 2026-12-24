@@ -13,6 +13,7 @@ describe("permissions carried over from firestore.rules", () => {
   it.each<[Permission, string]>([
     ["company.read", "owner payroll hr employee"],
     ["company.update", "owner"],
+    ["team.manage", "owner"], // new, see C11 in the migration plan
     ["employees.read", "owner payroll hr"],
     ["employees.update", "owner payroll hr"],
     ["payroll.read", "owner payroll"],

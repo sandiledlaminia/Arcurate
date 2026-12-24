@@ -34,6 +34,10 @@ export default function LoginPage() {
             "This account is not linked to a company or employee profile. Employees must finish activation using their company's portal link; administrators need a company profile."
           );
         }
+        if (code === "access_removed") {
+          await signOut(auth);
+          throw err;
+        }
         // The portal explains these to the employee.
         if (code !== "employee_inactive" && code !== "email_not_verified") throw err;
         router.push("/portal");

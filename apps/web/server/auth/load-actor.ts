@@ -16,6 +16,14 @@ export async function loadActor(tx: Transaction, user: VerifiedUser): Promise<Ac
     throw new Problem("forbidden", "not_linked", "No company is linked to this account.");
   }
 
+  if (membership.status !== "active") {
+    throw new Problem(
+      "forbidden",
+      "access_removed",
+      "Your access to this company was removed. Ask the company owner if you still need it."
+    );
+  }
+
   // From here on, row-level security limits every query to this company.
   await enterCompany(tx, membership.companyId);
 

@@ -75,10 +75,14 @@ describe("a user's own membership", () => {
     expect(found.map((row) => row.firebaseUid)).toEqual(["kopano-hr"]);
   });
 
-  it("cannot be changed", async () => {
-    const change = asSibane((tx) =>
-      tx.update(memberships).set({ role: "owner" }).where(eq(memberships.firebaseUid, "sibane-hr")));
-    expect(await databaseError(change)).toContain("permission denied");
+  it("can never be raised to owner, or changed for owners and employees", async () => {
+    const change = (uid: string, values: Partial<typeof memberships.$inferInsert>) =>
+      databaseError(asSibane((tx) => tx.update(memberships).set(values).where(eq(memberships.firebaseUid, uid))));
+    expect(await change("sibane-hr", { role: "owner" })).toContain("Only payroll and HR");
+    expect(await change("sibane-owner", { status: "removed" })).toContain("Only payroll and HR");
+    expect(await change("sibane-owner", { role: "hr" })).toContain("Only payroll and HR");
+    expect(await change("sibane-employee", { status: "removed" })).toContain("Only payroll and HR");
+    expect(await change("sibane-hr", { email: "someone@else.example.test" })).toContain("permission denied");
   });
 });
 

@@ -14,10 +14,13 @@ import {
   LogOut,
   Menu,
   Settings,
+  UserCog,
   Users,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
+import { can, type Permission, type Role } from "@/domain/permissions/permissions";
 import { ApiError, errorMessage } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
@@ -31,7 +34,14 @@ import { useCompanyAppearance } from "@/hooks/useCompanyAppearance";
 import { useLeaveNotifications } from "@/hooks/useLeaveNotifications";
 import { NotificationContext } from "@/components/NotificationContext";
 
-const navGroups = [
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  permission?: Permission; // leave out to show it to everyone in the dashboard
+};
+
+const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "Overview",
     items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
@@ -57,6 +67,7 @@ const navGroups = [
     label: "Company",
     items: [
       { href: "/dashboard/calendar", label: "Calendar", icon: Calendar },
+      { href: "/dashboard/team", label: "Team", icon: UserCog, permission: "team.manage" },
       { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },
@@ -64,7 +75,7 @@ const navGroups = [
 
 // The navigation links. This is the only part that needs the current address,
 // so it lives in its own component and gets wrapped in <Suspense> below.
-function NavLinks({ onNavigate, unreadCount }: { onNavigate: () => void; unreadCount: number | null }) {
+function NavLinks({ role, onNavigate, unreadCount }: { role: Role; onNavigate: () => void; unreadCount: number | null }) {
   const pathname = usePathname();
 
   // The "/dashboard" link should only light up on that exact page.
@@ -84,7 +95,7 @@ function NavLinks({ onNavigate, unreadCount }: { onNavigate: () => void; unreadC
             {groupLabel}
           </h2>
           <div className="flex flex-col gap-1">
-            {items.map(({ href, label, icon: Icon }) => {
+            {items.filter((item) => !item.permission || can(role, item.permission)).map(({ href, label, icon: Icon }) => {
               const active = isActive(href);
               return (
                 <Link
@@ -144,6 +155,7 @@ function getPageTitle(pathname: string) {
     performance: "Performance",
     recruitment: "Recruitment",
     settings: "Settings",
+    team: "Team",
     notifications: "Notifications",
   };
   return titles[section] ?? "Dashboard";
@@ -218,7 +230,7 @@ export default function DashboardLayout({
       {/* The empty <nav> is shown for a split second while the links load.
           It keeps the footer pinned to the bottom. */}
       <Suspense fallback={<nav className="flex-1" />}>
-        <NavLinks onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
+        <NavLinks role={me.data.role} onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
       </Suspense>
 
       <div className="border-t border-line pt-4">
