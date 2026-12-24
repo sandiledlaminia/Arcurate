@@ -3,6 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { localDay } from "../../domain/attendance/clock";
 import { Problem } from "../../domain/errors";
 import { companyRates, lastDayOf, ratesLabel } from "../../domain/payroll/pack";
 import {
@@ -14,18 +15,19 @@ import {
 import { serializePayrollSettings } from "../../domain/payroll/settings";
 import type { PayItemLine } from "../../domain/payroll/types";
 import type { Actor } from "../../domain/permissions/permissions";
+import { getTimeZone } from "../attendance/attendance";
 import { getPayrollCompany, getSavedRates } from "../companies/settings";
 import { getConfig } from "../config";
 import { payRuns, payslips } from "../db/schema";
 import type { Transaction } from "../db/transaction";
 import { loadPeople } from "../employees/employees";
 
-async function isFinalised(tx: Transaction, actor: Actor, period: string): Promise<boolean> {
+async function findRun(tx: Transaction, actor: Actor, period: string) {
   const [run] = await tx
-    .select({ id: payRuns.id })
+    .select()
     .from(payRuns)
     .where(and(eq(payRuns.companyId, actor.companyId), eq(payRuns.period, period)));
-  return run !== undefined;
+  return run;
 }
 
 async function calculate(tx: Transaction, actor: Actor, period: string) {
@@ -37,7 +39,8 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const day = lastDayOf(period);
   const rates = companyRates(pack, await getSavedRates(tx, actor), day);
   const people = (await loadPeople(tx, actor, day))
-    .filter(({ person }) => person.status === "active")
+    // Someone who starts after this month is not paid for it.
+    .filter(({ person }) => person.status === "active" && (!person.startDate || person.startDate <= day))
     .map(({ person, terms, items }) => ({
       person,
       jobTitle: terms.jobTitle,
@@ -54,6 +57,7 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const { rows, totals } = calculateRun(people, rates.settings, pack.periodsPerYear);
   const problem = findFinaliseProblem({
     period,
+    currentPeriod: localDay(new Date(), await getTimeZone(tx, actor)).slice(0, 7),
     isLive: getConfig().appEnv === "live",
     isTraining,
     packStatus: pack.status,
@@ -66,12 +70,47 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   return { pack, currency, isTraining, rates, rows, totals, problem, fingerprint };
 }
 
+// A finished month shows what was really saved. Today's employees and rates
+// may be different.
+async function readFinishedRun(
+  tx: Transaction, actor: Actor, run: typeof payRuns.$inferSelect
+): Promise<PayrollPreview> {
+  return {
+    period: run.period,
+    currency: run.currency,
+    finalized: true,
+    fingerprint: "",
+    problem: null,
+    missingRates: [],
+    changedRates: [],
+    rows: (await listPayslips(tx, actor, run.period)).map((slip) => ({
+      employeeId: slip.employeeId,
+      fullName: slip.fullName,
+      grossMinor: slip.grossMinor,
+      payeMinor: slip.payeMinor,
+      employeeContributionMinor: slip.employeeContributionMinor,
+      netMinor: slip.netMinor,
+      employerCostMinor: slip.employerCostMinor,
+    })),
+    totals: {
+      grossMinor: run.totalGrossMinor,
+      payeMinor: run.totalPayeMinor,
+      employeeContributionMinor: run.totalEmployeeContributionMinor,
+      netMinor: run.totalNetMinor,
+      employerCostMinor: run.totalEmployerCostMinor,
+    },
+  };
+}
+
 export async function previewPayroll(tx: Transaction, actor: Actor, period: string): Promise<PayrollPreview> {
+  const finished = await findRun(tx, actor, period);
+  if (finished) return readFinishedRun(tx, actor, finished);
+
   const run = await calculate(tx, actor, period);
   return {
     period,
     currency: run.currency,
-    finalized: await isFinalised(tx, actor, period),
+    finalized: false,
     fingerprint: run.fingerprint,
     problem: run.problem,
     missingRates: run.rates.missing,
@@ -96,7 +135,7 @@ export async function finalisePayroll(
 ) {
   const { period } = input;
   const alreadyDone = { period, alreadyFinalized: true };
-  if (await isFinalised(tx, actor, period)) return alreadyDone;
+  if (await findRun(tx, actor, period)) return alreadyDone;
 
   const run = await calculate(tx, actor, period);
   if (run.problem) throw new Problem("conflict", "cannot_finalize", run.problem);

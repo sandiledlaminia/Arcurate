@@ -88,6 +88,13 @@ describe("preview", () => {
     expect((await look("2026-12", EMPLOYEE)).code).toBe("not_allowed");
   });
 
+  it("leaves out people who start after the month", async () => {
+    const names = async (period: string) =>
+      (await look(period)).json.rows.map((row: { fullName: string }) => row.fullName);
+    expect(await names("2025-12")).toEqual([]);
+    expect(await names("2026-01")).toEqual(["Colleague", "Worker"]); // both started on 5 January
+  });
+
   it("refuses an invalid month, and countries with no rules", async () => {
     expect((await look("2026-13")).code).toBe("invalid_period");
     expect((await look("2026-12", "kopano-owner")).code).toBe("payroll_unavailable");
@@ -145,11 +152,15 @@ describe("finalising", () => {
     await call(addPayItem, OWNER, { name: "Bonus", kind: "earning", taxable: true, amountMinor: 99_000 }, { id: workerId });
     expect((await run("2026-11")).json.alreadyFinalized).toBe(true);
     expect((await call(onePayslip, PAYROLL, undefined, { period: "2026-11", employeeId: workerId })).json).toEqual(before);
-    expect((await look("2026-11")).json.finalized).toBe(true);
+    // The page shows the saved figures, not new ones that include the bonus.
+    const finished = (await look("2026-11")).json;
+    expect(finished.finalized).toBe(true);
+    expect(finished.rows[1]).toMatchObject({ fullName: "Worker", netMinor: before.netMinor });
+    expect(finished.totals.netMinor).toBe(finished.rows[0].netMinor + finished.rows[1].netMinor);
   });
 
-  it("refuses a month with no official rate, and deductions above pay", async () => {
-    expect((await run("2030-01")).code).toBe("cannot_finalize");
+  it("refuses a future month, and deductions above pay", async () => {
+    expect((await run("2030-01")).json.error.message).toMatch(/not started yet/);
     await call(addPayItem, OWNER, { name: "Loan", kind: "deduction", taxable: false, amountMinor: 900_000 }, { id: colleagueId });
     const reply = await run("2026-12");
     expect(reply.code).toBe("cannot_finalize");

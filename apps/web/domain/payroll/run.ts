@@ -39,12 +39,16 @@ export function calculateRun<T extends PayablePerson>(
 // The reason this run may not be finalised, or null if it may.
 export function findFinaliseProblem(run: {
   period: string;
+  currentPeriod: string; // this month, in the company's time zone
   isLive: boolean;
   isTraining: boolean;
   packStatus: "draft" | "verified";
   missingRates: string[];
   rows: { fullName: string; netMinor: number }[];
 }): string | null {
+  if (run.period > run.currentPeriod) {
+    return "This month has not started yet, so it can only be previewed.";
+  }
   if (run.rows.length === 0) return "No active employees. Add some on the employees page first.";
   if (run.missingRates.length > 0) {
     return `There is no official ${run.missingRates.join(" or ")} rate for ${run.period}, so this month can only be previewed.`;

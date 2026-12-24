@@ -104,7 +104,7 @@ describe("a payroll run", () => {
   });
 
   const good = {
-    period: "2027-01", isLive: false, isTraining: false, packStatus: "draft" as const, missingRates: [] as string[],
+    period: "2027-01", currentPeriod: "2027-01", isLive: false, isTraining: false, packStatus: "draft" as const, missingRates: [] as string[],
     rows: [{ fullName: "A", netMinor: 1 }],
   };
   it("can be finalised with draft rates, except in live", () => {
@@ -114,6 +114,8 @@ describe("a payroll run", () => {
     expect(findFinaliseProblem({ ...good, isLive: true, packStatus: "verified" })).toBeNull();
   });
   it("cannot be finalised when something is wrong", () => {
+    expect(findFinaliseProblem({ ...good, currentPeriod: "2026-12" })).toMatch(/not started yet/);
+    expect(findFinaliseProblem({ ...good, currentPeriod: "2027-02" })).toBeNull();
     expect(findFinaliseProblem({ ...good, rows: [] })).toMatch(/No active employees/);
     expect(findFinaliseProblem({ ...good, missingRates: ["ENPF"] })).toMatch(/no official ENPF rate/);
     expect(findFinaliseProblem({ ...good, rows: [{ fullName: "Sipho", netMinor: -1 }] })).toMatch(/higher than pay for Sipho/);
