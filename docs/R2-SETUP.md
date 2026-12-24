@@ -25,7 +25,7 @@ testing cannot touch a client's files.
 ## What you need
 
 - About 20 minutes, a Cloudflare account and your card.
-- The app's web address. This guide uses `https://arcurate.app`. The site does not
+- The app's web address. This guide uses `https://portal.arcurate.app`. The site does not
   need to be online yet, so you can do every step today.
 
 ## What it costs
@@ -71,7 +71,7 @@ add a client's real employees.
 ```json
 [
   {
-    "AllowedOrigins": ["https://arcurate.app"],
+    "AllowedOrigins": ["https://portal.arcurate.app"],
     "AllowedMethods": ["GET", "PUT"],
     "AllowedHeaders": ["Content-Type"],
     "MaxAgeSeconds": 3600
@@ -81,8 +81,8 @@ add a client's real employees.
 
 4. Choose **Save**.
 
-If you later put the app somewhere else, such as `https://app.arcurate.app`,
-change it here too. Write it exactly as the browser shows it, with `https://` and **no slash
+This is the app's address. The landing page at `https://arcurate.app` never touches
+the bucket, so leave it out. If the app ever moves, change it here too. Write it exactly as the browser shows it, with `https://` and **no slash
 at the end**. Do not add `http://localhost:3000`, and do not use `*`, which means
 "any website".
 
@@ -127,7 +127,7 @@ STORAGE_SECRET_ACCESS_KEY=paste the secret access key
 2. From `apps/web`, run this:
 
 ```bash
-npm run storage:check -- .env.r2 https://arcurate.app
+npm run storage:check -- .env.r2 https://portal.arcurate.app
 ```
 
 It uploads one tiny made-up file, checks the rules and removes it. No client file

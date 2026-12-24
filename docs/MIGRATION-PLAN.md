@@ -530,6 +530,7 @@ Flutter tests were not run.
 
 | Choice | Reason |
 | --- | --- |
+| The landing page is at `arcurate.app` and the app at `portal.arcurate.app` | You chose this on 2026-12-24. The landing page is a separate project, `arcurate-landing`. One address for the whole app means one login |
 | PostgreSQL 17 | A mature version to use in Docker. Confirm Neon and Cloud SQL both offer it before phase 6 |
 | The standard `pg` driver | Works the same on Docker, Neon and Cloud SQL |
 | All tables created in phase 1 | One reviewed design, and the separation tests cover everything from the start |
