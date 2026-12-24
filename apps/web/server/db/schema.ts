@@ -133,6 +133,19 @@ export const teamInvitations = pgTable("team_invitations", {
   uniqueIndex("team_invitations_pending_key").on(t.companyId, sql`lower(${t.email})`).where(sql`${t.status} = 'pending'`),
 ]).enableRLS();
 
+// One row for each email the app was asked to send. It keeps the daily limits.
+export const sentEmails = pgTable("sent_emails", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: companyId(),
+  kind: text("kind", { enum: ["team_invitation", "portal_activation"] }).notNull(),
+  recipient: text("recipient").notNull(),
+  sentBy: text("sent_by").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  index("sent_emails_company_idx").on(t.companyId, t.createdAt),
+  check("sent_emails_kind_check", sql`${t.kind} in ('team_invitation', 'portal_activation')`),
+]).enableRLS();
+
 export const employees = pgTable("employees", {
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: companyId(),
@@ -140,6 +153,7 @@ export const employees = pgTable("employees", {
   email: text("email"),
   idNumber: text("id_number").notNull(),
   startDate: date("start_date").notNull(),
+  leavingDate: date("leaving_date"), // the last working day
   status: text("status", { enum: ["active", "inactive"] }).notNull().default("active"),
   dateOfBirth: date("date_of_birth"),
   taxNumber: text("tax_number"),
@@ -151,6 +165,7 @@ export const employees = pgTable("employees", {
 }, (t): PgTableExtraConfigValue[] => [
   unique("employees_company_id_key").on(t.companyId, t.id),
   uniqueIndex("employees_email_key").on(t.companyId, sql`lower(${t.email})`),
+  check("employees_leaving_check", sql`${t.leavingDate} >= ${t.startDate}`),
   check("employees_status_check", sql`${t.status} in ('active', 'inactive')`),
   check("employees_name_check", sql`char_length(${t.fullName}) between 1 and 200`),
   check("employees_email_check", sql`char_length(${t.email}) between 4 and 254`),
@@ -161,8 +176,10 @@ export const employees = pgTable("employees", {
   }),
 ]).enableRLS();
 
-// Job and pay history. A change adds a row, so old values are never lost.
+// Job and pay history. A change adds a row, so old values are never lost. If two
+// rows start on the same day, the one added last is a correction and wins.
 export const employmentTerms = pgTable("employment_terms", {
+  id: uuid("id").primaryKey().defaultRandom(),
   companyId: companyId(),
   employeeId: uuid("employee_id").notNull(),
   validFrom: date("valid_from").notNull(),
@@ -172,7 +189,7 @@ export const employmentTerms = pgTable("employment_terms", {
   createdBy: text("created_by").notNull(),
   createdAt: createdAt(),
 }, (t) => [
-  primaryKey({ columns: [t.companyId, t.employeeId, t.validFrom] }),
+  index("employment_terms_employee_idx").on(t.companyId, t.employeeId, t.validFrom),
   check("employment_terms_job_check", sql`char_length(${t.jobTitle}) <= 200`),
   check("employment_terms_salary_check", sql`${t.basicSalaryMinor} >= 0`),
   check("employment_terms_currency_check", sql`${t.currency} ~ ${CURRENCY}`),

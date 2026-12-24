@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { employeeChangesSchema, newEmployeeSchema, newPayItemSchema } from "./employee";
-import { termsOn } from "./terms";
+import { termsHistory, termsOn } from "./terms";
 
 const employee = {
   fullName: " Nomsa Example ", email: " Nomsa@Example.TEST ", idNumber: "FAKE-1",
@@ -38,6 +38,13 @@ describe("termsOn", () => {
   it("picks the terms in force on the day", () => {
     expect(termsOn(terms, "2026-06-30")?.pay).toBe(1);
     expect(termsOn(terms, "2026-07-01")?.pay).toBe(2);
+  });
+  it("lets a later entry correct one for the same day", () => {
+    const at = (validFrom: string, pay: number, minute: number) =>
+      ({ validFrom, pay, createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)) });
+    const corrected = [at("2026-07-01", 9, 3), at("2026-07-01", 2, 1), at("2026-01-01", 1, 0)];
+    expect(termsOn(corrected, "2026-07-15")?.pay).toBe(9);
+    expect(termsHistory(corrected).map((entry) => entry.pay)).toEqual([9, 1]);
   });
   it("falls back to the earliest terms", () => {
     expect(termsOn(terms, "2025-01-01")?.pay).toBe(1);

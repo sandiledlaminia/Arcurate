@@ -73,6 +73,7 @@ export type PayrollPreview = {
   problem: string | null;
   missingRates: string[];
   changedRates: string[]; // values the company set itself
+  partMonth: string[]; // people who started or left during the month
   rows: ({ employeeId: string; fullName: string } & RunTotals)[];
   totals: RunTotals;
 };

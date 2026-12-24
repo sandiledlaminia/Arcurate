@@ -1,7 +1,7 @@
 // The daily attendance summary, in two steps: read everything from the
 // database, then add public holidays, which come from another website.
 
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, or } from "drizzle-orm";
 import { localDay } from "../../domain/attendance/clock";
 import { summarizeAttendance, type AttendanceDaySummary } from "../../domain/attendance/summary";
 import { Problem } from "../../domain/errors";
@@ -24,7 +24,10 @@ export async function readDay(tx: Transaction, actor: Actor, day: string) {
       .select({ id: employees.id, fullName: employees.fullName, photo: imageColumns })
       .from(employees)
       .leftJoin(files, and(eq(files.companyId, employees.companyId), eq(files.id, employees.photoFileId)))
-      .where(and(eq(employees.companyId, companyId), eq(employees.status, "active"), lte(employees.startDate, day)))
+      .where(and(eq(employees.companyId, companyId), lte(employees.startDate, day), or(
+        gte(employees.leavingDate, day),
+        and(isNull(employees.leavingDate), eq(employees.status, "active"))
+      )))
       .orderBy(asc(employees.fullName), asc(employees.id)),
     clocks: await tx
       .select()

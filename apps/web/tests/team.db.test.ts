@@ -27,6 +27,9 @@ verifyToken.mockImplementation(async (token: string) => {
   return { uid, email, emailVerified: !token.endsWith("!") };
 });
 
+// Tests never send real email. The message is written to the log instead.
+const emails = vi.spyOn(console, "info").mockImplementation(() => {});
+
 afterAll(() => getDatabase().$client.end());
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,9 +74,12 @@ beforeAll(async () => {
 
 describe("inviting", () => {
   it("gives the invited person exactly the role they were offered", async () => {
-    const { json: invitation } = await call(invite, OWNER, { email: " Helper@Team.example.test ", role: "payroll" });
+    const { json: { emailed, ...invitation } } = await call(invite, OWNER, { email: " Helper@Team.example.test ", role: "payroll" });
     expect(invitation).toMatchObject({ email: "helper@team.example.test", role: "payroll" });
     expect((await call(getTeam, OWNER)).json.invitations).toContainEqual(invitation);
+    expect(emailed).toBe(true);
+    expect(emails.mock.lastCall![0]).toContain("Email to helper@team.example.test");
+    expect(emails.mock.lastCall![0]).toContain(`/join?invitationId=${invitation.id}`);
 
     expect((await call(join, person("helper"), { invitationId: invitation.id })).json).toEqual({ companyId });
     expect((await call(join, person("helper"), { invitationId: invitation.id })).status).toBe(200); // a retry
@@ -93,6 +99,13 @@ describe("inviting", () => {
       expect((await call(changeRole, token, { role: "payroll" }, { uid: "team-office" })).code).toBe("not_allowed");
       expect((await call(remove, token, {}, { uid: "team-office" })).code).toBe("not_allowed");
     }
+  });
+
+  it("stops emailing one person after three a day, but still makes the invitation", async () => {
+    const replies = [];
+    for (let i = 0; i < 4; i++) replies.push((await inviteAs(OWNER, "popular")).json);
+    expect(replies.map((reply) => reply.emailed)).toEqual([true, true, true, false]);
+    expect(replies[3].id).toBeTruthy();
   });
 
   it("cannot offer the owner role, or invite someone who is already in", async () => {

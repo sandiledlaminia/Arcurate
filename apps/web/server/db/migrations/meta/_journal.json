@@ -36,6 +36,13 @@
       "when": 1798078579737,
       "tag": "0004_one_login_per_employee",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798079436394,
+      "tag": "0005_people_and_email",
+      "breakpoints": true
     }
   ]
 }

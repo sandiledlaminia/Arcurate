@@ -18,6 +18,10 @@ const settings = storageSettings.extend({
   APP_ENV: z.enum(["local", "test", "demo", "live"]),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   FIREBASE_PROJECT_ID: z.string().min(1),
+  // The app's own address, used for links in emails.
+  APP_URL: z.url({ protocol: /^https?$/ }).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().regex(/^[^<>\r\n]*<?[^\s@<>]+@[^\s@<>]+>?$/).optional(),
   FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
   // Only for the old /api/attendance route. Remove both with Firestore in phase 8.
   FIRESTORE_EMULATOR_HOST: z.string().optional(),
@@ -29,7 +33,11 @@ export type ServerConfig = {
   databaseUrl: string;
   firebaseProjectId: string;
   storage: StorageConfig;
+  appUrl: string;
+  email: EmailConfig | null; // null only shows emails in the terminal
 };
+
+export type EmailConfig = { apiKey: string; from: string };
 
 export type StorageConfig = {
   endpoint: string;
@@ -73,6 +81,9 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
     if (!LOCAL_HOSTS.includes(storage.hostname)) {
       problems.push(`STORAGE_ENDPOINT must point to this computer when APP_ENV is ${value.APP_ENV}.`);
     }
+    if (value.RESEND_API_KEY) {
+      problems.push(`RESEND_API_KEY must not be set when APP_ENV is ${value.APP_ENV}, so tests never email real people.`);
+    }
     if (!value.FIREBASE_PROJECT_ID.startsWith("demo-")) {
       problems.push(`FIREBASE_PROJECT_ID must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
     }
@@ -87,6 +98,12 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
   } else {
     if (storage.protocol !== "https:") {
       problems.push(`STORAGE_ENDPOINT must start with https:// when APP_ENV is ${value.APP_ENV}.`);
+    }
+    for (const name of ["APP_URL", "RESEND_API_KEY", "EMAIL_FROM"] as const) {
+      if (!value[name]) problems.push(`${name} must be set when APP_ENV is ${value.APP_ENV}.`);
+    }
+    if (value.APP_URL && !value.APP_URL.startsWith("https://")) {
+      problems.push(`APP_URL must start with https:// when APP_ENV is ${value.APP_ENV}.`);
     }
     // With this set, Firebase accepts unsigned tokens: anyone could sign in as anyone.
     if (value.FIREBASE_AUTH_EMULATOR_HOST) {
@@ -109,6 +126,10 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
     databaseUrl: value.DATABASE_URL,
     firebaseProjectId: value.FIREBASE_PROJECT_ID,
     storage: toStorageConfig(value),
+    appUrl: new URL(value.APP_URL ?? "http://localhost:3000").origin, // hosted apps must set it, see above
+    email: value.RESEND_API_KEY && value.EMAIL_FROM
+      ? { apiKey: value.RESEND_API_KEY, from: value.EMAIL_FROM }
+      : null,
   };
 }
 

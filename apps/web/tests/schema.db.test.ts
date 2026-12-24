@@ -20,7 +20,7 @@ describe("every table", () => {
       select relname as name, relrowsecurity as enabled, relforcerowsecurity as forced,
         (select count(*)::int from pg_policy where polrelid = c.oid and polname = 'company_isolation') as policies
       from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')`);
-    expect(tables).toHaveLength(22);
+    expect(tables).toHaveLength(23);
     expect(tables.filter((t) => !t.enabled || !t.forced || t.policies !== 1)).toEqual([]);
   });
 
@@ -79,7 +79,7 @@ describe("the app's database user", () => {
     expect(names).toContain("employees"); // proves the query itself works
     for (const table of [
       "pay_runs", "payslips", "employment_terms", "payroll_assumptions",
-      "calendar_events", "attendance_requests",
+      "calendar_events", "attendance_requests", "sent_emails",
     ]) {
       expect(names).not.toContain(table);
     }

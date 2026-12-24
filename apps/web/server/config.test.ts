@@ -21,6 +21,9 @@ const hosted = {
   APP_ENV: "demo",
   DATABASE_URL: "postgresql://arcurate_app:secret-password@db.example.test/arcurate",
   FIREBASE_PROJECT_ID: "a-separate-demo",
+  APP_URL: "https://portal.example.test/",
+  RESEND_API_KEY: "email-key",
+  EMAIL_FROM: "Arcurate <no-reply@example.test>",
 };
 
 describe("server settings", () => {
@@ -28,6 +31,14 @@ describe("server settings", () => {
     expect(readConfig(local).appEnv).toBe("local");
     expect(readConfig(hosted).appEnv).toBe("demo");
     expect(readConfig({ ...hosted, APP_ENV: "live" }).appEnv).toBe("live");
+  });
+
+  it("sends real email only when hosted", () => {
+    expect(readConfig(local)).toMatchObject({ appUrl: "http://localhost:3000", email: null });
+    expect(readConfig(hosted)).toMatchObject({
+      appUrl: "https://portal.example.test",
+      email: { apiKey: "email-key", from: "Arcurate <no-reply@example.test>" },
+    });
   });
 
   it.each(["APP_ENV", "DATABASE_URL", "FIREBASE_PROJECT_ID", "STORAGE_ENDPOINT", "STORAGE_SECRET_ACCESS_KEY"])("refuses to start without %s", (name) => {
@@ -39,6 +50,10 @@ describe("server settings", () => {
     ["a remote database in local work", { ...local, DATABASE_URL: hosted.DATABASE_URL }, "this computer"],
     ["remote storage in local work", { ...local, STORAGE_ENDPOINT: hosted.STORAGE_ENDPOINT }, "STORAGE_ENDPOINT"],
     ["unencrypted storage in the demo", { ...hosted, STORAGE_ENDPOINT: "http://storage.example.test" }, "https://"],
+    ["real email in local work", { ...local, RESEND_API_KEY: "email-key" }, "RESEND_API_KEY"],
+    ["a hosted app without email", { ...hosted, RESEND_API_KEY: undefined }, "RESEND_API_KEY"],
+    ["a hosted app without its address", { ...hosted, APP_URL: undefined }, "APP_URL"],
+    ["a hosted app without encryption", { ...hosted, APP_URL: "http://portal.example.test" }, "https://"],
     ["a real Firebase project in local work", { ...local, FIREBASE_PROJECT_ID: "ebox-d9faa" }, "demo-"],
     ["local work without the emulator", { ...local, FIREBASE_AUTH_EMULATOR_HOST: undefined }, "FIREBASE_AUTH_EMULATOR_HOST"],
     ["local work without the Firestore emulator", { ...local, FIRESTORE_EMULATOR_HOST: undefined }, "FIRESTORE_EMULATOR_HOST"],

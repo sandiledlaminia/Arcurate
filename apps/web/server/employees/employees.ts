@@ -6,7 +6,9 @@ import {
   type NewEmployee,
   type NewPayItem,
 } from "../../domain/employees/employee";
-import { termsOn } from "../../domain/employees/terms";
+import { hasLeft } from "../../domain/employees/employment";
+import { termsHistory, termsOn, type EmploymentTerms, type NewTerms } from "../../domain/employees/terms";
+import { localDay } from "../../domain/attendance/clock";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import { brokeUniqueRule } from "../db/errors";
@@ -55,7 +57,12 @@ export async function loadPeople(tx: Transaction, actor: Actor, day: string, id?
 }
 
 async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promise<Employee[]> {
-  const people = await loadPeople(tx, actor, new Date().toISOString().slice(0, 10), id);
+  const [company] = await tx
+    .select({ timeZone: companies.timeZone })
+    .from(companies)
+    .where(eq(companies.id, actor.companyId));
+  const today = localDay(new Date(), company?.timeZone ?? "UTC"); // empty until set-up is finished
+  const people = await loadPeople(tx, actor, today, id);
   return Promise.all(people.map(async ({ person, photo, terms, items }) => ({
     id: person.id,
     fullName: person.fullName,
@@ -63,7 +70,8 @@ async function readEmployees(tx: Transaction, actor: Actor, id?: string): Promis
     idNumber: person.idNumber,
     jobTitle: terms.jobTitle,
     startDate: person.startDate,
-    status: person.status,
+    leavingDate: person.leavingDate,
+    status: hasLeft(person, today) ? "inactive" as const : "active" as const,
     basicSalaryMinor: terms.basicSalaryMinor,
     currency: terms.currency,
     photoUrl: await imageUrl(photo),
@@ -130,7 +138,14 @@ export async function createEmployee(tx: Transaction, actor: Actor, input: NewEm
   return getEmployee(tx, actor, id);
 }
 
-export async function updateEmployee(tx: Transaction, actor: Actor, id: string, changes: EmployeeChanges) {
+export async function updateEmployee(tx: Transaction, actor: Actor, id: string, input: EmployeeChanges) {
+  const changes = input.status === "active" ? { ...input, leavingDate: null } : input;
+  if (changes.leavingDate) {
+    const employee = await getEmployee(tx, actor, id);
+    if (changes.leavingDate < employee.startDate) {
+      throw new Problem("invalid", "invalid_input", "The last working day cannot be before the start date.");
+    }
+  }
   try {
     const changed = await tx
       .update(employees)
@@ -141,6 +156,28 @@ export async function updateEmployee(tx: Transaction, actor: Actor, id: string, 
   } catch (error) {
     throw brokeUniqueRule(error, "employees_email_key") ? emailTaken() : error;
   }
+  return getEmployee(tx, actor, id);
+}
+
+export async function listTerms(tx: Transaction, actor: Actor, id: string): Promise<EmploymentTerms[]> {
+  const terms = await tx
+    .select()
+    .from(employmentTerms)
+    .where(and(eq(employmentTerms.companyId, actor.companyId), eq(employmentTerms.employeeId, id)));
+  if (terms.length === 0) throw notFound();
+  return termsHistory(terms).map(({ validFrom, jobTitle, basicSalaryMinor, currency }) =>
+    ({ validFrom, jobTitle, basicSalaryMinor, currency }));
+}
+
+// Finished payslips never change. Months that are not finished use the new terms.
+export async function addTerms(tx: Transaction, actor: Actor, id: string, input: NewTerms) {
+  const employee = await getEmployee(tx, actor, id);
+  if (input.validFrom < employee.startDate) {
+    throw new Problem("invalid", "invalid_input", "The change cannot start before the employee's start date.");
+  }
+  await tx.insert(employmentTerms).values({
+    companyId: actor.companyId, employeeId: id, currency: employee.currency, createdBy: actor.uid, ...input,
+  });
   return getEmployee(tx, actor, id);
 }
 

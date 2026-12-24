@@ -1,6 +1,7 @@
 // The owner manages who else may help run the company.
 
 import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
+import { teamInvitationEmail } from "../../domain/email/emails";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../../domain/team/team";
 import { alreadyLinked, findExistingLink } from "../auth/link-account";
 import type { VerifiedUser } from "../auth/verify-token";
+import { prepareEmail, type Email } from "../email/email";
 import { brokeUniqueRule } from "../db/errors";
 import { memberships, teamInvitations } from "../db/schema";
 import { enterCompany, type Transaction } from "../db/transaction";
@@ -42,7 +44,9 @@ export async function getTeam(tx: Transaction, actor: Actor): Promise<Team> {
   };
 }
 
-export async function invite(tx: Transaction, actor: Actor, input: NewInvitation): Promise<TeamInvitation> {
+export async function invite(
+  tx: Transaction, actor: Actor, input: NewInvitation
+): Promise<{ invitation: TeamInvitation; email: Email | null }> {
   const { companyId } = actor;
   const [existing] = await tx
     .select({ role: memberships.role })
@@ -75,7 +79,16 @@ export async function invite(tx: Transaction, actor: Actor, input: NewInvitation
         expiresAt: new Date(Date.now() + INVITATION_DAYS * 24 * 60 * 60 * 1000),
       })
       .returning();
-    return { id: created.id, email: created.email, role: created.role, expiresAt: created.expiresAt.toISOString() };
+    const email = await prepareEmail(tx, actor, "team_invitation", created.email, (company, appUrl) =>
+      teamInvitationEmail({
+        company, role: created.role, days: INVITATION_DAYS, link: `${appUrl}/join?invitationId=${created.id}`,
+      }));
+    return {
+      invitation: {
+        id: created.id, email: created.email, role: created.role, expiresAt: created.expiresAt.toISOString(),
+      },
+      email,
+    };
   } catch (error) {
     if (brokeUniqueRule(error, "team_invitations_pending_key")) {
       throw new Problem("conflict", "already_invited", "This person was invited a moment ago.");

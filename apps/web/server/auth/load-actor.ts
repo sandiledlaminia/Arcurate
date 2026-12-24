@@ -1,9 +1,11 @@
 // Turns a verified sign-in into a company and role, using only the database.
 
 import { and, eq } from "drizzle-orm";
+import { localDay } from "../../domain/attendance/clock";
+import { hasLeft } from "../../domain/employees/employment";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
-import { employees, memberships } from "../db/schema";
+import { companies, employees, memberships } from "../db/schema";
 import { enterCompany, type Transaction } from "../db/transaction";
 import type { VerifiedUser } from "./verify-token";
 
@@ -32,10 +34,11 @@ export async function loadActor(tx: Transaction, user: VerifiedUser): Promise<Ac
       throw new Problem("forbidden", "email_not_verified", "Verify your email before using the employee portal.");
     }
     const [employee] = await tx
-      .select({ status: employees.status })
+      .select({ status: employees.status, leavingDate: employees.leavingDate, timeZone: companies.timeZone })
       .from(employees)
+      .innerJoin(companies, eq(companies.id, employees.companyId))
       .where(and(eq(employees.companyId, membership.companyId), eq(employees.id, membership.employeeId!)));
-    if (employee?.status !== "active") {
+    if (!employee || hasLeft(employee, localDay(new Date(), employee.timeZone ?? "UTC"))) {
       throw new Problem("forbidden", "employee_inactive", "This employee profile is not active.");
     }
   }

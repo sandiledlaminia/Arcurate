@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { localDay } from "../../domain/attendance/clock";
+import { isPaidFor, isPartMonth } from "../../domain/employees/employment";
 import { Problem } from "../../domain/errors";
 import { companyRates, lastDayOf, ratesLabel } from "../../domain/payroll/pack";
 import {
@@ -39,8 +40,7 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const day = lastDayOf(period);
   const rates = companyRates(pack, await getSavedRates(tx, actor), day);
   const people = (await loadPeople(tx, actor, day))
-    // Someone who starts after this month is not paid for it.
-    .filter(({ person }) => person.status === "active" && (!person.startDate || person.startDate <= day))
+    .filter(({ person }) => isPaidFor(person, `${period}-01`, day))
     .map(({ person, terms, items }) => ({
       person,
       jobTitle: terms.jobTitle,
@@ -54,6 +54,9 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
       })),
     }));
 
+  const partMonth = people
+    .filter(({ person }) => isPartMonth(person, `${period}-01`, day))
+    .map(({ person }) => person.fullName);
   const { rows, totals } = calculateRun(people, rates.settings, pack.periodsPerYear);
   const problem = findFinaliseProblem({
     period,
@@ -67,7 +70,7 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ period, currency, pack: pack.id, settings: rates.settings, rows }))
     .digest("hex");
-  return { pack, currency, isTraining, rates, rows, totals, problem, fingerprint };
+  return { pack, currency, isTraining, rates, rows, totals, partMonth, problem, fingerprint };
 }
 
 // A finished month shows what was really saved. Today's employees and rates
@@ -83,6 +86,7 @@ async function readFinishedRun(
     problem: null,
     missingRates: [],
     changedRates: [],
+    partMonth: [],
     rows: (await listPayslips(tx, actor, run.period)).map((slip) => ({
       employeeId: slip.employeeId,
       fullName: slip.fullName,
@@ -115,6 +119,7 @@ export async function previewPayroll(tx: Transaction, actor: Actor, period: stri
     problem: run.problem,
     missingRates: run.rates.missing,
     changedRates: run.rates.changed,
+    partMonth: run.partMonth,
     rows: run.rows.map(({ person: { person }, slip }) => ({
       employeeId: person.id,
       fullName: person.fullName,

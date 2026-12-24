@@ -13,21 +13,26 @@ export const workEmailSchema = z
   .max(254, "Enter a valid work email.")
   .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter a valid work email.");
 
+export const jobTitleSchema = shortText("Enter a job title.");
+export const salarySchema = z.int("Enter a valid salary.").min(0, "Enter a valid salary.");
+
 export const newEmployeeSchema = z.strictObject({
   fullName: shortText("Enter the employee's name."),
   email: workEmailSchema,
   idNumber: shortText("Enter an ID number."),
-  jobTitle: shortText("Enter a job title."),
+  jobTitle: jobTitleSchema,
   startDate: z.iso.date("Enter a valid start date."),
-  basicSalaryMinor: z.int("Enter a valid salary.").min(0, "Enter a valid salary."),
+  basicSalaryMinor: salarySchema,
 });
 
 export const employeeChangesSchema = z
   .strictObject({
     email: workEmailSchema.optional(),
+    // "active" also clears the leaving date.
     status: z.enum(["active", "inactive"]).optional(),
+    leavingDate: z.iso.date("Enter a valid last working day.").nullable().optional(),
   })
-  .refine((changes) => changes.email !== undefined || changes.status !== undefined, "Nothing to change.");
+  .refine((changes) => Object.values(changes).some((value) => value !== undefined), "Nothing to change.");
 
 export const newPayItemSchema = z.strictObject({
   name: shortText("Enter a name."),
@@ -50,7 +55,8 @@ export type Employee = {
   idNumber: string;
   jobTitle: string;
   startDate: string;
-  status: "active" | "inactive";
+  leavingDate: string | null;
+  status: "active" | "inactive"; // also "inactive" once the leaving date has passed
   basicSalaryMinor: number;
   currency: string;
   photoUrl: string | null;
