@@ -96,6 +96,10 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
       problems.push(`GOOGLE_CLOUD_PROJECT must start with "demo-" when APP_ENV is ${value.APP_ENV}.`);
     }
   } else {
+    // Encrypts the connection and checks that it really is our database.
+    if (database.searchParams.get("sslmode") !== "verify-full") {
+      problems.push(`DATABASE_URL must end with ?sslmode=verify-full when APP_ENV is ${value.APP_ENV}.`);
+    }
     if (storage.protocol !== "https:") {
       problems.push(`STORAGE_ENDPOINT must start with https:// when APP_ENV is ${value.APP_ENV}.`);
     }
