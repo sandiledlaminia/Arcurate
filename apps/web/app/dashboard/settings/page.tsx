@@ -154,8 +154,8 @@ function Settings() {
   }
 
   return (
-    <main>
-      <form onSubmit={saveAll}>
+    <main className="page">
+      <form onSubmit={saveAll} className="flex flex-1 flex-col">
         <div role="tablist" aria-label="Settings" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
           {TABS.map(({ id, label }) => (
             <button
@@ -174,7 +174,7 @@ function Settings() {
           ))}
         </div>
 
-        <Card className="!p-0">
+        <Card flush className="flex-1">
           <div role="tabpanel" id="settings-panel" aria-labelledby={`tab-${tab}`}>
             {tab === "company" && (
               <CompanyTab

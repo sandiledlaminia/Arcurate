@@ -1,20 +1,18 @@
+import type { LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui";
 
-export default function PlaceholderPage({
-  description,
-}: {
+// For a page that is in the menu but not built yet.
+export default function PlaceholderPage({ icon: Icon, title, description }: {
+  icon: LucideIcon;
+  title: string;
   description: string;
 }) {
   return (
-    <main className="max-w-5xl">
-      <p className="mb-2 text-sm text-muted">Company workspace</p>
-      <p className="mt-2 text-sm text-muted">{description}</p>
-      <Card className="mt-6">
-        <h2 className="text-lg font-semibold">Coming soon</h2>
-        <p className="mt-2 text-sm text-muted">
-          This section is not available yet. It will appear here when it is
-          ready.
-        </p>
+    <main className="page">
+      <Card className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+        <Icon size={32} className="text-muted" aria-hidden="true" />
+        <h2 className="mt-4 text-lg font-semibold">{title} is coming soon</h2>
+        <p className="mt-1 max-w-md text-sm text-muted">{description}</p>
       </Card>
     </main>
   );

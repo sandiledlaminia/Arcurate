@@ -1,33 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import type { LeaveRequest, LeaveStatus, LeaveType } from "@/domain/leave/leave";
-import { Card, buttonPrimary, buttonSecondary } from "@/components/ui";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import type { LeaveRequest } from "@/domain/leave/leave";
+import { Avatar, Card, CardHeader, ReviewBadge, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { formatCalendarDate, leaveTypeLabels } from "@/lib/calendar";
 import { downloadAttachment } from "@/lib/upload";
 
-const leaveTypeLabels: Record<LeaveType, string> = {
-  annual: "Annual leave",
-  sick: "Sick leave",
-  other: "Other",
-};
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-function statusStyle(status: LeaveStatus) {
-  if (status === "approved") return "border tone-ok";
-  if (status === "declined") return "border tone-danger";
-  return "border border-line text-muted";
+function dateRange({ startDate, endDate }: LeaveRequest) {
+  return startDate === endDate ? formatCalendarDate(startDate) : `${formatCalendarDate(startDate)} – ${formatCalendarDate(endDate)}`;
 }
 
 export default function LeavePage() {
@@ -70,93 +52,79 @@ export default function LeavePage() {
     }
   }
 
-  const pendingCount = requests.filter((request) => request.status === "pending").length;
+  const waiting = requests.filter((request) => request.status === "pending");
+  const reviewed = requests.filter((request) => request.status !== "pending");
+
+  function attachmentLink(request: LeaveRequest) {
+    if (!request.attachment) return null;
+    return (
+      <button
+        type="button"
+        className="break-all text-left underline underline-offset-2 disabled:opacity-60"
+        disabled={downloadingId !== null}
+        onClick={() => handleDownload(request.attachment!.id)}
+      >
+        {downloadingId === request.attachment.id ? "Downloading…" : request.attachment.name}
+      </button>
+    );
+  }
 
   return (
-    <main className="max-w-6xl">
-      <p className="mb-6 text-sm text-muted">
-        Review employee time-off requests. {pendingCount} pending.
-      </p>
-      {error && (
-        <p role="alert" className="mb-4 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {loading && (
-        <div className="flex justify-center py-4">
-          <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
-        </div>
-      )}
-      {!loading && requests.length === 0 && !error && (
-        <Card>
-          <p className="text-sm text-muted">No leave requests have been submitted.</p>
+    <main className="page">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+
+      <Card flush>
+        <CardHeader title="Waiting for you" note={loading ? undefined : waiting.length === 0 ? "Nothing to review." : `${waiting.length} to review`} />
+        {loading && <p className="px-5 py-4 text-sm text-muted">Loading…</p>}
+        <ul className="divide-y divide-line">
+          {waiting.map((request) => (
+            <li key={request.id} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4 text-sm">
+              <div className="flex min-w-0 flex-1 gap-3">
+                <Avatar name={request.employeeName} />
+                <div className="min-w-0">
+                  <p className="font-medium">{request.employeeName}</p>
+                  <p className="text-muted">{leaveTypeLabels[request.leaveType]} · {dateRange(request)}</p>
+                  <p className="mt-2 whitespace-pre-wrap break-words">{request.reason}</p>
+                  {request.attachment && <p className="mt-1">{attachmentLink(request)}</p>}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" className={buttonPrimary} disabled={savingId !== null} onClick={() => handleReview(request, "approved")}>
+                  {savingId === request.id ? "Saving…" : "Approve"}
+                </button>
+                <button type="button" className={buttonSecondary} disabled={savingId !== null} onClick={() => handleReview(request, "declined")}>Decline</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      {!loading && (
+        <Card flush className="flex-1">
+          <CardHeader title="Reviewed" />
+          {reviewed.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-muted">Requests you approve or decline are kept here.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Reason</th><th>Document</th><th>Decision</th></tr></thead>
+                <tbody>
+                  {reviewed.map((request) => (
+                    <tr key={request.id}>
+                      <td className="font-medium">{request.employeeName}</td>
+                      <td className="whitespace-nowrap">{leaveTypeLabels[request.leaveType]}</td>
+                      <td className="whitespace-nowrap">{dateRange(request)}</td>
+                      <td className="min-w-40 whitespace-pre-wrap break-words text-muted">{request.reason}</td>
+                      <td className="min-w-32">{attachmentLink(request) ?? <span className="text-muted">–</span>}</td>
+                      <td><ReviewBadge status={request.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
       )}
-      <div className="space-y-4">
-        {requests.map((request) => (
-          <Card key={request.id}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="font-semibold">{request.employeeName}</h2>
-                <p className="mt-1 text-sm text-muted">
-                  {leaveTypeLabels[request.leaveType]} · {formatDate(request.startDate)}
-                  {" – "}
-                  {formatDate(request.endDate)}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  Submitted{" "}
-                  {new Date(request.createdAt).toLocaleDateString("en-GB")}
-                </p>
-              </div>
-              <span className={`px-3 py-1 text-xs font-medium capitalize ${statusStyle(request.status)}`}>
-                {request.status}
-              </span>
-            </div>
-            <p className="mt-4 whitespace-pre-wrap text-sm">{request.reason}</p>
-            {request.attachment && (
-              <button
-                type="button"
-                className="mt-3 text-sm font-medium underline"
-                disabled={downloadingId !== null}
-                onClick={() => handleDownload(request.attachment!.id)}
-              >
-                {downloadingId === request.attachment.id
-                  ? (
-                    <span className="inline-flex items-center gap-2">
-                      <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
-                      Downloading...
-                    </span>
-                  )
-                  : `Download attachment: ${request.attachment.name}`}
-              </button>
-            )}
-            {request.status === "pending" && (
-              <div className="mt-5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleReview(request, "approved")}
-                  disabled={savingId !== null}
-                  className={buttonPrimary}
-                >
-                  {savingId === request.id ? (
-                    <SegmentedLoadingIndicator label="Saving leave decision" segmentSize={3} />
-                  ) : (
-                    "Approve"
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReview(request, "declined")}
-                  disabled={savingId !== null}
-                  className={buttonSecondary}
-                >
-                  Decline
-                </button>
-              </div>
-            )}
-          </Card>
-        ))}
-      </div>
     </main>
   );
 }

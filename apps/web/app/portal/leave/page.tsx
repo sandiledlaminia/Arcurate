@@ -2,28 +2,12 @@
 
 import { useRef, useState } from "react";
 import type { LeaveTypeSettings } from "@/domain/companies/settings";
-import { isLeaveTypeEnabled, type LeaveRequest, type LeaveStatus, type LeaveType } from "@/domain/leave/leave";
-import { Card, Field, buttonPrimary } from "@/components/ui";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import { isLeaveTypeEnabled, type LeaveRequest, type LeaveType } from "@/domain/leave/leave";
+import { Card, CardHeader, Field, ReviewBadge, buttonPrimary } from "@/components/ui";
 import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { formatCalendarDate, leaveTypeLabels } from "@/lib/calendar";
 import { downloadAttachment, findProblem, uploadFile } from "@/lib/upload";
-
-const leaveTypeLabels: Record<LeaveType, string> = {
-  annual: "Annual leave",
-  sick: "Sick leave",
-  other: "Other",
-};
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 function countDays(startDate: string, endDate: string) {
   const [startYear, startMonth, startDay] = startDate.split("-").map(Number);
@@ -31,12 +15,6 @@ function countDays(startDate: string, endDate: string) {
   const start = Date.UTC(startYear, startMonth - 1, startDay);
   const end = Date.UTC(endYear, endMonth - 1, endDay);
   return Math.floor((end - start) / 86_400_000) + 1;
-}
-
-function statusStyle(status: LeaveStatus) {
-  if (status === "approved") return "border tone-ok";
-  if (status === "declined") return "border tone-danger";
-  return "border border-line text-muted";
 }
 
 export default function EmployeeLeavePage() {
@@ -112,16 +90,11 @@ export default function EmployeeLeavePage() {
   }
 
   return (
-    <div className="max-w-5xl">
-      <p className="mb-6 text-sm text-muted">
-        Requests are sent to your company for review. Your request is not approved
-        until its status changes.
-      </p>
-      <p className="mb-6 text-sm text-danger">Annual leave balances are not yet tracked or enforced.</p>
-
-      <Card className="mb-6">
-        <h2 className="mb-4 text-lg font-semibold">Request leave</h2>
-        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
+    <div className="grid flex-1 grid-cols-1 gap-5 max-xl:auto-rows-min xl:grid-cols-[26rem_minmax(0,1fr)]">
+      <Card flush>
+        <CardHeader title="Request leave" note="Your company reviews every request. Your leave balance is not checked here." />
+        <form onSubmit={handleSubmit} className="grid gap-4 px-5 py-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
           <Field label="Leave type">
             <select
               className="field"
@@ -131,10 +104,10 @@ export default function EmployeeLeavePage() {
             >
               <option value="annual">Annual leave</option>
               {leaveTypes?.sickEnabled && <option value="sick">Sick leave</option>}
-              {leaveTypes?.otherEnabled && <option value="other">Other</option>}
+              {leaveTypes?.otherEnabled && <option value="other">Other leave</option>}
             </select>
           </Field>
-          <div className="hidden sm:block" />
+          </div>
           <Field label="First day">
             <input
               className="field"
@@ -154,15 +127,18 @@ export default function EmployeeLeavePage() {
               required
             />
           </Field>
+          <div className="sm:col-span-2">
           <Field label="Reason">
             <textarea
-              className="field min-h-24"
+              className="field min-h-20"
               maxLength={1000}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               required
             />
           </Field>
+          </div>
+          <div className="sm:col-span-2">
           <Field label="Supporting document (optional)">
             <input
               ref={attachmentInput}
@@ -201,76 +177,46 @@ export default function EmployeeLeavePage() {
               </button>
             )}
           </Field>
-          <div className="flex items-end">
+          </div>
+          <div className="space-y-3 sm:col-span-2">
+            {leaveTypesError && <p role="alert" className="text-sm text-danger">Could not load leave types: {leaveTypesError}</p>}
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
             <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving || !leaveTypes}>
-              {saving ? (
-                <SegmentedLoadingIndicator label="Submitting leave request" segmentSize={3} />
-              ) : (
-                "Submit request"
-              )}
+              {saving ? "Sending…" : "Send request"}
             </button>
           </div>
         </form>
-        {leaveTypesError && <p role="alert" className="mt-4 text-sm text-danger">Could not load leave types: {leaveTypesError}</p>}
-        {error && (
-          <p role="alert" className="mt-4 text-sm text-danger">
-            {error}
-          </p>
-        )}
-        {message && <p className="mt-4 text-sm text-green-700">{message}</p>}
       </Card>
 
-      <section>
-        <h2 className="mb-4 text-lg font-semibold">Your requests</h2>
-        {loading && (
-          <div className="flex justify-center py-4">
-            <SegmentedLoadingIndicator label="Loading leave requests" segmentSize={6} />
-          </div>
-        )}
-        {!loading && requests.length === 0 && !error && (
-          <Card>
-            <p className="text-sm text-muted">You have not submitted any leave requests.</p>
-          </Card>
-        )}
-        <div className="space-y-3">
-          {requests.map((request) => (
-            <Card key={request.id}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-medium">{leaveTypeLabels[request.leaveType]}</h3>
-                  <p className="mt-1 text-sm text-muted">
-                    {formatDate(request.startDate)} – {formatDate(request.endDate)}
-                    {" · "}
-                    {countDays(request.startDate, request.endDate)}{" "}
-                    {countDays(request.startDate, request.endDate) === 1 ? "day" : "days"}
+      <Card flush>
+        <CardHeader title="Your requests" />
+        {loading && <p className="px-5 py-4 text-sm text-muted">Loading…</p>}
+        {!loading && requests.length === 0 && !error && <p className="px-5 py-4 text-sm text-muted">You have not asked for any leave yet.</p>}
+        <ul className="divide-y divide-line">
+          {requests.map((request) => {
+            const days = countDays(request.startDate, request.endDate);
+            return (
+              <li key={request.id} className="flex items-start justify-between gap-4 px-5 py-3.5 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">{leaveTypeLabels[request.leaveType]}</p>
+                  <p className="text-muted">
+                    {formatCalendarDate(request.startDate)}
+                    {request.endDate !== request.startDate && ` – ${formatCalendarDate(request.endDate)}`} · {days} {days === 1 ? "day" : "days"}
                   </p>
+                  <p className="mt-1.5 whitespace-pre-wrap break-words">{request.reason}</p>
+                  {request.attachment && (
+                    <button type="button" className="mt-1 break-all text-left underline underline-offset-2" disabled={downloadingId !== null} onClick={() => handleDownload(request.attachment!.id)}>
+                      {downloadingId === request.attachment.id ? "Downloading…" : request.attachment.name}
+                    </button>
+                  )}
                 </div>
-                <span className={`px-3 py-1 text-xs font-medium capitalize ${statusStyle(request.status)}`}>
-                  {request.status}
-                </span>
-              </div>
-              <p className="mt-3 whitespace-pre-wrap text-sm">{request.reason}</p>
-              {request.attachment && (
-                <button
-                  type="button"
-                  className="mt-3 text-sm font-medium underline"
-                  disabled={downloadingId !== null}
-                  onClick={() => handleDownload(request.attachment!.id)}
-                >
-                  {downloadingId === request.attachment.id
-                    ? (
-                      <span className="inline-flex items-center gap-2">
-                        <SegmentedLoadingIndicator label="Downloading attachment" segmentSize={3} />
-                        Downloading...
-                      </span>
-                    )
-                    : `Download attachment: ${request.attachment.name}`}
-                </button>
-              )}
-            </Card>
-          ))}
-        </div>
-      </section>
+                <ReviewBadge status={request.status} />
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { INVITATION_DAYS, type Team, type TeamInvitation, type TeamMember, type TeamRole } from "@/domain/team/team";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
+import { Card, CardHeader, Field, buttonPrimary, buttonSecondary, buttonSmall } from "@/components/ui";
 import { useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
 
@@ -95,17 +95,15 @@ export default function TeamPage() {
   }
 
   return (
-    <main className="max-w-4xl space-y-6">
-      <p className="text-sm text-muted">
-        Choose who else can help run your company. Employees are not listed here. They get their own portal from the Users page.
-      </p>
+    <main className="page">
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {message && <p role="status" className="break-words text-sm text-[var(--ok)]">{message}</p>}
 
+      <div className="grid flex-1 grid-cols-1 gap-5 max-xl:auto-rows-min xl:grid-cols-[24rem_minmax(0,1fr)]">
       {team && (
-        <Card>
-          <h2 className="mb-4 text-lg font-semibold">Add a team member</h2>
-          <form onSubmit={invite} className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
+        <Card flush>
+          <CardHeader title="Add a team member" note="Someone who helps run the company. Employees get their portal from the Employees page." />
+          <form onSubmit={invite} className="space-y-4 px-5 pt-4">
             <Field label="Email address">
               <input
                 className="field"
@@ -123,14 +121,15 @@ export default function TeamPage() {
                 <option value="payroll">Payroll</option>
               </select>
             </Field>
-            <button className={`${buttonPrimary} sm:mt-6`} disabled={busy}>Send invitation</button>
+            <button className={`${buttonPrimary} w-full`} disabled={busy}>Send invitation</button>
           </form>
-          <p className="mt-3 text-sm text-muted">{roleHelp[role]}</p>
+          <p className="px-5 py-4 text-sm text-muted">{roleHelp[role]}</p>
         </Card>
       )}
 
-      <Card>
-        <h2 className="mb-2 text-lg font-semibold">Your team</h2>
+      <div className="page-column">
+      <Card flush className={team && team.invitations.length > 0 ? "" : "flex-1"}>
+        <CardHeader title="Your team" />
         {isPending && (
           <div className="flex justify-center py-4">
             <SegmentedLoadingIndicator label="Loading your team" segmentSize={6} />
@@ -138,7 +137,7 @@ export default function TeamPage() {
         )}
         <ul className="divide-y divide-line">
           {team?.members.map((member) => (
-            <li key={member.uid} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <li key={member.uid} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
               <span className="min-w-0 break-all">{member.email}</span>
               {member.role === "owner" ? (
                 <span className="text-sm text-muted">{roleLabels.owner}</span>
@@ -165,29 +164,28 @@ export default function TeamPage() {
       </Card>
 
       {team && team.invitations.length > 0 && (
-        <Card>
-          <h2 className="mb-1 text-lg font-semibold">Waiting to join</h2>
-          <p className="mb-2 text-sm text-muted">
-            Links last {INVITATION_DAYS} days. To send the email again, invite the same person again.
-          </p>
+        <Card flush className="flex-1">
+          <CardHeader title="Waiting to join" note={`Links last ${INVITATION_DAYS} days. To send the email again, invite the same person again.`} />
           <ul className="divide-y divide-line">
             {team.invitations.map((invitation) => (
-              <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <div className="min-w-0">
                   <p className="break-all">{invitation.email}</p>
                   <p className="text-sm text-muted">
-                    {roleLabels[invitation.role]} · expires {new Date(invitation.expiresAt).toLocaleDateString("en-GB")}
+                    {roleLabels[invitation.role]} · expires {new Date(invitation.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" className={buttonPrimary} disabled={busy} onClick={() => copyLink(invitation)}>Copy link</button>
-                  <button type="button" className={buttonSecondary} disabled={busy} onClick={() => cancel(invitation)}>Cancel</button>
+                  <button type="button" className={buttonSmall} disabled={busy} onClick={() => copyLink(invitation)}>Copy link</button>
+                  <button type="button" className={buttonSmall} disabled={busy} onClick={() => cancel(invitation)}>Cancel</button>
                 </div>
               </li>
             ))}
           </ul>
         </Card>
       )}
+      </div>
+      </div>
     </main>
   );
 }

@@ -3,6 +3,7 @@
 @theme inline {
   --color-background: var(--bg);
   --color-foreground: var(--text);
+  --color-line: var(--line); /* also makes divide-line work */
   --font-sans: var(--font-inter);
   --font-mono: var(--font-inter);
   --font-brand: var(--font-plus-jakarta-sans);
@@ -224,11 +225,55 @@ body {
 }
 .stat-icon {
   color: var(--tint-icon);
-  border-color: var(--tint-line);
 }
 .stat-card .text-muted {
   color: color-mix(in srgb, var(--text) 70%, var(--tint-bg));
 }
+
+.notice {
+  border-color: color-mix(in srgb, #ca8a04 45%, var(--line));
+  background-color: color-mix(in srgb, #ca8a04 8%, var(--surface));
+}
+
+/* Pages fill the window: the page grows to the bottom, and so does the part
+   marked "grow". Columns next to each other end at the same height. */
+.page {
+  min-width: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.page-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* Where each part of someone's pay goes. The four colours were checked for
+   colour blindness, in this order, in both themes. */
+:root { --pay-net: #257de0; --pay-tax: #f47230; --pay-fund: #00b894; --pay-other: #f2a600; }
+:root[data-theme="dark"] { --pay-net: #338ced; --pay-tax: #e76624; --pay-fund: #00a888; --pay-other: #d28e05; }
+
+/* A table inside a flush card. It scrolls sideways inside its box on a phone,
+   so the page itself never does. */
+.data-table { position: relative; width: 100%; font-size: 0.875rem; text-align: left; }
+.data-table :is(th, td) { padding: 0.75rem; }
+.data-table :is(th, td):first-child { padding-left: 1.25rem; }
+.data-table :is(th, td):last-child { padding-right: 1.25rem; }
+.data-table thead th {
+  padding-block: 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  background-color: color-mix(in srgb, var(--bg) 55%, var(--surface));
+}
+.data-table tbody tr:hover { background-color: var(--hover); }
+.data-table tbody tr { border-top: 1px solid var(--line); }
+.data-table tfoot tr { border-top: 1px solid var(--line); font-weight: 600; }
+.data-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ================= Form fields ================= */
 /* The :is(...) list means: apply this to our .field class AND to the

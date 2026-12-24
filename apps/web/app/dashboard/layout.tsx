@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Plane,
   Settings,
   UserCog,
   Users,
@@ -40,6 +41,7 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   permission?: Permission; // leave out to show it to everyone in the dashboard
+  soon?: true; // not built yet
 };
 
 const navGroups: { label: string; items: NavItem[] }[] = [
@@ -50,17 +52,17 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "People",
     items: [
-      { href: "/dashboard/employees", label: "Users", icon: Users },
-      { href: "/dashboard/leave", label: "Leave & Day Offs", icon: Clock, permission: "leave.read" },
+      { href: "/dashboard/employees", label: "Employees", icon: Users },
+      { href: "/dashboard/leave", label: "Leave", icon: Plane, permission: "leave.read" },
       { href: "/dashboard/attendance", label: "Attendance", icon: Clock, permission: "attendance.read" },
-      { href: "/dashboard/recruitment", label: "Recruitment", icon: Briefcase },
-      { href: "/dashboard/performance", label: "Performance", icon: ChartColumn },
+      { href: "/dashboard/recruitment", label: "Recruitment", icon: Briefcase, soon: true },
+      { href: "/dashboard/performance", label: "Performance", icon: ChartColumn, soon: true },
     ],
   },
   {
     label: "Operations",
     items: [
-      { href: "/dashboard/documents", label: "Documents", icon: FileText },
+      { href: "/dashboard/documents", label: "Documents", icon: FileText, soon: true },
       { href: "/dashboard/payroll", label: "Payroll", icon: Wallet, permission: "payroll.preview" },
     ],
   },
@@ -76,7 +78,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 
 // The navigation links. This is the only part that needs the current address,
 // so it lives in its own component and gets wrapped in <Suspense> below.
-function NavLinks({ role, onNavigate, unreadCount }: { role: Role; onNavigate: () => void; unreadCount: number | null }) {
+function NavLinks({ role, onNavigate, waitingCount }: { role: Role; onNavigate: () => void; waitingCount: number | null }) {
   const pathname = usePathname();
 
   // The "/dashboard" link should only light up on that exact page.
@@ -96,7 +98,7 @@ function NavLinks({ role, onNavigate, unreadCount }: { role: Role; onNavigate: (
             {groupLabel}
           </h2>
           <div className="flex flex-col gap-1">
-            {items.filter((item) => !item.permission || can(role, item.permission)).map(({ href, label, icon: Icon }) => {
+            {items.filter((item) => !item.permission || can(role, item.permission)).map(({ href, label, icon: Icon, soon }) => {
               const active = isActive(href);
               return (
                 <Link
@@ -104,7 +106,7 @@ function NavLinks({ role, onNavigate, unreadCount }: { role: Role; onNavigate: (
                   href={href}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
-                  className={`ui-nav-link flex items-center gap-3 border-l-4 px-4 py-2.5 text-sm ${
+                  className={`ui-nav-link flex items-center gap-3 border-l-4 px-4 py-2 text-sm ${
                     active
                       ? "ui-nav-selected"
                       : "border-transparent text-muted hover-tint"
@@ -112,9 +114,10 @@ function NavLinks({ role, onNavigate, unreadCount }: { role: Role; onNavigate: (
                 >
                   <Icon size={18} strokeWidth={active ? 2.5 : 2} />
                   {label}
-                  {href === "/dashboard/leave" && unreadCount !== null && unreadCount > 0 && (
-                    <span className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${unreadCount} unread leave notifications`}>
-                      {unreadCount > 99 ? "99+" : unreadCount}
+                  {soon && <span className="ml-auto border border-current px-1.5 text-[11px] leading-4 opacity-70">Soon</span>}
+                  {href === "/dashboard/leave" && waitingCount !== null && waitingCount > 0 && (
+                    <span className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${waitingCount} leave requests waiting`}>
+                      {waitingCount > 99 ? "99+" : waitingCount}
                     </span>
                   )}
                 </Link>
@@ -132,9 +135,9 @@ function getPageTitle(pathname: string) {
 
   if (root !== "dashboard") return "Dashboard";
   if (!section) return "Dashboard";
-  if (section === "employees") return subsection ? "User details" : "Users";
+  if (section === "employees") return subsection ? "Employee details" : "Employees";
   if (section === "payroll") {
-    if (!subsection) return "Payroll run";
+    if (!subsection) return "Payroll";
     if (detail) return "Payslip";
 
     const [year, month] = subsection.split("-").map(Number);
@@ -150,9 +153,9 @@ function getPageTitle(pathname: string) {
 
   const titles: Record<string, string> = {
     attendance: "Attendance",
-    calendar: "Company calendar",
+    calendar: "Calendar",
     documents: "Documents",
-    leave: "Leave & Day Offs",
+    leave: "Leave",
     performance: "Performance",
     recruitment: "Recruitment",
     settings: "Settings",
@@ -218,7 +221,7 @@ export default function DashboardLayout({
   // (fixed on large screens, slide-over on small ones).
   const sidebar = (
     <div className="flex h-full flex-col border-r border-line bg-surface p-5 text-main">
-      <div className="mb-8 flex items-center gap-2 px-2 font-brand text-[29px] leading-none font-extrabold">
+      <div className="mb-6 flex items-center gap-2 px-2 font-brand text-[29px] leading-none font-extrabold">
         <span
           aria-hidden="true"
           className="flex"
@@ -232,7 +235,7 @@ export default function DashboardLayout({
       {/* The empty <nav> is shown for a split second while the links load.
           It keeps the footer pinned to the bottom. */}
       <Suspense fallback={<nav className="flex-1" />}>
-        <NavLinks role={me.data.role} onNavigate={() => setMenuOpen(false)} unreadCount={notifications.visible && !notifications.error ? notifications.unreadCount : null} />
+        <NavLinks role={me.data.role} onNavigate={() => setMenuOpen(false)} waitingCount={notifications.visible && !notifications.error ? notifications.waitingCount : null} />
       </Suspense>
 
       <div className="border-t border-line pt-4">
@@ -270,7 +273,7 @@ export default function DashboardLayout({
         )}
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
         <TrainingBanner />
         <div className="print:hidden">
           <header className="gutter flex items-center justify-between border-b border-line bg-surface py-4">
@@ -303,7 +306,7 @@ export default function DashboardLayout({
         </div>
 
         {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-        <div className="gutter py-8">{children}</div>
+        <div className="gutter flex flex-1 flex-col py-6">{children}</div>
       </div>
     </div>
     </NotificationContext.Provider>

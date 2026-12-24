@@ -3,8 +3,8 @@
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { buttonBack, buttonPrimary } from "@/components/ui";
-import { formatAmount } from "@/domain/money/money";
+import { Card, buttonBack, buttonSmall } from "@/components/ui";
+import { formatMoney } from "@/domain/money/money";
 import type { SavedPayslip } from "@/domain/payroll/run";
 import { useApiQuery, useMe } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
@@ -29,54 +29,41 @@ function PayslipList() {
 
   if (!data) {
     if (!loadError) return <ScreenLoading label="Loading payslips" />;
-    return <main className="text-red-600">{errorMessage(loadError, "Could not load payslips.")}</main>;
+    return <main className="text-sm text-danger">{errorMessage(loadError, "Could not load payslips.")}</main>;
   }
   const slips = data.payslips;
 
   return (
-    <main className="max-w-3xl">
-      <Link href="/dashboard/payroll" className={buttonBack}>
-        ← Back to payroll
-      </Link>
-      {error && <p className="mb-4 text-sm text-danger">{error}</p>}
-
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b">
-            <th className="py-2">Employee</th>
-            <th>Job title</th>
-            <th className="text-right">Gross</th>
-            <th className="text-right">Net pay</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {slips.map((s) => (
-            <tr key={s.id} className="border-b">
-              <td className="py-2">{s.fullName}</td>
-              <td>{s.jobTitle}</td>
-              <td className="text-right">{formatAmount(s.grossMinor, s.currency)}</td>
-              <td className="text-right">{formatAmount(s.netMinor, s.currency)}</td>
-              <td className="text-right">
-                <button
-                  type="button"
-                  onClick={() => handleDownload(s)}
-                  className={buttonPrimary}
-                >
-                  Download
-                </button>
-              </td>
-            </tr>
-          ))}
-          {slips.length === 0 && (
-            <tr>
-              <td colSpan={5} className="py-4 text-gray-500">
-                No payslips found for this period.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+    <main className="page">
+      <Link href="/dashboard/payroll" className={buttonBack}>← Back to payroll</Link>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <Card flush className="flex-1">
+        {slips.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-muted">There are no payslips for this month.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead><tr><th>Employee</th><th>Job title</th><th className="num">Gross</th><th className="num">Net pay</th><th><span className="sr-only">Payslip</span></th></tr></thead>
+              <tbody>
+                {slips.map((s) => (
+                  <tr key={s.id}>
+                    <td className="font-medium">{s.fullName}</td>
+                    <td>{s.jobTitle}</td>
+                    <td className="num">{formatMoney(s.grossMinor, s.currency)}</td>
+                    <td className="num">{formatMoney(s.netMinor, s.currency)}</td>
+                    <td>
+                      <span className="flex justify-end gap-2">
+                        <Link href={`/dashboard/payroll/${period}/${s.employeeId}`} className={buttonSmall}>View</Link>
+                        <button type="button" onClick={() => handleDownload(s)} className={buttonSmall}>Download PDF</button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </main>
   );
 }

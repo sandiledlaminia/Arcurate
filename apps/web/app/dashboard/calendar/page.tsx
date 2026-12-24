@@ -10,7 +10,7 @@ import { useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import ScreenLoading from "@/components/ScreenLoading";
 import {
   addCalendarDays,
@@ -68,6 +68,7 @@ export default function CalendarPage() {
     loading: agendaLoading,
     eventsError,
     leaveError,
+    showLeave,
     calendarPreferences,
     preferencesError,
     preferencesLoading,
@@ -102,7 +103,10 @@ export default function CalendarPage() {
     const weekOffset =
       (monthStart.getDay() - calendarPreferences.weekStartsOn + 7) % 7;
     const gridStart = addCalendarDays(monthStart, -weekOffset);
-    return Array.from({ length: 42 }, (_, index) =>
+    // Only as many weeks as this month needs: four, five or six.
+    const daysInMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
+    const weeks = Math.ceil((weekOffset + daysInMonth) / 7);
+    return Array.from({ length: weeks * 7 }, (_, index) =>
       toDateKey(addCalendarDays(gridStart, index))
     );
   }, [selectedDate, view, visibleMonth, calendarPreferences.weekStartsOn]);
@@ -211,30 +215,9 @@ export default function CalendarPage() {
   const calendarLoading = agendaLoading;
 
   return (
-    <main className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-            People operations
-          </p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight">
-            HR event calendar
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Company events, holidays, and employee leave in one place.
-          </p>
-          {holidays.loading && <p className="mt-1 text-xs text-muted">Loading public holidays…</p>}
-        </div>
-        <button type="button" className={buttonPrimary} onClick={openEventDialog}>
-          <span className="text-lg leading-none" aria-hidden="true">
-            +
-          </span>
-          Add Event
-        </button>
-      </div>
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
-        <section className="min-w-0 border border-line bg-surface">
+    <main className="page">
+      <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <section className="ui-panel flex min-w-0 flex-col border border-line bg-surface">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-4 py-4 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex items-center">
@@ -257,14 +240,10 @@ export default function CalendarPage() {
               </div>
               <div className="min-w-0">
                 <h3 className="truncate text-lg font-semibold">{calendarTitle}</h3>
-                <p className="text-xs text-muted">
-                  {calendarLoading
-                    ? "Syncing calendar..."
-                    : `${calendarItems.length} calendar items`}
-                </p>
+                {(calendarLoading || holidays.loading) && <p className="text-xs text-muted">Loading…</p>}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => selectDate(todayKey)}
@@ -289,6 +268,10 @@ export default function CalendarPage() {
                   </button>
                 ))}
               </div>
+              <button type="button" className={`${buttonPrimary} min-h-10 px-4`} onClick={openEventDialog}>
+                <Plus size={16} aria-hidden="true" />
+                Add event
+              </button>
             </div>
           </div>
 
@@ -303,7 +286,7 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-7">
+          <div className="grid flex-1 auto-rows-fr grid-cols-7">
             {visibleDates.map((date) => {
               const dateObject = fromDateKey(date);
               const inCurrentMonth =
@@ -325,7 +308,7 @@ export default function CalendarPage() {
                     year: "numeric",
                   })}${dayItems.length ? `, ${dayItems.length} calendar items` : ""}`}
                   onClick={() => selectDate(date)}
-                  className={`min-h-24 border-b border-r border-line p-1.5 text-left transition-colors hover-tint sm:min-h-28 sm:p-2 ${
+                  className={`flex min-h-20 flex-col border-b border-r border-line p-1.5 text-left transition-colors hover-tint sm:min-h-[6.5rem] sm:p-2 ${
                     isSelected
                       ? "bg-tint ring-1 ring-inset ring-[var(--accent)]"
                       : "bg-surface"
@@ -344,12 +327,12 @@ export default function CalendarPage() {
                   >
                     {dateObject.getDate()}
                   </span>
-                  <span className="flex flex-col gap-1">
+                  <span className="flex w-full flex-col gap-1">
                     {dayItems.slice(0, 3).map((item) => (
                       <span
                         key={`${item.kind}-${item.id}`}
                         title={`${item.title} · ${calendarItemCategoryLabel(item)}`}
-                        className={`block truncate border-l-2 bg-page px-1 py-0.5 text-[9px] leading-3 text-main sm:px-1.5 sm:text-[10px] ${calendarItemColor(
+                        className={`block truncate border-l-2 bg-page px-1 py-0.5 text-[10px] leading-4 text-main sm:px-1.5 sm:text-xs ${calendarItemColor(
                           item
                         )}`}
                       >
@@ -377,6 +360,7 @@ export default function CalendarPage() {
           loading={calendarLoading}
           eventsError={eventsError}
           leaveError={leaveError}
+          showLeave={showLeave}
           preferencesError={preferencesError}
           selectedDate={selectedDate}
           onSelectDate={selectDate}
@@ -398,15 +382,8 @@ export default function CalendarPage() {
             aria-labelledby="add-calendar-event-title"
             className="max-h-[90vh] w-full max-w-xl overflow-y-auto border border-line bg-surface p-5 text-main sm:p-6"
           >
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                  Company calendar
-                </p>
-                <h2 id="add-calendar-event-title" className="mt-1 text-xl font-semibold">
-                  Add an event
-                </h2>
-              </div>
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <h2 id="add-calendar-event-title" className="text-lg font-semibold">Add an event</h2>
               <button
                 type="button"
                 aria-label="Close dialog"

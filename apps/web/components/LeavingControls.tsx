@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Employee } from "@/domain/employees/employee";
+import { formatCalendarDate } from "@/lib/calendar";
 import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 
 type Change = { status?: "active" | "inactive"; leavingDate?: string | null };
@@ -19,7 +20,7 @@ export default function LeavingControls({ employee, saving, onSave }: {
   if (employee.status === "inactive") {
     return (
       <>
-        {employee.leavingDate && <p className="text-sm text-muted">Last working day: {employee.leavingDate}</p>}
+        {employee.leavingDate && <p className="text-sm text-muted">Last working day: {formatCalendarDate(employee.leavingDate)}</p>}
         <button type="button" className={buttonSecondary} disabled={saving} onClick={() => void onSave({ status: "active" })}>
           Activate
         </button>
@@ -30,7 +31,7 @@ export default function LeavingControls({ employee, saving, onSave }: {
   if (!open) {
     return (
       <>
-        {employee.leavingDate && <p className="text-sm">Leaving after {employee.leavingDate}</p>}
+        {employee.leavingDate && <p className="text-sm">Leaving after {formatCalendarDate(employee.leavingDate)}</p>}
         <button type="button" className={buttonSecondary} disabled={saving} onClick={() => setOpen(true)}>
           {employee.leavingDate ? "Change leaving date" : "Employee is leaving"}
         </button>

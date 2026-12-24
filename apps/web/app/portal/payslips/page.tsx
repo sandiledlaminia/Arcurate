@@ -9,18 +9,11 @@ import type { SavedPayslip } from "@/domain/payroll/run";
 import { payslipWarning } from "@/domain/payroll/pack";
 import { useApiQuery } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
+import { formatPeriod } from "@/lib/calendar";
 import {
   calculateYearToDateTotals,
   downloadPayslipPdf,
 } from "@/lib/payroll/downloadPayslip";
-
-function formatPeriod(period: string) {
-  const [year, month] = period.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString("en", {
-    month: "long",
-    year: "numeric",
-  });
-}
 
 export default function EmployeePayslipsPage() {
   const { companyName, logoUrl } = useEmployeePortal();
@@ -46,10 +39,7 @@ export default function EmployeePayslipsPage() {
   }
 
   return (
-    <div className="max-w-5xl">
-      <p className="mb-6 text-sm text-muted">
-        Only finalized payslips for your employee profile are shown here.
-      </p>
+    <div className="page">
       {error && (
         <p role="alert" className="mb-4 text-sm text-danger">
           {error}
@@ -63,16 +53,16 @@ export default function EmployeePayslipsPage() {
       {!loading && payslips.length === 0 && !error && (
         <Card>
           <p className="text-sm text-muted">
-            No finalized payslips are available for your profile yet.
+            You have no payslips yet. They appear here once your company finalizes payroll.
           </p>
         </Card>
       )}
-      <div className="space-y-4">
-        {payslips.map((payslip) => (
+      <div className="page [&>:last-child]:flex-1">
+        {payslips.map((payslip, index) => (
           <Card key={payslip.id}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-base font-semibold">
                   {formatPeriod(payslip.period)}
                 </h2>
                 <p className="text-sm text-muted">
@@ -88,7 +78,7 @@ export default function EmployeePayslipsPage() {
               </button>
             </div>
             {payslipWarning(payslip.ratesLabel) && (
-              <p className="mt-4 border border-line p-3 text-sm text-muted">
+              <p className="mt-3 text-sm text-muted">
                 {payslip.ratesLabel.includes("TRAINING")
                   ? payslipWarning(payslip.ratesLabel)
                   : payslip.ratesLabel.includes("EXAMPLE")
@@ -96,7 +86,7 @@ export default function EmployeePayslipsPage() {
                     : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
               </p>
             )}
-            <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-3 gap-4 border-t border-line pt-4 max-sm:grid-cols-1">
               <div>
                 <p className="text-sm text-muted">Gross pay</p>
                 <p className="font-medium">{formatMoney(payslip.grossMinor, payslip.currency)}</p>
@@ -109,12 +99,12 @@ export default function EmployeePayslipsPage() {
               </div>
               <div>
                 <p className="text-sm text-muted">Net pay</p>
-                <p className="text-lg font-semibold">
+                <p className="font-semibold">
                   {formatMoney(payslip.netMinor, payslip.currency)}
                 </p>
               </div>
             </div>
-            <details className="mt-4 border-t border-line pt-4 text-sm">
+            <details open={index === 0} className="mt-4 border-t border-line pt-4 text-sm">
               <summary className="cursor-pointer font-medium">Payslip breakdown</summary>
               <dl className="mt-3 space-y-2">
                 <div className="flex justify-between gap-4">

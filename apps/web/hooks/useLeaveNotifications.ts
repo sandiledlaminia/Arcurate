@@ -29,6 +29,8 @@ export function useLeaveNotifications() {
     visible: canReview && data?.enabled !== false,
     notifications,
     unreadCount: notifications && unreadNotificationCount(notifications),
+    // Requests nobody has reviewed yet. The menu shows this number.
+    waitingCount: notifications && notifications.filter(({ status }) => status === "pending").length,
     markRead,
     error: error ? `Could not load leave notifications: ${errorMessage(error, "unknown error")}` : "",
   };

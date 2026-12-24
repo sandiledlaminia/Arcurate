@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { Clock, LayoutDashboard, LogOut, Wallet } from "lucide-react";
+import { Clock, LayoutDashboard, LogOut, Plane, Wallet } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -41,14 +41,14 @@ export function useEmployeePortal() {
 
 const navigation = [
   { href: "/portal", label: "Overview", icon: LayoutDashboard },
-  { href: "/portal/leave", label: "Leave requests", icon: Clock },
+  { href: "/portal/leave", label: "Leave", icon: Plane },
   { href: "/portal/attendance", label: "Attendance", icon: Clock },
   { href: "/portal/payslips", label: "Payslips", icon: Wallet },
 ];
 
 const pageTitles: Record<string, string> = {
   "/portal": "My portal",
-  "/portal/leave": "Leave requests",
+  "/portal/leave": "Leave",
   "/portal/attendance": "Attendance",
   "/portal/payslips": "Payslips",
 };
@@ -126,7 +126,7 @@ export default function EmployeePortalLayout({
           </div>
           <nav
             aria-label="Employee portal"
-            className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:gap-2 md:overflow-y-auto"
+            className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:gap-1 md:overflow-y-auto"
           >
             {navigation.map(({ href, label, icon: Icon }) => {
               const active = pathname === href;
@@ -135,7 +135,7 @@ export default function EmployeePortalLayout({
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`ui-nav-link flex shrink-0 items-center gap-3 border-l-4 px-3 py-2.5 text-sm ${
+                  className={`ui-nav-link flex shrink-0 items-center gap-3 border-l-4 px-3 py-2 text-sm ${
                     active
                       ? "ui-nav-selected"
                       : "border-transparent text-muted hover-tint"
@@ -166,7 +166,7 @@ export default function EmployeePortalLayout({
           </div>
         </aside>
 
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
           <TrainingBanner />
           <header className="gutter flex items-center justify-between gap-4 border-b border-line bg-surface py-4">
             <div>
@@ -194,7 +194,7 @@ export default function EmployeePortalLayout({
             </p>
           )}
           {appearanceError && <p role="alert" className="gutter pt-4 text-sm text-danger">{appearanceError}</p>}
-          <main className="gutter py-8">{children}</main>
+          <main className="gutter flex flex-1 flex-col py-6">{children}</main>
         </div>
       </div>
     </PortalContext.Provider>

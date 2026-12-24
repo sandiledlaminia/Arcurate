@@ -43,7 +43,7 @@ export default function NotificationList({
         {notifications.map((notification) => {
           const unread = !notification.read;
           return (
-            <li key={notification.id} className="border-t border-line">
+            <li key={notification.id} className="border-t border-line first:border-t-0">
               <button
                 type="button"
                 onClick={() => void openNotification(notification)}

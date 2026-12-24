@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import LeavingControls from "@/components/LeavingControls";
@@ -12,22 +12,10 @@ import type { Employee } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
 import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { formatCalendarDate } from "@/lib/calendar";
 import { findProblem, uploadFile } from "@/lib/upload";
 
 const NO_EMPLOYEES: Employee[] = [];
-
-// startDate is saved as text like "2026-02-01". We split it ourselves
-// instead of using new Date("2026-02-01"), which reads it as UTC and
-// can show the previous day.
-function formatDate(text: string) {
-  const [year, month, day] = text.split("-").map(Number);
-  if (!year || !month || !day) return text;
-  return new Date(year, month - 1, day).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 // One label-and-value line in the detail panel.
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
@@ -42,7 +30,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 export default function EmployeesPage() {
   const { data: me } = useMe();
   const currency = me?.company.currency ?? null;
-  const { data, error: loadError } = useApiQuery<{ employees: Employee[] }>("/employees");
+  const { data, error: loadError, isPending } = useApiQuery<{ employees: Employee[] }>("/employees");
   const employees = data?.employees ?? NO_EMPLOYEES;
   const refreshApiData = useRefreshApiData();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -219,43 +207,32 @@ export default function EmployeesPage() {
       `${emp.fullName} ${emp.jobTitle}`.toLowerCase().includes(term)
     );
   }, [employees, search]);
+  // Until someone is chosen, show the first person, so the panel is never empty.
   const selected = useMemo(
-    () => employees.find((emp) => emp.id === selectedId) ?? null,
-    [employees, selectedId]
+    () => employees.find((emp) => emp.id === selectedId) ?? visible[0] ?? null,
+    [employees, selectedId, visible]
   );
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  function select(id: string) {
+    setSelectedId(id);
+    setAccessMessage("");
+    // On a small screen the details are below the list, out of sight.
+    if (window.matchMedia("(max-width: 1023px)").matches) panelRef.current?.scrollIntoView({ behavior: "smooth" });
+  }
   const selectedEmail = selected
     ? emailDrafts[selected.id] ?? selected.email ?? ""
     : "";
+  const emailChanged = selected !== null && selectedEmail.trim().toLowerCase() !== (selected.email ?? "").toLowerCase();
 
   return (
-    <main className="max-w-7xl">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted">{employees.length} in total</p>
-        </div>
-        <button
-          disabled={saving}
-          onClick={() => {
-            // The employee is already saved, so closing means "no photo".
-            if (showForm && savedEmployee) {
-              clearForm();
-              setError("");
-            }
-            setShowForm(!showForm);
-          }}
-          className={buttonPrimary}
-        >
-          <Plus size={18} />
-          {showForm ? "Close form" : "Add employee"}
-        </button>
-      </div>
-
-      {error && <p className="mb-4 text-sm text-danger">{error}</p>}
+    <main className="page">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
       {showForm && (
-        <Card className="mb-6">
+        <Card>
           <h2 className="mb-4 text-lg font-semibold">New employee</h2>
-          <form onSubmit={handleAdd} className="grid gap-4 sm:grid-cols-2">
+          <form onSubmit={handleAdd} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="Full name">
               <input
                 className="field"
@@ -368,50 +345,58 @@ export default function EmployeesPage() {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <Card>
-          <div className="relative mb-4">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-              <Search size={16} />
-            </span>
-            <input
-              className="field field-with-icon"
-              placeholder="Search by name or job title"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+      <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <Card flush>
+          <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
+            <div className="relative min-w-52 flex-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+                <Search size={16} />
+              </span>
+              <input
+                className="field field-with-icon"
+                aria-label="Search employees"
+                placeholder={`Search ${employees.length} ${employees.length === 1 ? "employee" : "employees"} by name or job title`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                // The employee is already saved, so closing means "no photo".
+                if (showForm && savedEmployee) {
+                  clearForm();
+                  setError("");
+                }
+                setShowForm(!showForm);
+              }}
+              className={showForm ? buttonSecondary : buttonPrimary}
+            >
+              {showForm ? <X size={18} /> : <Plus size={18} />}
+              {showForm ? "Close form" : "Add employee"}
+            </button>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-muted">
-                  <th className="py-3 font-medium">Employee</th>
-                  <th className="font-medium">Position</th>
-                  <th className="font-medium">Joined</th>
-                  <th className="font-medium">Status</th>
-                </tr>
-              </thead>
+            <table className="data-table">
+              <thead><tr><th>Employee</th><th>Position</th><th>Joined</th><th>Status</th></tr></thead>
               <tbody>
                 {visible.map((emp) => (
                   <tr
                     key={emp.id}
-                    onClick={() => {
-                      setSelectedId(emp.id);
-                      setAccessMessage("");
-                    }}
-                    className={`cursor-pointer border-b border-line hover-tint ${
-                      emp.id === selectedId ? "bg-tint" : ""
-                    }`}
+                    onClick={() => select(emp.id)}
+                    className={`cursor-pointer hover-tint ${emp.id === selected?.id ? "bg-tint" : ""}`}
                   >
-                    <td className="py-3">
-                      <div className="flex items-center gap-3">
+                    <td>
+                      {/* A button, so the list also works with a keyboard. */}
+                      <button type="button" aria-pressed={emp.id === selected?.id} className="flex items-center gap-3 text-left font-medium">
                         <Avatar name={emp.fullName} photoUrl={emp.photoUrl ?? undefined} />
-                        <span className="font-medium">{emp.fullName}</span>
-                      </div>
+                        {emp.fullName}
+                      </button>
                     </td>
                     <td>{emp.jobTitle}</td>
-                    <td>{formatDate(emp.startDate)}</td>
+                    <td className="whitespace-nowrap">{formatCalendarDate(emp.startDate)}</td>
                     <td>
                       <Badge tone={emp.status === "active" ? "green" : "gray"}>
                         {emp.status === "active" ? "Active" : "Inactive"}
@@ -421,8 +406,8 @@ export default function EmployeesPage() {
                 ))}
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-6 text-muted">
-                      {employees.length === 0
+                    <td colSpan={4} className="text-muted">
+                      {isPending ? "Loading…" : employees.length === 0
                         ? "No employees yet. Use Add employee to create the first one."
                         : "No employees match your search."}
                     </td>
@@ -433,29 +418,27 @@ export default function EmployeesPage() {
           </div>
         </Card>
 
-        <div className="self-start lg:sticky lg:top-6">
-          <Card>
+        <div ref={panelRef} className="scroll-mt-4">
+          <Card className="h-full">
             {selected ? (
               <>
-                <div className="mb-5 flex flex-col items-center border-b border-line pb-5 text-center">
-                  <Avatar
-                    name={selected.fullName}
-                    photoUrl={selected.photoUrl ?? undefined}
-                    size="lg"
-                  />
-                  <h2 className="mt-3 text-xl font-semibold">{selected.fullName}</h2>
-                  <p className="text-sm text-muted">{selected.jobTitle}</p>
+                <div className="mb-4 flex items-center gap-4 border-b border-line pb-4">
+                  <Avatar name={selected.fullName} photoUrl={selected.photoUrl ?? undefined} size="lg" />
+                  <div className="min-w-0">
+                    <h2 className="break-words text-lg font-semibold">{selected.fullName}</h2>
+                    <p className="text-sm text-muted">{selected.jobTitle}</p>
+                  </div>
                 </div>
 
-                <div className="space-y-3 text-sm">
+                <div className="space-y-2 text-sm">
                   <DetailRow label="ID number" value={selected.idNumber} />
-                  <DetailRow label="Joined" value={formatDate(selected.startDate)} />
+                  <DetailRow label="Joined" value={formatCalendarDate(selected.startDate)} />
                   <DetailRow
                     label="Basic salary"
                     value={formatMoney(selected.basicSalaryMinor, selected.currency)}
                   />
                   <DetailRow
-                    label="Pay items"
+                    label="Allowances and deductions"
                     value={selected.payItems.length}
                   />
                   <DetailRow
@@ -468,10 +451,10 @@ export default function EmployeesPage() {
                   />
                 </div>
 
-                <div className="mt-5 border-t border-line pt-5">
+                <div className="mt-4 border-t border-line pt-4">
                   <Field
                     label="Work email"
-                    hint="The employee uses this verified email to activate their portal account."
+                    hint="They use this address to open their employee portal."
                   >
                     <input
                       className="field"
@@ -489,60 +472,31 @@ export default function EmployeesPage() {
                       required
                     />
                   </Field>
-                  <button
-                    type="button"
-                    className={`${buttonSecondary} mt-3 w-full`}
-                    onClick={() => handleSaveEmail(selected)}
-                    disabled={
-                      emailSaving ||
-                      !selectedEmail.trim() ||
-                      Boolean(
-                        selected.email &&
-                          selectedEmail.trim().toLowerCase() ===
-                            selected.email.toLowerCase()
-                      )
-                    }
-                  >
-                    {emailSaving ? (
-                      <SegmentedLoadingIndicator label="Saving work email" segmentSize={3} />
-                    ) : (
-                      "Save work email"
-                    )}
-                  </button>
-                  {selected.email && selected.status === "active" && (
+                  {emailChanged ? (
                     <button
                       type="button"
-                      className={`${buttonSecondary} mt-2 w-full`}
-                      onClick={() => handleEmailActivation(selected)}
-                      disabled={
-                        emailSaving ||
-                        selectedEmail.trim().toLowerCase() !==
-                          selected.email.toLowerCase()
-                      }
+                      className={`${buttonPrimary} mt-3 w-full`}
+                      onClick={() => handleSaveEmail(selected)}
+                      disabled={emailSaving || !selectedEmail.trim()}
                     >
-                      Email portal activation link
+                      {emailSaving ? "Saving…" : "Save work email"}
                     </button>
-                  )}
-                  {selected.email && selected.status === "active" && (
-                    <button
-                      type="button"
-                      className={`${buttonSecondary} mt-2 w-full`}
-                      onClick={() => handleCopyActivationLink(selected)}
-                      disabled={
-                        emailSaving ||
-                        selectedEmail.trim().toLowerCase() !==
-                          selected.email.toLowerCase()
-                      }
-                    >
-                      Copy portal activation link
-                    </button>
+                  ) : selected.email && selected.status === "active" && (
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" className={`${buttonSecondary} !px-2`} onClick={() => handleEmailActivation(selected)} disabled={emailSaving}>
+                        Email portal link
+                      </button>
+                      <button type="button" className={`${buttonSecondary} !px-2`} onClick={() => handleCopyActivationLink(selected)} disabled={emailSaving}>
+                        Copy portal link
+                      </button>
+                    </div>
                   )}
                   {accessMessage && (
-                    <p className="mt-2 text-xs text-muted">{accessMessage}</p>
+                    <p role="status" className="mt-2 text-xs text-muted">{accessMessage}</p>
                   )}
                 </div>
 
-                <div className="mt-6 flex flex-col gap-2">
+                <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
                   <Link
                     href={`/dashboard/employees/${selected.id}`}
                     className={buttonPrimary}

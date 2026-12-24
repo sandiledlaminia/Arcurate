@@ -3,13 +3,13 @@
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { Avatar, buttonBack } from "@/components/ui";
+import { Avatar, Badge, Card, CardHeader, Field, buttonBack, buttonPrimary, buttonSmall } from "@/components/ui";
 import type { Employee, PayItem } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
 import { findPayrollPack } from "@/domain/countries/packs";
 import { useApiQuery, useMe, useRefreshApiData, useSetApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import { formatCalendarDate } from "@/lib/calendar";
 import JobAndSalary from "@/components/JobAndSalary";
 import ScreenLoading from "@/components/ScreenLoading";
 
@@ -86,7 +86,7 @@ function EmployeeDetail() {
     if (!loadError) return <ScreenLoading label="Loading employee details" />;
     return (
       <main className="flex items-center gap-3 text-sm text-muted">
-        <span className="text-red-600">{errorMessage(loadError, "Could not load employee details.")}</span>
+        <span className="text-danger">{errorMessage(loadError, "Could not load employee details.")}</span>
       </main>
     );
   }
@@ -94,109 +94,79 @@ function EmployeeDetail() {
   const items = employee.payItems;
 
   return (
-    <main className="max-w-2xl">
-      <Link href="/dashboard/employees" className={buttonBack}>
-        ← Back to employees
-      </Link>
-      <div className="mb-6 mt-4 flex items-center gap-4">
-        <Avatar
-          name={employee.fullName}
-          photoUrl={employee.photoUrl ?? undefined}
-          size="lg"
-        />
-        <div>
-          <h2 className="text-2xl font-bold">{employee.fullName}</h2>
-          <p className="text-sm text-gray-600">
-            {employee.jobTitle} · Basic salary {formatMoney(employee.basicSalaryMinor, employee.currency)}
-          </p>
+    <main className="page">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Avatar name={employee.fullName} photoUrl={employee.photoUrl ?? undefined} size="lg" />
+          <div>
+            <h2 className="flex flex-wrap items-center gap-3 text-xl font-semibold">
+              {employee.fullName}
+              <Badge tone={employee.status === "active" ? "green" : "gray"}>{employee.status}</Badge>
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              {employee.jobTitle} · Basic salary {formatMoney(employee.basicSalaryMinor, employee.currency)} · Joined {formatCalendarDate(employee.startDate)}
+            </p>
+          </div>
         </div>
+        <Link href="/dashboard/employees" className={buttonBack}>← Back to employees</Link>
       </div>
 
-      <JobAndSalary employee={employee} />
+      <div className="grid flex-1 grid-cols-1 gap-5 xl:grid-cols-2">
+        <JobAndSalary employee={employee} />
 
-      <h2 className="mb-3 text-lg font-semibold">Allowances and deductions</h2>
-      <p className="mb-4 text-sm text-gray-600">
-        These apply every month. Mark a deduction as reducing taxable pay only {allowableHint}. All deductions reduce net pay.
-        Non-cash benefits are not supported: earnings entered here increase
-        cash pay.
-      </p>
-
-      <form onSubmit={handleAdd} className="mb-6 grid gap-3 sm:grid-cols-2">
-        <input
-          className="rounded border p-2"
-          placeholder="Name (e.g. Transport allowance)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-        <select
-          className="rounded border p-2"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-        >
-          <option value="earning-taxable">Earning (taxable)</option>
-          <option value="earning-nontaxable">Earning (not taxable)</option>
-          <option value="deduction">Deduction (after tax)</option>
-          <option value="deduction-allowable">Deduction (reduces taxable pay)</option>
-        </select>
-        <input
-          className="rounded border p-2"
-          type="number"
-          step={currencyStep(employee.currency)}
-          min={currencyStep(employee.currency)}
-          placeholder={`Monthly amount (${currencySymbol(employee.currency)})`}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-        />
-        <button
-          className="rounded bg-black p-2 text-white disabled:opacity-50"
-          disabled={saving}
-        >
-          {saving ? (
-            <SegmentedLoadingIndicator label="Saving employee pay item" segmentSize={3} />
+        <Card flush>
+          <CardHeader title="Allowances and deductions" note="Added to or taken off pay every month." />
+          <form onSubmit={handleAdd} className="grid items-end gap-4 px-5 py-4 sm:grid-cols-2">
+            <Field label="Name">
+              <input className="field" placeholder="e.g. Transport allowance" value={name} onChange={(e) => setName(e.target.value)} required />
+            </Field>
+            <Field label="Type">
+              <select className="field" value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="earning-taxable">Earning (taxable)</option>
+                <option value="earning-nontaxable">Earning (not taxable)</option>
+                <option value="deduction">Deduction (after tax)</option>
+                <option value="deduction-allowable">Deduction (reduces taxable pay)</option>
+              </select>
+            </Field>
+            <Field label={`Monthly amount (${currencySymbol(employee.currency)})`}>
+              <input
+                className="field"
+                type="number"
+                step={currencyStep(employee.currency)}
+                min={currencyStep(employee.currency)}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </Field>
+            <button className={buttonPrimary} disabled={saving}>{saving ? "Adding…" : "Add item"}</button>
+            <p className="text-xs text-muted sm:col-span-2">
+              Choose &quot;reduces taxable pay&quot; only {allowableHint}. Benefits that are not cash are not supported: anything
+              entered as an earning is paid out.
+            </p>
+            {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
+          </form>
+          {items.length === 0 ? (
+            <p className="border-t border-line px-5 py-4 text-sm text-muted">No allowances or deductions yet.</p>
           ) : (
-            "Add item"
+            <div className="overflow-x-auto border-t border-line">
+              <table className="data-table">
+                <thead><tr><th>Name</th><th>Type</th><th className="num">Amount</th><th><span className="sr-only">Remove</span></th></tr></thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr key={item.id}>
+                      <td className="font-medium">{item.name}</td>
+                      <td>{describeKind(item)}</td>
+                      <td className="num">{formatMoney(item.amountMinor, employee.currency)}</td>
+                      <td className="text-right"><button type="button" onClick={() => handleRemove(item)} className={buttonSmall}>Remove</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </button>
-      </form>
-
-      {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
-
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b">
-            <th className="py-2">Name</th>
-            <th>Type</th>
-            <th className="text-right">Amount</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id} className="border-b">
-              <td className="py-2">{item.name}</td>
-              <td>{describeKind(item)}</td>
-              <td className="text-right">{formatMoney(item.amountMinor, employee.currency)}</td>
-              <td className="text-right">
-                <button
-                  onClick={() => handleRemove(item)}
-                  className="text-red-600 underline"
-                >
-                  Remove
-                </button>
-              </td>
-            </tr>
-          ))}
-          {items.length === 0 && (
-            <tr>
-              <td colSpan={4} className="py-4 text-gray-500">
-                No allowances or deductions yet.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+        </Card>
+      </div>
     </main>
   );
 }

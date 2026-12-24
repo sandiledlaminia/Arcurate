@@ -72,6 +72,11 @@ export function formatCalendarDate(
   );
 }
 
+// "2026-12" becomes "December 2026".
+export function formatPeriod(period: string) {
+  return formatCalendarDate(`${period}-01`, { month: "long", year: "numeric" });
+}
+
 export function makeCalendarItems(
   events: CalendarEvent[],
   leaveRequests: CalendarLeaveRequest[]

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  Notice,
   buttonBack,
   buttonPrimary,
   buttonSecondary,
@@ -19,7 +20,7 @@ import ScreenLoading from "@/components/ScreenLoading";
 
 function periodLabel(period: string) {
   const [year, month] = period.split("-").map(Number);
-  return new Date(year, month - 1, 1).toLocaleString("en-US", {
+  return new Date(year, month - 1, 1).toLocaleString("en-GB", {
     month: "long",
     year: "numeric",
   });
@@ -35,7 +36,7 @@ function PayslipView() {
 
   if (!slip) {
     if (!loadError) return <ScreenLoading label="Loading payslip" />;
-    return <main className="text-red-600">{errorMessage(loadError, "Could not load the payslip.")}</main>;
+    return <main className="text-sm text-danger">{errorMessage(loadError, "Could not load the payslip.")}</main>;
   }
 
   const formatMoney = (minor: number) => formatCurrency(minor, slip.currency);
@@ -55,7 +56,7 @@ function PayslipView() {
   }
 
   return (
-    <main className="max-w-2xl">
+    <main className="mx-auto max-w-3xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href={`/dashboard/payroll/${period}`}
@@ -79,12 +80,10 @@ function PayslipView() {
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
       {warning && (
-        <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-          {warning}
-        </div>
+        <div className="mb-5"><Notice>{warning}</Notice></div>
       )}
 
-      <table className="mb-6 w-full border border-line text-sm">
+      <table className="mb-4 w-full border border-line bg-surface text-sm">
         <tbody>
           <tr>
             <td className="w-40 border-r border-line p-3 align-middle">
@@ -95,7 +94,7 @@ function PayslipView() {
                   width={128}
                   height={64}
                   unoptimized
-                  className="h-16 w-32 object-contain"
+                  className="h-16 w-32 bg-white object-contain p-1"
                 />
               ) : (
                 <span className="text-xs text-muted">Company logo</span>
@@ -109,7 +108,7 @@ function PayslipView() {
         </tbody>
       </table>
 
-      <table className="mb-6 w-full border border-line text-sm">
+      <table className="mb-4 w-full border border-line bg-surface text-sm">
         <tbody>
           <tr>
             <td className="border-b border-r border-line px-3 py-2 text-muted">Employee</td>
@@ -122,7 +121,7 @@ function PayslipView() {
         </tbody>
       </table>
 
-      <table className="mb-6 w-full border border-line text-sm">
+      <table className="mb-4 w-full border border-line bg-surface text-sm">
         <tbody>
           <tr className="border-b font-semibold">
             <td className="border-b border-line px-3 py-2" colSpan={2}>
@@ -138,7 +137,7 @@ function PayslipView() {
               <td className="border-b border-r border-line px-3 py-2">
                 {line.name}
                 {!line.taxable && (
-                  <span className="text-xs text-gray-500"> (not taxable)</span>
+                  <span className="text-xs text-muted"> (not taxable)</span>
                 )}
               </td>
               <td className="border-b border-line px-3 py-2 text-right">{formatMoney(line.amountMinor)}</td>
@@ -178,7 +177,7 @@ function PayslipView() {
         </tbody>
       </table>
 
-      <table className="w-full border border-line text-sm">
+      <table className="w-full border border-line bg-surface text-sm">
         <tbody>
           <tr>
             <td className="border-r border-line px-3 py-2 text-muted">

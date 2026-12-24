@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { localDay } from "@/domain/attendance/clock";
 import type { CalendarEvent } from "@/domain/calendar/events";
 import { DEFAULT_CALENDAR_SETTINGS, type CalendarSettings } from "@/domain/companies/settings";
 import type { LeaveRequest } from "@/domain/leave/leave";
@@ -28,10 +29,11 @@ function getServerDateKey() {
   return "";
 }
 
-export function useTodayDateKey() {
+// Today, as YYYY-MM-DD: in the browser's time zone, or in the one given.
+export function useTodayDateKey(timeZone?: string) {
   return useSyncExternalStore(
     subscribeToDateChange,
-    getCurrentDateKey,
+    timeZone ? () => localDay(new Date(), timeZone) : getCurrentDateKey,
     getServerDateKey
   );
 }

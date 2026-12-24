@@ -3,9 +3,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { localDay } from "@/domain/attendance/clock";
 import { parseTimesheetHours, type Timesheet } from "@/domain/attendance/timesheet";
-import { Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
+import { Card, CardHeader, Field, buttonPrimary, buttonSecondary, buttonSmall } from "@/components/ui";
 import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { formatCalendarDate } from "@/lib/calendar";
 
 export default function EmployeeAttendancePage() {
   const timeZone = useMe().data?.company.timeZone ?? "UTC";
@@ -56,7 +57,7 @@ export default function EmployeeAttendancePage() {
       clockRequestIds.current[attempt] = requestId;
       const result = await api<{ day: string }>("/me/attendance", "POST", { action, requestId });
       delete clockRequestIds.current[attempt];
-      setClockMessage(`${action === "check-in" ? "Checked in" : "Checked out"} for ${result.day}. This is unverified and subject to review.`);
+      setClockMessage(`${action === "check-in" ? "Checked in" : "Checked out"} for ${formatCalendarDate(result.day)}. HR will review it.`);
     } catch (err) {
       setClockError(errorMessage(err, "Could not mark attendance."));
     } finally {
@@ -65,44 +66,50 @@ export default function EmployeeAttendancePage() {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <Card>
-        <h2 className="mb-2 text-lg font-semibold">Clock in or out</h2>
-        <p className="mb-4 text-sm text-muted">Attendance is unverified and subject to HR review. Days use {timeZone} time.</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonPrimary} disabled={clocking} onClick={() => void clock("check-in")}>Clock in</button>
-          <button type="button" className={buttonSecondary} disabled={clocking} onClick={() => void clock("check-out")}>Clock out</button>
-        </div>
-        {clockError && <p role="alert" className="mt-3 text-sm text-danger">{clockError}</p>}
-        {clockMessage && <p role="status" className="mt-3 text-sm">{clockMessage}</p>}
-      </Card>
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold">Daily timesheet</h2>
-        <p className="mb-4 text-sm text-muted">Enter decimal hours for each day. You can edit past days.</p>
-        <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Date">
-            <input className="field" type="date" value={day} onChange={(event) => setDay(event.target.value)} required />
-          </Field>
-          <Field label="Hours" hint="For example, 7.5 means 7 hours 30 minutes.">
-            <input className="field" type="number" min="0" max="24" step="0.01" value={hours} onChange={(event) => setHours(event.target.value)} required />
-          </Field>
-          <div className="sm:col-span-2">
-            {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
-            {message && <p role="status" className="mb-2 text-sm">{message}</p>}
-            <button className={buttonPrimary} disabled={saving}>{saving ? "Saving…" : "Save hours"}</button>
+    <div className="grid flex-1 grid-cols-1 gap-5 max-xl:auto-rows-min xl:grid-cols-[26rem_minmax(0,1fr)]">
+      <div className="page-column">
+        <Card flush>
+          <CardHeader title="Clock in or out" note={`HR reviews every record. Times are in ${timeZone}.`} />
+          <div className="px-5 py-4">
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={buttonPrimary} disabled={clocking} onClick={() => void clock("check-in")}>Clock in</button>
+              <button type="button" className={buttonSecondary} disabled={clocking} onClick={() => void clock("check-out")}>Clock out</button>
+            </div>
+            {clockError && <p role="alert" className="mt-3 text-sm text-danger">{clockError}</p>}
+            {clockMessage && <p role="status" className="mt-3 text-sm text-[var(--ok)]">{clockMessage}</p>}
           </div>
-        </form>
-      </Card>
-      <Card>
-        <h2 className="mb-4 text-lg font-semibold">Your timesheets</h2>
-        {loadError && <p role="alert" className="text-sm text-danger">{loadError}</p>}
-        {loading && <p className="text-sm text-muted">Loading timesheets…</p>}
-        {!loading && !loadError && entries.length === 0 && <p className="text-sm text-muted">No timesheets yet.</p>}
+        </Card>
+        <Card flush className="flex-1">
+          <CardHeader title="Report your hours" note="One entry for each day. You can change past days." />
+          <form onSubmit={save} className="space-y-4 px-5 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Date">
+                <input className="field" type="date" value={day} onChange={(event) => setDay(event.target.value)} required />
+              </Field>
+              <Field label="Hours">
+                <input className="field" type="number" min="0" max="24" step="0.01" placeholder="e.g. 7.5" value={hours} onChange={(event) => setHours(event.target.value)} required />
+              </Field>
+            </div>
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
+            <button className={`${buttonPrimary} w-full`} disabled={saving}>{saving ? "Saving…" : "Save hours"}</button>
+          </form>
+        </Card>
+      </div>
+
+      <Card flush>
+        <CardHeader title="Your hours" />
+        {loadError && <p role="alert" className="px-5 py-4 text-sm text-danger">{loadError}</p>}
+        {loading && <p className="px-5 py-4 text-sm text-muted">Loading…</p>}
+        {!loading && !loadError && entries.length === 0 && <p className="px-5 py-4 text-sm text-muted">You have not reported any hours yet.</p>}
         <ul className="divide-y divide-line">
           {entries.map((entry) => (
-            <li key={entry.day} className="flex items-center justify-between gap-4 py-3">
-              <span>{entry.day} · {entry.hours} hours</span>
-              <button type="button" className={buttonSecondary} onClick={() => { setDay(entry.day); setHours(String(entry.hours)); setMessage(""); }}>Edit</button>
+            <li key={entry.day} className="flex items-center justify-between gap-4 px-5 py-2.5 text-sm">
+              <span className="font-medium">{formatCalendarDate(entry.day, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+              <span className="flex items-center gap-4">
+                {entry.hours} h
+                <button type="button" className={buttonSmall} onClick={() => { setDay(entry.day); setHours(String(entry.hours)); setMessage(""); }}>Edit</button>
+              </span>
             </li>
           ))}
         </ul>

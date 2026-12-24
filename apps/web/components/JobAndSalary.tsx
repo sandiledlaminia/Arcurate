@@ -4,9 +4,10 @@ import { useState } from "react";
 import type { Employee } from "@/domain/employees/employee";
 import type { EmploymentTerms } from "@/domain/employees/terms";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
-import { Field, buttonPrimary } from "@/components/ui";
+import { Card, CardHeader, Field, buttonPrimary } from "@/components/ui";
 import { useApiQuery, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
+import { formatCalendarDate } from "@/lib/calendar";
 
 // Changes a job title or salary from a date, and shows earlier ones.
 export default function JobAndSalary({ employee }: { employee: Employee }) {
@@ -33,7 +34,7 @@ export default function JobAndSalary({ employee }: { employee: Employee }) {
     try {
       await api(path, "POST", { validFrom, jobTitle, basicSalaryMinor });
       await refreshApiData("/employees");
-      setMessage(`Saved. The change applies from ${validFrom}.`);
+      setMessage(`Saved. The change applies from ${formatCalendarDate(validFrom)}.`);
       setValidFrom("");
       setSalary("");
     } catch (err) {
@@ -44,35 +45,43 @@ export default function JobAndSalary({ employee }: { employee: Employee }) {
   }
 
   return (
-    <section className="mb-10">
-      <h2 className="mb-3 text-lg font-semibold">Job and salary</h2>
-      <p className="mb-4 text-sm text-gray-600">
-        Payroll uses the salary in force on the last day of the month, for the whole month. Finalized payslips never
-        change. To correct a mistake, save again with the same date.
-      </p>
-      <form onSubmit={save} className="mb-4 grid items-end gap-3 sm:grid-cols-2">
-        <Field label="Applies from">
-          <input className="field" type="date" min={employee.startDate} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} required />
-        </Field>
+    <Card flush>
+      <CardHeader title="Job and salary" note="Record a raise or a new job title from a date." />
+      <form onSubmit={save} className="grid items-end gap-4 px-5 py-4 sm:grid-cols-2">
         <Field label="Job title">
           <input className="field" maxLength={200} value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} required />
         </Field>
         <Field label={`New monthly basic salary (${currencySymbol(employee.currency)})`}>
           <input className="field" type="number" min="0" step={currencyStep(employee.currency)} value={salary} onChange={(event) => setSalary(event.target.value)} required />
         </Field>
-        <button className={buttonPrimary} disabled={saving}>{saving ? "Saving..." : "Save change"}</button>
+        <Field label="Applies from">
+          <input className="field" type="date" min={employee.startDate} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} required />
+        </Field>
+        <button className={buttonPrimary} disabled={saving}>{saving ? "Saving…" : "Save change"}</button>
+        <p className="text-xs text-muted sm:col-span-2">
+          Payroll uses the salary on the last day of the month, for the whole month. Finalized payslips never change. To correct
+          a mistake, save again with the same date.
+        </p>
+        {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
+        {message && <p role="status" className="text-sm text-[var(--ok)] sm:col-span-2">{message}</p>}
       </form>
-      {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
-      {message && <p role="status" className="mb-3 text-sm">{message}</p>}
-      {loadError && !data && <p role="alert" className="text-sm text-danger">{errorMessage(loadError, "Could not load the history.")}</p>}
-      <ul className="divide-y divide-line text-sm">
-        {data?.terms.map((entry) => (
-          <li key={entry.validFrom} className="flex flex-wrap justify-between gap-3 py-2">
-            <span>From {entry.validFrom} · {entry.jobTitle}</span>
-            <span>{formatMoney(entry.basicSalaryMinor, entry.currency)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+      {loadError && !data && <p role="alert" className="px-5 pb-4 text-sm text-danger">{errorMessage(loadError, "Could not load the history.")}</p>}
+      {data && data.terms.length > 0 && (
+        <div className="overflow-x-auto border-t border-line">
+          <table className="data-table">
+            <thead><tr><th>From</th><th>Job title</th><th className="num">Basic salary</th></tr></thead>
+            <tbody>
+              {data.terms.map((entry) => (
+                <tr key={entry.validFrom}>
+                  <td className="whitespace-nowrap">{formatCalendarDate(entry.validFrom)}</td>
+                  <td>{entry.jobTitle}</td>
+                  <td className="num">{formatMoney(entry.basicSalaryMinor, entry.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }

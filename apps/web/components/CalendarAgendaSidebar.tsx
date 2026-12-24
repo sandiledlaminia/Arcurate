@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui";
-import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import { Card, CardHeader } from "@/components/ui";
 import {
   addCalendarDays,
   calendarEventOverlapsMonth,
@@ -38,64 +37,41 @@ type CalendarAgendaSidebarProps = {
   onSelectDate?: (date: string) => void;
 };
 
-function AgendaItem({
-  item,
-  dateLabel,
-  onSelect,
-}: {
+function AgendaItem({ item, dateLabel, onSelect }: {
   item: CalendarItem;
   dateLabel?: string;
   onSelect?: (date: string) => void;
 }) {
-  return (
-    <div className="flex gap-3 border-b border-line py-3 last:border-b-0">
-      <span
-        className={`mt-0.5 h-10 w-1 shrink-0 border-l-4 ${calendarItemColor(item)}`}
-        aria-hidden="true"
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <p className="text-sm font-medium">{item.title}</p>
-          {item.kind === "leave" && (
-            <span
-              className={`border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                item.status === "approved" ? "tone-ok" : "text-muted"
-              }`}
-            >
-              {item.status}
-            </span>
-          )}
-        </div>
-        <p className="mt-1 text-xs text-muted">
-          {dateLabel ??
-            (item.startDate === item.endDate
-              ? formatCalendarDate(item.startDate)
-              : `${formatCalendarDate(item.startDate, {
-                  day: "numeric",
-                  month: "short",
-                })} – ${formatCalendarDate(item.endDate)}`)}
-          {" · "}
-          {calendarItemCategoryLabel(item)}
-        </p>
-        {item.kind === "event" && item.description && (
-          <p className="mt-2 whitespace-pre-wrap text-xs text-muted">
-            {item.description}
-          </p>
+  const dates = item.startDate === item.endDate
+    ? formatCalendarDate(item.startDate)
+    : `${formatCalendarDate(item.startDate, { day: "numeric", month: "short" })} – ${formatCalendarDate(item.endDate)}`;
+  const content = (
+    <>
+      <span className={`w-1 shrink-0 self-stretch border-l-4 ${calendarItemColor(item)}`} aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{item.title}</span>
+        <span className="mt-0.5 block text-xs text-muted">
+          {dateLabel ?? dates}
+          {/* The title of leave already says which kind it is. */}
+          {item.kind === "event" && ` · ${calendarItemCategoryLabel(item)}`}
+          {item.kind === "leave" && item.status === "pending" && " · Waiting for approval"}
+        </span>
+        {item.kind === "event" && item.description && !dateLabel && (
+          <span className="mt-1 block whitespace-pre-wrap text-xs text-muted">{item.description}</span>
         )}
-        {onSelect && (
-          <button
-            type="button"
-            className="mt-2 text-xs font-medium text-main underline underline-offset-2"
-            onClick={() => onSelect(item.startDate)}
-          >
-            Show agenda
-          </button>
-        )}
-      </div>
-    </div>
+      </span>
+    </>
+  );
+  const className = "flex w-full gap-3 px-5 py-2.5 text-left";
+  return onSelect ? (
+    <button type="button" className={`${className} hover-tint`} title="Show this day" onClick={() => onSelect(item.startDate)}>{content}</button>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
+// The agenda beside the calendar and on both home pages. Only the calendar has
+// a selected day, so only there it shows that day's items.
 export default function CalendarAgendaSidebar({
   scope,
   events,
@@ -110,11 +86,7 @@ export default function CalendarAgendaSidebar({
   onSelectDate,
 }: CalendarAgendaSidebarProps) {
   const todayKey = useTodayDateKey();
-  const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(
-    null
-  );
-  const selectedDate =
-    selectedDateProp ?? selectedDateOverride ?? todayKey;
+  const selectedDate = selectedDateProp ?? todayKey;
   const month = selectedDate ? fromDateKey(selectedDate) : null;
   const holidays = useHolidayEvents(calendarPreferences.countryCode, month?.getFullYear() ?? null);
   const allEvents = useMemo(() => [...events, ...holidays.events], [events, holidays.events]);
@@ -134,7 +106,7 @@ export default function CalendarAgendaSidebar({
   );
   const upcomingItems = useMemo(() => {
     if (!todayKey) return [];
-    const lastDay = toDateKey(addCalendarDays(fromDateKey(todayKey), 6));
+    const lastDay = toDateKey(addCalendarDays(fromDateKey(todayKey), 7));
     return items
       .filter((item) => item.startDate <= lastDay && item.endDate >= todayKey)
       .sort((a, b) => {
@@ -170,19 +142,14 @@ export default function CalendarAgendaSidebar({
     };
   }, [allEvents, leaveRequests, month, calendarPreferences]);
 
-  function selectDate(date: string) {
-    if (onSelectDate) onSelectDate(date);
-    else setSelectedDateOverride(date);
-  }
-
+  const waiting = loading || holidays.loading;
   const monthLabel =
     month?.toLocaleDateString("en", { month: "long", year: "numeric" }) ?? "";
-  const isDateControlled = selectedDateProp !== undefined;
   const manageLink = scope === "admin" ? "/dashboard/calendar" : "/portal/leave";
-  const manageLabel = scope === "admin" ? "Open calendar" : "Manage my leave";
+  const manageLabel = scope === "admin" ? "Open calendar" : "My leave";
 
   return (
-    <aside className="space-y-4">
+    <aside className="page-column">
       {(eventsError || leaveError || preferencesError || holidays.error) && (
         <div role="alert" className="space-y-1 border border-line bg-surface p-4 text-xs">
           {eventsError && (
@@ -203,123 +170,42 @@ export default function CalendarAgendaSidebar({
         </div>
       )}
 
-      <Card className="p-0">
-        <div className="border-b border-line px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Selected day
-              </p>
-              {selectedDate && (
-                <h3 className="mt-1 text-base font-semibold">
-                  {formatCalendarDate(selectedDate, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </h3>
-              )}
-            </div>
-            {!isDateControlled && selectedDate && (
-              <input
-                type="date"
-                aria-label="Choose agenda date"
-                value={selectedDate}
-                onChange={(event) => selectDate(event.target.value)}
-                className="field w-36 min-w-0 px-2 text-xs"
-              />
-            )}
+      {selectedDateProp && (
+        <Card flush>
+          <CardHeader title={formatCalendarDate(selectedDateProp, { weekday: "long", day: "numeric", month: "long" })} />
+          <div className="divide-y divide-line">
+            {selectedDayItems.map((item) => <AgendaItem key={`${item.kind}-${item.id}`} item={item} />)}
           </div>
-        </div>
-        <div className="px-4">
-          {(loading || holidays.loading) && (
-            <div className="flex justify-center py-4">
-              <SegmentedLoadingIndicator
-                label="Loading the agenda"
-                segmentSize={6}
-              />
-            </div>
-          )}
-          {!loading && !holidays.loading && selectedDayItems.length === 0 && (
-            <p className="py-5 text-sm text-muted">
-              No events or leave scheduled for this day.
-            </p>
-          )}
-          {selectedDayItems.map((item) => (
-            <AgendaItem key={`${item.kind}-${item.id}`} item={item} />
-          ))}
-        </div>
-      </Card>
+          {selectedDayItems.length === 0 && <p className="px-5 py-3 text-sm text-muted">{waiting ? "Loading…" : "Nothing on this day."}</p>}
+        </Card>
+      )}
 
-      <Card className="p-0">
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Next 7 days
-            </p>
-            <h3 className="mt-1 text-base font-semibold">
-              Upcoming events &amp; holidays
-            </h3>
-          </div>
-          <span className="border border-line px-2 py-1 text-xs text-muted">
-            {upcomingItems.length}
-          </span>
-        </div>
-        <div className="px-4">
-          {(loading || holidays.loading) && (
-            <div className="flex justify-center py-4">
-              <SegmentedLoadingIndicator
-                label="Loading upcoming items"
-                segmentSize={6}
-              />
-            </div>
-          )}
-          {!loading && !holidays.loading && upcomingItems.length === 0 && (
-            <p className="py-5 text-sm text-muted">
-              Nothing scheduled in the next 7 days.
-            </p>
-          )}
+      <Card flush>
+        <CardHeader title="Today and the next 7 days" />
+        <div className="divide-y divide-line">
           {upcomingItems.map((item) => {
-            const firstUpcomingDay =
-              item.startDate < todayKey ? todayKey : item.startDate;
+            const firstUpcomingDay = item.startDate < todayKey ? todayKey : item.startDate;
             const tomorrowKey = toDateKey(addCalendarDays(fromDateKey(todayKey), 1));
             const dayLabel =
               firstUpcomingDay === todayKey
                 ? "Today"
                 : firstUpcomingDay === tomorrowKey
                   ? "Tomorrow"
-                  : formatCalendarDate(firstUpcomingDay, {
-                      weekday: "short",
-                      day: "numeric",
-                      month: "short",
-                    });
-            return (
-              <AgendaItem
-                key={`${item.kind}-${item.id}`}
-                item={item}
-                dateLabel={dayLabel}
-                onSelect={selectDate}
-              />
-            );
+                  : formatCalendarDate(firstUpcomingDay, { weekday: "short", day: "numeric", month: "short" });
+            return <AgendaItem key={`${item.kind}-${item.id}`} item={item} dateLabel={dayLabel} onSelect={onSelectDate} />;
           })}
         </div>
+        {upcomingItems.length === 0 && <p className="px-5 py-3 text-sm text-muted">{waiting ? "Loading…" : "Nothing planned."}</p>}
       </Card>
 
-      <Card>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Monthly overview
-            </p>
-            <h3 className="mt-1 text-base font-semibold">{monthLabel}</h3>
-          </div>
-          <span className="border border-line px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted">
-            By category
-          </span>
-        </div>
+      <Card flush className="flex-1">
+        <CardHeader title={monthLabel}>
+          {!selectedDateProp && (
+            <Link href={manageLink} className="text-sm text-muted underline underline-offset-2">{manageLabel}</Link>
+          )}
+        </CardHeader>
         {monthStats && (
-          <div className="mt-4 space-y-3">
+          <div className="space-y-3 px-5 py-4">
             {showLeave && (
               <div className="flex items-center justify-between border-l-2 border-l-blue-600 bg-page px-3 py-2">
                 <div>
@@ -373,12 +259,6 @@ export default function CalendarAgendaSidebar({
             </div>
           </div>
         )}
-        <Link
-          href={manageLink}
-          className="mt-4 inline-block text-xs font-medium text-main underline underline-offset-2"
-        >
-          {manageLabel} →
-        </Link>
       </Card>
     </aside>
   );
