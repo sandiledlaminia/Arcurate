@@ -231,6 +231,7 @@ gcloud run services logs read arcurate-web --project=YOUR_PROJECT_ID --region=eu
 
 | If you see | Do this |
 | --- | --- |
+| `ETIMEDOUT` or `i/o timeout` while building or uploading | Your internet connection dropped. Run `deploy/deploy.sh` again. It keeps what it already downloaded |
 | `Missing or invalid settings` | Correct the named line in `.env.live`, then deploy |
 | `password authentication failed` | The Neon connection string is wrong, or its password was reset. Copy it again |
 | `auth/unauthorized-domain` | Add the address in step 1, part 5 |

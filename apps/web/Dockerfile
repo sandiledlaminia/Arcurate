@@ -7,7 +7,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Packages first: Docker reuses this step until package-lock.json changes.
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+# The cache keeps what was downloaded, so after a dropped connection the next try
+# carries on from there. It stays on your computer and out of the container.
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-audit --no-fund --fetch-retries=5
 
 COPY . .
 
