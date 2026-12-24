@@ -1,8 +1,32 @@
-# Setting up Cloudflare R2
+# Setting up Cloudflare R2 for the live app
 
-R2 stores uploaded files for the hosted app. **You do not need it to work on
-your own computer**, where `npm run db:up` starts a stand-in. Do these steps
-before phase 6 puts the demo online.
+R2 is where the live app keeps uploaded files: profile photos, company logos and
+leave documents.
+
+There is one online app, the live one. There is no separate demo. You teach
+clients with a **training company** inside the live app, so this guide creates
+one bucket and one key.
+
+| Where | Storage | Data |
+| --- | --- | --- |
+| Your computer | A stand-in, started by `npm run db:up` | Made-up |
+| The live app | R2, set up here | Real clients, and your training company |
+
+**Your computer never uses R2.** The app refuses to start if you try, so local
+testing cannot touch a client's files.
+
+## Words used here
+
+- **Bucket:** a named box in R2 that holds files.
+- **Key:** a username and password for the app, not for a person. It has two
+  parts: an *access key ID* and a *secret access key*.
+- **CORS:** a list of web addresses that may talk to the bucket from a browser.
+
+## What you need
+
+- About 20 minutes, a Cloudflare account and your card.
+- The app's web address. If you do not have it yet, do steps 1, 2, 4 and 5 now,
+  and steps 3 and 6 once you do.
 
 ## What it costs
 
@@ -16,36 +40,38 @@ on 24 December 2026.
 | Downloads | 10 million | $0.36 per million |
 | Data sent out | Free | Free |
 
-The free amount only covers **Standard** storage, so keep that choice. Each
-upload in Arcurate counts as two uploads, because the file is copied once it has
-been checked.
+10 GB holds about 2,000 files of the largest size allowed (5 MB). Your training
+company's files count too.
 
-## 1. Turn on R2
+## Step 1: Turn on R2
 
 1. Log in to the [Cloudflare dashboard](https://dash.cloudflare.com).
-2. Open **Storage & databases > R2 > Overview**.
-3. Complete the checkout.
+2. Turn on two-step login for your account, if it is off. This account will
+   protect clients' documents.
+3. Open **Storage & databases > R2 > Overview**.
+4. Complete the checkout with your card.
 
-## 2. Create a private bucket
+## Step 2: Create the bucket
 
-1. Create a bucket called `arcurate-demo`.
-2. Under **Location**, choose **Western Europe**. The demo will run in Frankfurt,
-   and R2 has no location in Africa.
-3. Keep the **Standard** storage class.
-4. Leave public access **off**. Files must only open through Arcurate's links.
+1. Choose **Create bucket** and name it `arcurate-live`.
+2. Under **Location**, choose **Western Europe**. R2 has no location in Africa.
+3. Keep the **Standard** storage class. The free amount only covers Standard.
+4. Leave public access **off**. This matters most: with it on, anyone could open
+   a client's leave documents.
 
-Use a separate bucket and key for the live app later.
+The files will be stored outside Eswatini. Get legal advice about that before you
+add a client's real employees.
 
-## 3. Let the web app reach it
+## Step 3: Allow your web address
 
-In the bucket's **Settings**, find **CORS Policy** and choose **Add CORS
-policy**. On the **JSON** tab, paste this with your own web address. Use no slash
-at the end.
+1. Open the bucket, then **Settings**.
+2. Under **CORS Policy**, choose **Add CORS policy**, then the **JSON** tab.
+3. Paste this, with your own address in the first line:
 
 ```json
 [
   {
-    "AllowedOrigins": ["https://your-demo-address"],
+    "AllowedOrigins": ["https://app.your-domain.com"],
     "AllowedMethods": ["GET", "PUT"],
     "AllowedHeaders": ["Content-Type"],
     "MaxAgeSeconds": 3600
@@ -53,48 +79,82 @@ at the end.
 ]
 ```
 
-You will know the address after phase 6. Until then, use `http://localhost:3000`.
+4. Choose **Save**.
 
-## 4. Delete unfinished uploads
+Write the address exactly as the browser shows it, with `https://` and **no slash
+at the end**. Do not add `http://localhost:3000`, and do not use `*`, which means
+"any website".
 
-In **Settings**, find **Object Lifecycle Rules** and choose **Add rule**:
+## Step 4: Clean up unfinished uploads
 
-- Prefix: `incoming/`
-- Action: delete objects after 1 day
+A new upload waits in a folder called `incoming/` until the app has checked it.
+This rule removes any that were never finished.
 
-**Check the prefix.** Without it, the rule would delete every file. Keep the
-default rule that is already there.
+1. In **Settings**, under **Object Lifecycle Rules**, choose **Add rule**.
+2. Set the prefix to `incoming/`.
+3. Choose to delete objects after **1 day**, then save.
 
-## 5. Create a key
+> **Check the prefix before you save.** If it is empty, the rule deletes every
+> client's files after a day.
 
-1. On the R2 page, under **Account Details**, choose **Manage** next to **API
-   Tokens**.
-2. Create an **Account API token** with **Object Read and Write**, limited to the
-   `arcurate-demo` bucket.
-3. Copy the **Access Key ID** and **Secret Access Key**. The secret is shown only
-   once.
+Keep the default rule that is already there.
 
-Never put the secret in a chat, an email or Git.
+## Step 5: Create the key
 
-## 6. Test it
+1. Go back to the R2 page. Under **Account Details**, choose **Manage** next to
+   **API Tokens**.
+2. Choose **Create Account API token** and name it `arcurate-live-app`.
+3. Under **Permissions**, choose **Object Read and Write**.
+4. Limit it to the `arcurate-live` bucket only.
+5. Create it, then save the **Access Key ID** and **Secret Access Key** in a
+   password manager. The secret is shown only once.
 
-Create `apps/web/.env.r2`. Git ignores this file.
+Never put the secret in a chat, an email, a screenshot or Git. If it ever leaks,
+delete the token on the same page and create a new one.
+
+## Step 6: Test it
+
+1. Create a file called `.env.r2` in `apps/web`. Git ignores it.
 
 ```
 STORAGE_ENDPOINT=https://YOUR_ACCOUNT_ID.r2.cloudflarestorage.com
-STORAGE_BUCKET=arcurate-demo
-STORAGE_ACCESS_KEY_ID=...
-STORAGE_SECRET_ACCESS_KEY=...
+STORAGE_BUCKET=arcurate-live
+STORAGE_ACCESS_KEY_ID=paste the access key ID
+STORAGE_SECRET_ACCESS_KEY=paste the secret access key
 ```
 
-Then, from `apps/web`:
+2. From `apps/web`, run this with the address from step 3:
 
 ```bash
-npm run storage:check -- .env.r2 http://localhost:3000
+npm run storage:check -- .env.r2 https://app.your-domain.com
 ```
 
-The last part is the address you allowed in step 3. The command uploads one tiny
-made-up file, checks the rules and removes it. Every line should say `ok`.
+It uploads one tiny made-up file, checks the rules and removes it. No client file
+is touched. Every line should say `ok`, ending with `Storage is ready.`
 
-Do not copy these values into `.env.local`. The app refuses to use real storage
-when it runs on your computer.
+3. Delete `.env.r2`. Your password manager has the key, and phase 6 shows you
+   where the live app keeps it.
+
+| If you see | Do this |
+| --- | --- |
+| `accepts the right file` fails with 403 | Check both parts of the key, and that it has Object Read and Write |
+| `accepts the right file` fails with 404 | Check the bucket name |
+| `keeps files private` fails | Turn off public access (step 2) |
+| `lets https://... use PUT` fails | Compare the address with step 3, letter by letter. Wait 30 seconds and try again |
+
+## Your training company
+
+The live app needs its own test accounts. The ones on your computer, such as
+`owner@sibane.example.test`, stay there for two reasons:
+
+- Their password is written in the code, so anyone who sees the code could log in.
+- `example.test` addresses cannot receive the email that employees must confirm.
+
+Instead, once the app is live:
+
+1. Sign up as a new company with a clear name, such as "Arcurate Training".
+2. Use email addresses you own, each with its own strong password.
+3. Only use made-up people, photos and documents.
+
+Your training company and your clients cannot see each other's records or files.
+The database keeps every company apart, and the tests check it.

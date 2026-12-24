@@ -34,8 +34,8 @@ Nothing here blocks phase 1. The "needed before" column says when each one does.
 | Q1 | May companies edit tax and provident fund rates? | **Answered 2026-12-24: yes, every company may.** This differs from SAN-65. The preview names any value a company changed | Done |
 | Q2 | May payroll be finalised while the country's rates are still a draft? | **Answered 2026-12-24:** payroll can be finalised once deductions, allowances and working days have been checked, so the page now asks for that. Payslips say "estimate". Live payroll still waits for a verified pack, as SAN-133 requires | Done. Get the rates verified before going live |
 | Q3 | What are the ENPF ceiling for 2027 and the PAYE start date? | **Answered 2026-12-24:** the ceiling is E4,600. The E460 is the total: E230 from the employee and E230 from the employer. The PAYE table starts on 1 July. The year, 2013, comes from the guide's 2013/14 label and needs confirming with ERS | Done |
-| Q4 | Cloud Run needs a Google Cloud billing account, which normally means adding a card. R2 needs a subscription checkout, even for its free tier. Are you happy to do both? | Yes to both, with a $5 budget alert on Google Cloud. An alert warns you but does not stop charges. Local work needs neither. | R2: testing against a real bucket in phase 5. Cloud Run: phase 6 |
-| Q5 | Which Firebase project should the demo use for sign-in? Using `ebox-d9faa` would create demo users in the live project. | Create a second Firebase project on the free Spark plan, for the demo only. | Phase 6 |
+| Q4 | Cloud Run and R2 both need a card. Are you happy to use one? | **Answered 2026-12-24 for R2: yes.** For Google Cloud, set a $5 budget alert. An alert warns you but does not stop charges | Google Cloud: phase 6 |
+| Q5 | Which Firebase project should the demo use for sign-in? | **Answered 2026-12-24: there is no demo.** The only online app is the live one, with a training company in it for teaching clients. Phase 6 therefore prepares the live app, and must settle the Firebase project, backups and where data is kept | Phase 6 |
 | Q6 | Is anything in live Firestore worth keeping, such as real companies, printed NFC tags or activated employees? | Assume no, because there are no clients. IDs will change, so existing NFC tags and activation links would stop working. | Phase 8 |
 | Q7 | SAN-150 says old data is deleted and the Firestore rules deny everything. Your brief says do not delete live data. Which wins? | Your brief. I prepare the "deny everything" rules file and an export guide, and you decide whether to run them. | Phase 8 |
 | Q8 | SAN-149 includes push notifications and offline reading, but neither exists today. Are they part of phase 7? | Treat both as separate features after the switch. | Phase 7 |
@@ -456,7 +456,7 @@ else refreshes on focus and after a save. Polling stops while the tab is hidden.
 | 3 | Eswatini pack, server payroll, payslips | SAN-133, SAN-65, SAN-66 |
 | 4 | Leave, calendar, attendance, timesheets, notifications | SAN-148 |
 | 5 | Files on R2 | SAN-62 |
-| 6 | Dockerfile and written steps for the demo | SAN-146 |
+| 6 | Dockerfile and written steps for the live app (first planned as a demo, see Q5) | SAN-146 |
 | 7 | Mobile app uses the API | SAN-149 |
 | 8 | Remove Firestore code and update the guides | SAN-150 |
 
@@ -507,12 +507,12 @@ Flutter tests were not run.
 | The Auth emulator setting reaches the demo or live | The server would accept forged tokens | Refuse to start if it is set outside local or test |
 | Eswatini rates are wrong or out of date | Wrong pay and tax | Draft pack, estimate labels, and Q2 and Q3 |
 | A mistake in a finalised run cannot be fixed | A wrong payslip stays | Same as today. Reversals and corrections need their own design before real use |
-| Neon free limits: 100 compute hours, 1 GB storage and 5 GB transfer a month | The demo could stop | Neon sleeps after 5 idle minutes. An open tab that polls keeps it awake, so polling stops in hidden tabs |
+| Neon free limits: 100 compute hours, 1 GB storage and 5 GB transfer a month | The live app could stop | Neon sleeps after 5 idle minutes. An open tab that polls keeps it awake, so polling stops in hidden tabs |
 | Cloud Run costs money | A small bill | Frankfurt is in the dearer price tier, but the free allowance is worked out at cheaper rates. Limit instances, sleep at zero, set the alert |
 | Too many database connections | Errors under load | Small pool per container and Neon's pooled address |
 | Someone scripts sign-ups or clock-ins | Fake data, used-up quota | No rate limit exists today either. Must be added before real clients |
 | Salaries and ID numbers in logs | Privacy breach | Log request IDs and error codes, never bodies |
-| Personal data held in Frankfurt | Possible legal limits | Demo uses made-up data only. Get legal advice before real data |
+| Personal data held outside Eswatini | Possible legal limits | The training company uses made-up data only. Get legal advice before adding a client's real employees |
 | The branch drifts from `main` | Painful merge | Merge `main` in at the start of each phase |
 
 ## 12. Choices made without asking
