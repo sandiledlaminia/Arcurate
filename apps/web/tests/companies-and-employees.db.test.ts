@@ -192,6 +192,15 @@ describe("activation", () => {
     });
   });
 
+  it("never links a second login to the same employee", async () => {
+    // HR could otherwise change the email to their own and read the payslips.
+    await call(patchEmployee, HR, { email: "second@new.example.test" }, { id: workerId });
+    const reply = await call(activate, "second|second@new.example.test", { employeeId: workerId });
+    expect(reply.code).toBe("already_activated");
+    expect((await call(getMe, EMPLOYEE)).status).toBe(200); // the first login still works
+    await call(patchEmployee, HR, { email: EMPLOYEE.split("|")[1] }, { id: workerId });
+  });
+
   it("refuses to turn an owner into an employee", async () => {
     expect((await call(activate, OWNER, { employeeId: workerId })).code).toBe("already_linked");
   });

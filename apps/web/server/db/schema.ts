@@ -104,6 +104,7 @@ export const memberships = pgTable("memberships", {
   check("memberships_role_check", sql`${t.role} in ('owner', 'payroll', 'hr', 'employee')`),
   // Employees are always linked to an employee record. Other roles never are.
   check("memberships_employee_check", sql`(${t.role} = 'employee') = (${t.employeeId} is not null)`),
+  uniqueIndex("memberships_employee_key").on(t.employeeId), // one login for each employee
   index("memberships_company_idx").on(t.companyId, t.employeeId),
   foreignKey({
     name: "memberships_employee_fk",

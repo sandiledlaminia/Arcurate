@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Problem } from "../../domain/errors";
+import { brokeUniqueRule } from "../db/errors";
 import { companies, employees, memberships } from "../db/schema";
 import { enterCompany, type Transaction } from "../db/transaction";
 import type { VerifiedUser } from "./verify-token";
@@ -61,8 +62,21 @@ export async function activateEmployee(tx: Transaction, user: VerifiedUser, empl
   }
 
   await enterCompany(tx, employee.companyId);
-  await tx.insert(memberships).values({
-    firebaseUid: user.uid, companyId: employee.companyId, email: user.email, role: "employee", employeeId,
-  });
+  try {
+    await tx.insert(memberships).values({
+      firebaseUid: user.uid, companyId: employee.companyId, email: user.email, role: "employee", employeeId,
+    });
+  } catch (error) {
+    // Otherwise, changing the work email would let a second person in to read
+    // this employee's payslips.
+    if (brokeUniqueRule(error, "memberships_employee_key")) {
+      throw new Problem(
+        "conflict",
+        "already_activated",
+        "This employee already has a portal login. Log in with the email you first activated with."
+      );
+    }
+    throw error;
+  }
   return { companyId: employee.companyId, employeeId };
 }

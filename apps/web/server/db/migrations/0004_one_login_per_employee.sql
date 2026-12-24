@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "memberships_employee_key" ON "memberships" USING btree ("employee_id");
