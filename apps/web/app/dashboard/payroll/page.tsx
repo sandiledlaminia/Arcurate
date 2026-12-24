@@ -185,6 +185,12 @@ export default function PayrollPage() {
       {preview && !alreadyRun && preview.problem && rows.length > 0 && (
         <p role="status" className="mb-4 text-sm text-danger">{preview.problem}</p>
       )}
+      {preview && preview.partMonth.length > 0 && (
+        <p role="status" className="mb-4 border border-line p-3 text-sm">
+          Started or left during {period}: {preview.partMonth.join(", ")}. The figures show a
+          full month&apos;s pay. Add a deduction for the days they did not work.
+        </p>
+      )}
       {preview && !alreadyRun && !preview.problem && (
         <label className="mb-4 flex items-start gap-3 text-sm">
           <input

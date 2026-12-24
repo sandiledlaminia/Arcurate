@@ -10,6 +10,7 @@ import { findPayrollPack } from "@/domain/countries/packs";
 import { useApiQuery, useMe, useRefreshApiData, useSetApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import JobAndSalary from "@/components/JobAndSalary";
 import ScreenLoading from "@/components/ScreenLoading";
 
 function describeKind(item: PayItem) {
@@ -110,6 +111,8 @@ function EmployeeDetail() {
           </p>
         </div>
       </div>
+
+      <JobAndSalary employee={employee} />
 
       <h2 className="mb-3 text-lg font-semibold">Allowances and deductions</h2>
       <p className="mb-4 text-sm text-gray-600">

@@ -52,9 +52,11 @@ export default function TeamPage() {
   function invite(event: React.FormEvent) {
     event.preventDefault();
     void run(async () => {
-      const invitation = await api<TeamInvitation>("/team/invitations", "POST", { email, role });
+      const invitation = await api<TeamInvitation & { emailed: boolean }>("/team/invitations", "POST", { email, role });
       setEmail("");
-      return `Invitation created. Copy the link below and send it to ${invitation.email}.`;
+      return invitation.emailed
+        ? `Invitation sent to ${invitation.email}. If it does not arrive, copy the link below and send it yourself.`
+        : `The invitation is ready, but it could not be emailed. Copy the link below and send it to ${invitation.email}.`;
     }, "Could not create the invitation.");
   }
 
@@ -121,7 +123,7 @@ export default function TeamPage() {
                 <option value="payroll">Payroll</option>
               </select>
             </Field>
-            <button className={`${buttonPrimary} sm:mt-6`} disabled={busy}>Create invitation</button>
+            <button className={`${buttonPrimary} sm:mt-6`} disabled={busy}>Send invitation</button>
           </form>
           <p className="mt-3 text-sm text-muted">{roleHelp[role]}</p>
         </Card>
@@ -166,7 +168,7 @@ export default function TeamPage() {
         <Card>
           <h2 className="mb-1 text-lg font-semibold">Waiting to join</h2>
           <p className="mb-2 text-sm text-muted">
-            Arcurate does not send emails yet, so send each person their link yourself. Links last {INVITATION_DAYS} days.
+            Links last {INVITATION_DAYS} days. To send the email again, invite the same person again.
           </p>
           <ul className="divide-y divide-line">
             {team.invitations.map((invitation) => (

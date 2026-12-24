@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
+import LeavingControls from "@/components/LeavingControls";
 
 import type { Employee } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
@@ -182,18 +183,33 @@ export default function EmployeesPage() {
     }
   }
 
-  async function handleToggleStatus(emp: Employee) {
+  // Returns whether it was saved, so the form knows when to close.
+  async function handleLeaving(employee: Employee, change: { status?: "active" | "inactive"; leavingDate?: string | null }) {
     setError("");
     setStatusSaving(true);
     try {
-      await api(`/employees/${emp.id}`, "PATCH", {
-        status: emp.status === "active" ? "inactive" : "active",
-      });
+      await api(`/employees/${employee.id}`, "PATCH", change);
       await refreshApiData("/employees");
+      return true;
     } catch (err) {
-      setError(errorMessage(err, "Could not update employee status."));
+      setError(errorMessage(err, "Could not update the employee."));
+      return false;
     } finally {
       setStatusSaving(false);
+    }
+  }
+
+  async function handleEmailActivation(employee: Employee) {
+    setError("");
+    setAccessMessage("");
+    setEmailSaving(true);
+    try {
+      const { sentTo } = await api<{ sentTo: string }>(`/employees/${employee.id}/activation-email`, "POST");
+      setAccessMessage(`Activation link sent to ${sentTo}.`);
+    } catch (err) {
+      setError(errorMessage(err, "Could not send the activation link."));
+    } finally {
+      setEmailSaving(false);
     }
   }
 
@@ -497,6 +513,20 @@ export default function EmployeesPage() {
                     <button
                       type="button"
                       className={`${buttonSecondary} mt-2 w-full`}
+                      onClick={() => handleEmailActivation(selected)}
+                      disabled={
+                        emailSaving ||
+                        selectedEmail.trim().toLowerCase() !==
+                          selected.email.toLowerCase()
+                      }
+                    >
+                      Email portal activation link
+                    </button>
+                  )}
+                  {selected.email && selected.status === "active" && (
+                    <button
+                      type="button"
+                      className={`${buttonSecondary} mt-2 w-full`}
                       onClick={() => handleCopyActivationLink(selected)}
                       disabled={
                         emailSaving ||
@@ -517,15 +547,14 @@ export default function EmployeesPage() {
                     href={`/dashboard/employees/${selected.id}`}
                     className={buttonPrimary}
                   >
-                    Manage pay items
+                    Manage salary and pay items
                   </Link>
-                  <button
-                    onClick={() => handleToggleStatus(selected)}
-                    disabled={statusSaving}
-                    className={buttonSecondary}
-                  >
-                    {selected.status === "active" ? "Deactivate" : "Activate"}
-                  </button>
+                  <LeavingControls
+                    key={`${selected.id} ${selected.leavingDate}`}
+                    employee={selected}
+                    saving={statusSaving}
+                    onSave={(change) => handleLeaving(selected, change)}
+                  />
                 </div>
               </>
             ) : (
