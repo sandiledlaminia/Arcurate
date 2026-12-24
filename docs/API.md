@@ -99,7 +99,8 @@ These routes are for signed-in people with no company yet.
 | `POST /activation` | `{ "employeeId" }` | `{ "companyId", "employeeId" }`. Needs a verified email that matches an active employee |
 | `POST /invitation` | `{ "invitationId" }` | `{ "companyId" }`. Needs a verified email that matches an open invitation |
 
-All are safe to repeat. Errors: 409 `already_linked`, 403 `activation_refused`,
+All are safe to repeat. Errors: 409 `already_linked`, 409 `already_activated` (the
+employee already has a login), 403 `activation_refused`,
 403 `invitation_refused`.
 
 ### Company
@@ -182,6 +183,10 @@ For the owner and payroll. A period is a month, such as `2027-01`.
 
 - The server calculates every figure. `fingerprint` comes from the preview and
   proves which figures the person checked.
+- For a finished month, the preview returns the figures that were saved, with
+  `finalized: true`.
+- People who start after the month are left out. A month that has not started yet
+  can only be previewed.
 - In the preview, `problem` says why the month cannot be finalised, or is `null`.
   `changedRates` lists values the company set itself.
 - Finalising twice is safe. The second call saves nothing and returns
@@ -234,7 +239,7 @@ A day is a calendar day in the company's time zone. Times are in UTC.
 | `POST /attendance/tags/{id}/revoke` | Owner, HR | | The tag, with `"active": false` |
 | `GET /attendance/records` | Owner, HR | | `{ "records": [...] }`, the latest 100 |
 | `POST /attendance/records/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"rejected"` | `{ "id", "reviewStatus" }` |
-| `GET /attendance/summary/{day}` | Owner, HR | | `{ "missing", "rows": [...] }` |
+| `GET /attendance/summary/{day}` | Owner, HR | | `{ "missing", "holidaysUnknown", "rows": [...] }` |
 
 - **A button** sends `{ "requestId", "action" }`, where `action` is `check-in` or
   `check-out`.
@@ -246,8 +251,10 @@ A day is a calendar day in the company's time zone. Times are in UTC.
   The server then repeats its first answer and never counts the tap twice.
 - In the summary, `missing` is `schedule` or `country` when a setting must be
   filled in first. Otherwise it is `null`.
+- `holidaysUnknown` is `true` when the public holiday website did not answer. Nobody
+  is marked absent or late then.
 - Errors: 403 `tag_not_allowed`, 409 `clock_refused`, 409 `request_id_used`,
-  409 `already_reviewed`, 400 `invalid_day`, 503 `holidays_unavailable`.
+  409 `already_reviewed`, 400 `invalid_day`.
 
 ### Files
 

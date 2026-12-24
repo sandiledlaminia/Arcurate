@@ -156,7 +156,7 @@ There are therefore two connection strings: `DATABASE_URL` for the app and
 | Table | Main columns | Notes |
 | --- | --- | --- |
 | `companies` | `id`, `name`, `owner_uid`, `status` (`setup`, `active`), `country_code`, `currency`, `time_zone`, `language`, `contact_email`, `contact_phone`, `address`, `logo_file_id`, `is_training`, `created_at` | Only a script run by you can set `is_training`. Sign-up asks only for a name, and the country comes at set-up. A check requires country, currency, time zone and language once `status` is `active`. |
-| `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `status` (`active`, `removed`), `changed_by`, `changed_at`, `created_at` | A trigger only allows changes to payroll and HR members, and never to owner. `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is required for `employee` and empty for other roles. |
+| `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `status` (`active`, `removed`), `changed_by`, `changed_at`, `created_at` | A trigger only allows changes to payroll and HR members, and never to owner. `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is unique, so an employee has one login. `employee_id` is required for `employee` and empty for other roles. |
 | `team_invitations` | `id`, `company_id`, `email`, `role` (`payroll`, `hr`), `status` (`pending`, `accepted`, `cancelled`), `invited_by`, `expires_at`, `accepted_by`, `accepted_at`, `created_at` | One open invitation per email in each company. |
 | `employees` | `id`, `company_id`, `full_name`, `email`, `id_number`, `start_date`, `status` (`active`, `inactive`), `date_of_birth`, `tax_number`, `paypoint`, `grade`, `cost_centre`, `photo_file_id`, `created_at` | Email is unique within a company, ignoring case. The five fields from `date_of_birth` to `cost_centre` are read by payroll today, but no form sets them. |
 | `employment_terms` | `company_id`, `employee_id`, `valid_from`, `job_title`, `basic_salary_minor`, `currency`, `created_by` | Job and pay history. A new row is added instead of overwriting. Unique per employee and `valid_from`. |
@@ -452,6 +452,12 @@ Screens keep their look and wording except for the following.
 | Door tag links made by the old app do not work | Companies and tags have new IDs. Write the new link to each tag |
 | The owner has a new Team page, and invited people have a Join page | You asked for this before phase 6 |
 | A training company shows a yellow banner on every page | So nobody enters real people |
+| People who start after a month are left out of its payroll | They were paid a full month before starting |
+| A month that has not started yet cannot be finalised | One wrong choice would lock it for good |
+| A finished month shows its saved figures | It showed new figures that did not match the payslips |
+| The menu hides pages a role may not open | Payroll and HR users saw error messages |
+| An employee can have one portal login | A second one could read the same payslips |
+| The attendance summary still works when the holiday website is down | It hid the clock times too. Nobody is marked absent or late until holidays are known |
 | Signing up again after a dropped connection finishes the job | Before, it failed with "email already in use" and left an account with no company |
 
 **Polling plan:** leave requests and notifications every 60 seconds. Everything
@@ -561,12 +567,16 @@ Rule 10 says to fix these separately.
    new API avoids this, because the logo has its own route.
 2. **HR and payroll users could not be added.** Fixed on 2026-12-24 with the
    [Team page](phases/phase-5b-team-and-training.md).
-3. **Payroll users see an error on calendar pages**, because they may not read
-   leave requests.
-4. **Payroll includes people who had not started yet**, if you run an earlier
-   month.
+3. **Payroll users saw an error on calendar pages.** Fixed in the
+   [review before phase 6](phases/phase-5c-review.md).
+4. **Payroll included people who had not started yet.** Fixed in the same review.
 5. **There is no "Forgot password" link.** Add one before the first client, or
    you will have to reset passwords by hand.
+6. **People who leave get no last payslip** if they are deactivated before payroll is
+   finalised. Arcurate does not store a leaving date. Until it does, finalise their
+   last month first, then deactivate them.
+7. **A salary or job title cannot be changed** after an employee is added. The
+   database already keeps a history for this, but no screen uses it.
 
 ## 14. Glossary
 
