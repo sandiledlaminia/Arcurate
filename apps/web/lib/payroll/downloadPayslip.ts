@@ -83,6 +83,17 @@ function formatOptionalDate(value?: string | null) {
     : value;
 }
 
+const LOGO_BOX = { width: 24, height: 5 }; // millimetres on the page
+const LOGO_PIXELS = { width: 960, height: 200 }; // sharp in print, and small to store
+
+type Size = { width: number; height: number };
+
+// The largest size that fits in the box without stretching the picture.
+export function fitInside(picture: Size, box: Size): Size {
+  const scale = Math.min(box.width / picture.width, box.height / picture.height);
+  return { width: picture.width * scale, height: picture.height * scale };
+}
+
 // The PDF library is large, so it only loads when someone makes a PDF.
 export async function createPayslipPdf(
   companyName: string,
@@ -160,8 +171,8 @@ export async function createPayslipPdf(
   });
   if (logoDataUrl) {
     try {
-      const format = logoDataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
-      pdf.addImage(logoDataUrl, format, margin + 3, y + 6, 12, 4);
+      const size = fitInside(pdf.getImageProperties(logoDataUrl), LOGO_BOX);
+      pdf.addImage(logoDataUrl, "PNG", margin + 3, y + 6, size.width, size.height, undefined, "FAST"); // FAST compresses it
     } catch {
       // A missing or unsupported image should not prevent the payslip PDF.
     }
@@ -323,13 +334,22 @@ async function fetchLogoDataUrl(url: string): Promise<string | undefined> {
     // permission for scripts to read it, so ask for a new one.
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) return undefined;
-    const blob = await response.blob();
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
+    // A PDF stores every pixel, so a large logo made a file of many megabytes.
+    // Redrawing it small also turns WebP, which PDFs cannot hold, into PNG.
+    const picture = await createImageBitmap(await response.blob());
+    const fitted = fitInside(picture, LOGO_PIXELS);
+    const size = fitted.width < picture.width ? fitted : picture; // never enlarge
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(size.width));
+    canvas.height = Math.max(1, Math.round(size.height));
+    const context = canvas.getContext("2d");
+    if (!context) return undefined;
+    context.fillStyle = "#fff"; // the colour of the page, behind a see-through logo
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+    return canvas.toDataURL("image/png");
   } catch {
     return undefined;
   }

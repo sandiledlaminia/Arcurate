@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateYearToDateTotals,
   createPayslipPdf,
+  fitInside,
 } from "./downloadPayslip";
 
 describe("createPayslipPdf", () => {
@@ -69,6 +70,12 @@ describe("createPayslipPdf", () => {
     expect(pdf.output()).toContain("TRAINING ONLY - made-up data, not a real payslip");
     expect(pdf.output()).not.toContain("PAYROLL ESTIMATE");
   });
+});
+
+it("fits a logo in its box without stretching it", () => {
+  const box = { width: 24, height: 5 };
+  expect(fitInside({ width: 4000, height: 2000 }, box)).toEqual({ width: 10, height: 5 });
+  expect(fitInside({ width: 4800, height: 100 }, box)).toEqual({ width: 24, height: 0.5 });
 });
 
 describe("calculateYearToDateTotals", () => {
