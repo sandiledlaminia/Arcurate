@@ -5,7 +5,8 @@
 . "$(dirname "$0")/common.sh"
 
 echo "Turning on the Google services we need. This can take a minute..."
-google services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
+google services enable run.googleapis.com artifactregistry.googleapis.com \
+  secretmanager.googleapis.com iam.googleapis.com
 
 echo "Making a private place for the app's containers..."
 google artifacts repositories describe arcurate --location="$REGION" >/dev/null 2>&1 ||
