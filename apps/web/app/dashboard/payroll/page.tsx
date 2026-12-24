@@ -81,7 +81,7 @@ export default function PayrollPage() {
       {pack && (
         <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
           {pack.text.payrollWarning}{" "}
-          <Link href="/dashboard/settings" className="underline">
+          <Link href="/dashboard/settings?tab=payroll" className="underline">
             Review payroll assumptions
           </Link>
         </div>

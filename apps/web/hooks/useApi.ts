@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/components/Providers";
 import type { Me } from "@/domain/companies/me";
@@ -50,52 +50,48 @@ export function useRefreshApiData() {
   );
 }
 
-// A settings form: loads a value, holds the user's edits, and saves them.
+// One group of settings: loads it, holds the user's edits, and saves them.
 // Edits are kept apart from the loaded value, so a refresh in the background
 // never overwrites what someone is typing.
-// It saves with PUT unless "send" says otherwise.
-export function useSettingsForm<T>(
-  path: string,
-  options: { saved: string; loadFailed: string; saveFailed: string; send?: (value: T) => Promise<T> }
+//
+// T is what the API gives. D is what the screen edits, when that is different
+// (such as typed text for a number): "toDraft" turns one into the other.
+// It saves with PUT unless "send" says otherwise. Pass null as the path when
+// this person may not see the settings.
+export function useSettingsForm<T, D = T>(
+  path: string | null,
+  options: { loadFailed: string; toDraft?: (value: T) => D; send?: (draft: D) => Promise<T> }
 ) {
   const query = useApiQuery<T>(path);
   const setApiData = useSetApiData();
-  const [draft, setDraft] = useState<T | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [draft, setDraft] = useState<D | null>(null);
 
-  function edit(value: T) {
-    setDraft(value);
-    setMessage("");
-  }
-
-  async function save(event: FormEvent, value: T) {
-    event.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError("");
-    setMessage("");
-    try {
-      setApiData(path, await (options.send ? options.send(value) : api<T>(path, "PUT", value)));
-      setDraft(null);
-      setMessage(options.saved);
-    } catch (err) {
-      setError(errorMessage(err, options.saveFailed));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const loaded: D | undefined =
+    query.data === undefined ? undefined : options.toDraft ? options.toDraft(query.data) : (query.data as unknown as D);
 
   return {
-    value: draft ?? query.data,
-    loading: query.isPending,
+    value: draft ?? loaded,
     // Once loaded, a failed background refresh must not hide the form.
     loadError: query.data === undefined && query.error ? errorMessage(query.error, options.loadFailed) : "",
-    edit,
-    save,
-    saving,
-    error,
-    message,
+    // Typing a value and then typing the old one back is not a change.
+    dirty: draft !== null && JSON.stringify(draft) !== JSON.stringify(loaded),
+    edit: (value: D) => setDraft(value),
+    discard: () => setDraft(null),
+    // Throws when saving fails, and keeps the edits so they can be corrected.
+    async save() {
+      if (path === null || draft === null) return;
+      const saved = options.send ? await options.send(draft) : await api<T>(path, "PUT", draft);
+      setApiData(path, saved);
+      setDraft(null);
+    },
   };
 }
+
+export type SettingsForm<D> = {
+  value: D | undefined;
+  loadError: string;
+  dirty: boolean;
+  edit: (value: D) => void;
+  discard: () => void;
+  save: () => Promise<void>;
+};
