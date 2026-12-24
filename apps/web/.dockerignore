@@ -1,0 +1,25 @@
+# Files that must never go into the container, or are not needed there.
+# Secrets come first: the app gets them from Google when it starts.
+.env*
+deploy
+*.pem
+.git
+.github
+.next
+node_modules
+coverage
+docker
+docker-compose.yml
+Dockerfile
+.dockerignore
+tests
+**/*.test.ts
+**/*.test.tsx
+*.md
+*.log
+*.tsbuildinfo
+*.code-workspace
+.firebaserc
+firebase.json
+firestore.*
+storage.rules

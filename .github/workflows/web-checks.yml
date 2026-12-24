@@ -32,6 +32,13 @@ jobs:
             run: JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npm run test:emulators
           - name: Build
             run: cp .env.example .env.local && npm run build
+          # Builds the container with made-up settings. Nothing is uploaded.
+          - name: Container
+            run: >-
+              docker build -t arcurate-web:check
+              --build-arg NEXT_PUBLIC_APP_ENV=live
+              --build-arg NEXT_PUBLIC_FIREBASE_API_KEY=made-up
+              --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID=made-up .
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
