@@ -32,6 +32,7 @@ type CalendarAgendaSidebarProps = {
   loading: boolean;
   eventsError: string;
   leaveError: string;
+  showLeave?: boolean; // false when this person may not see leave
   preferencesError: string;
   selectedDate?: string;
   onSelectDate?: (date: string) => void;
@@ -103,6 +104,7 @@ export default function CalendarAgendaSidebar({
   loading,
   eventsError,
   leaveError,
+  showLeave = true,
   preferencesError,
   selectedDate: selectedDateProp,
   onSelectDate,
@@ -318,25 +320,27 @@ export default function CalendarAgendaSidebar({
         </div>
         {monthStats && (
           <div className="mt-4 space-y-3">
-            <div className="flex items-center justify-between border-l-2 border-l-blue-600 bg-page px-3 py-2">
-              <div>
-                <p className="text-sm font-medium">
-                  {scope === "employee" ? "My leave days" : "Employee leave days"}
-                </p>
-                <p className="text-xs text-muted">
-                  {monthStats.leaveDays.approved} approved ·{" "}
-                  {monthStats.leaveDays.pending} pending
-                </p>
-                <p className="text-xs text-muted">
-                  {calendarPreferences.includeWeekendsInLeaveDayCount
-                    ? "Calendar days"
-                    : "Weekdays only"}
-                </p>
+            {showLeave && (
+              <div className="flex items-center justify-between border-l-2 border-l-blue-600 bg-page px-3 py-2">
+                <div>
+                  <p className="text-sm font-medium">
+                    {scope === "employee" ? "My leave days" : "Employee leave days"}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {monthStats.leaveDays.approved} approved ·{" "}
+                    {monthStats.leaveDays.pending} pending
+                  </p>
+                  <p className="text-xs text-muted">
+                    {calendarPreferences.includeWeekendsInLeaveDayCount
+                      ? "Calendar days"
+                      : "Weekdays only"}
+                  </p>
+                </div>
+                <span className="text-xl font-semibold">
+                  {monthStats.leaveDays.total}
+                </span>
               </div>
-              <span className="text-xl font-semibold">
-                {monthStats.leaveDays.total}
-              </span>
-            </div>
+            )}
             <div className="space-y-2">
               {[
                 {

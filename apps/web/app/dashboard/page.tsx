@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Clock, UserCheck, UserX, Users } from "lucide-react";
 import type { Employee } from "@/domain/employees/employee";
-import { useApiQuery } from "@/hooks/useApi";
+import { can } from "@/domain/permissions/permissions";
+import { useApiQuery, useMe } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
 import { Card, StatCard, buttonPrimary, buttonSecondary } from "@/components/ui";
 import CalendarAgendaSidebar from "@/components/CalendarAgendaSidebar";
@@ -11,6 +12,8 @@ import { useCalendarAgenda } from "@/hooks/useCalendarAgenda";
 
 export default function DashboardPage() {
   const { data, error: loadError } = useApiQuery<{ employees: Employee[] }>("/employees");
+  const role = useMe().data?.role;
+  const canRunPayroll = role !== undefined && can(role, "payroll.preview");
   const agenda = useCalendarAgenda("company");
   const error = loadError ? errorMessage(loadError, "Could not load dashboard data.") : "";
   const total = data ? data.employees.length : null;
@@ -67,9 +70,11 @@ export default function DashboardPage() {
                 <Link href="/dashboard/employees" className={buttonPrimary}>
                   Manage employees
                 </Link>
-                <Link href="/dashboard/payroll" className={buttonSecondary}>
-                  Run payroll
-                </Link>
+                {canRunPayroll && (
+                  <Link href="/dashboard/payroll" className={buttonSecondary}>
+                    Run payroll
+                  </Link>
+                )}
               </div>
             </Card>
           </div>
@@ -79,7 +84,7 @@ export default function DashboardPage() {
           <section className="mb-8">
             <p className="mb-2 text-sm text-muted">Your schedule</p>
             <h2 className="text-3xl font-semibold">Current Agenda</h2>
-            <p className="mt-2 text-muted">Company leave and events.</p>
+            <p className="mt-2 text-muted">{agenda.showLeave ? "Company leave and events." : "Company events."}</p>
           </section>
           <CalendarAgendaSidebar
             scope="admin"
@@ -89,6 +94,7 @@ export default function DashboardPage() {
             loading={agenda.loading}
             eventsError={agenda.eventsError}
             leaveError={agenda.leaveError}
+            showLeave={agenda.showLeave}
             preferencesError={agenda.preferencesError}
           />
         </div>

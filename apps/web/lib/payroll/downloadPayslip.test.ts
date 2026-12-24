@@ -5,8 +5,8 @@ import {
 } from "./downloadPayslip";
 
 describe("createPayslipPdf", () => {
-  it("creates a valid PDF for a payslip", () => {
-    const pdf = createPayslipPdf("Arcurate Ltd", "2026-03", {
+  it("creates a valid PDF for a payslip", async () => {
+    const pdf = await createPayslipPdf("Arcurate Ltd", "2026-03", {
       fullName: "Asha Mkhonta",
       currency: "SZL",
       jobTitle: "Accountant",
@@ -45,8 +45,8 @@ describe("createPayslipPdf", () => {
     );
   });
 
-  it("marks estimated payroll PDFs", () => {
-    const pdf = createPayslipPdf("Acme", "2026-11", {
+  it("marks estimated payroll PDFs", async () => {
+    const pdf = await createPayslipPdf("Acme", "2026-11", {
       fullName: "Employee",
       currency: "SZL",
       jobTitle: "Staff",
@@ -58,6 +58,16 @@ describe("createPayslipPdf", () => {
       ratesLabel: "ESTIMATE-PAYROLL",
     });
     expect(pdf.output()).toContain("PAYROLL ESTIMATE - verify before real pay");
+  });
+
+  it("marks training PDFs as training only", async () => {
+    const pdf = await createPayslipPdf("Acme", "2026-11", {
+      fullName: "Employee", currency: "SZL", jobTitle: "Staff", grossMinor: 100, payeMinor: 0,
+      employeeContributionMinor: 0, employerContributionMinor: 0, netMinor: 100,
+      ratesLabel: "TRAINING-ESTIMATE-PAYROLL",
+    });
+    expect(pdf.output()).toContain("TRAINING ONLY - made-up data, not a real payslip");
+    expect(pdf.output()).not.toContain("PAYROLL ESTIMATE");
   });
 });
 

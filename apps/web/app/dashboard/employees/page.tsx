@@ -88,6 +88,19 @@ export default function EmployeesPage() {
     setPhotoPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
 
+  function clearForm() {
+    setSavedEmployee(null);
+    setPhotoFile(null);
+    setPhotoPreviewUrl(null);
+    if (photoInputRef.current) photoInputRef.current.value = "";
+    setFullName("");
+    setEmail("");
+    setIdNumber("");
+    setJobTitle("");
+    setStartDate("");
+    setSalary("");
+  }
+
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!currency) return;
@@ -100,9 +113,8 @@ export default function EmployeesPage() {
     }
 
     setSaving(true);
-    // Work emails are unique, so the same email means the same person.
-    const isRetry = savedEmployee?.email?.toLowerCase() === email.trim().toLowerCase();
-    let employee = isRetry ? savedEmployee : null;
+    // The other fields are locked once the employee is saved.
+    let employee = savedEmployee;
     try {
       employee ??= await api<Employee>("/employees", "POST", {
         fullName,
@@ -115,22 +127,13 @@ export default function EmployeesPage() {
       setSavedEmployee(employee);
       // A photo needs an employee to belong to, so it comes second.
       if (photoFile) await uploadFile("profile_photo", photoFile, employee.id);
-      setSavedEmployee(null);
-      setPhotoFile(null);
-      setPhotoPreviewUrl(null);
-      if (photoInputRef.current) photoInputRef.current.value = "";
-      setFullName("");
-      setEmail("");
-      setIdNumber("");
-      setJobTitle("");
-      setStartDate("");
-      setSalary("");
+      clearForm();
       setShowForm(false);
       setSelectedId(employee.id);
     } catch (err) {
       const reason = errorMessage(err, "Could not add employee.");
       setError(employee
-        ? `The employee was saved, but the photo was not. ${reason} Save again to retry the photo, or remove it first to finish without it.`
+        ? `The employee was saved, but the photo was not. ${reason} Save again to retry the photo, or close the form to finish without it.`
         : reason);
     } finally {
       await refreshApiData("/employees");
@@ -215,7 +218,15 @@ export default function EmployeesPage() {
           <p className="text-sm text-muted">{employees.length} in total</p>
         </div>
         <button
-          onClick={() => setShowForm((open) => !open)}
+          disabled={saving}
+          onClick={() => {
+            // The employee is already saved, so closing means "no photo".
+            if (showForm && savedEmployee) {
+              clearForm();
+              setError("");
+            }
+            setShowForm(!showForm);
+          }}
           className={buttonPrimary}
         >
           <Plus size={18} />
@@ -235,6 +246,7 @@ export default function EmployeesPage() {
                 placeholder="e.g. Thandi Dlamini"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>
@@ -245,6 +257,7 @@ export default function EmployeesPage() {
                 placeholder="name@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>
@@ -254,6 +267,7 @@ export default function EmployeesPage() {
                 placeholder="National ID number"
                 value={idNumber}
                 onChange={(e) => setIdNumber(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>
@@ -263,6 +277,7 @@ export default function EmployeesPage() {
                 placeholder="e.g. Accountant"
                 value={jobTitle}
                 onChange={(e) => setJobTitle(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>
@@ -272,6 +287,7 @@ export default function EmployeesPage() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>
@@ -316,6 +332,7 @@ export default function EmployeesPage() {
                 placeholder="0.00"
                 value={salary}
                 onChange={(e) => setSalary(e.target.value)}
+                disabled={savedEmployee !== null}
                 required
               />
             </Field>

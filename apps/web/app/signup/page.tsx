@@ -3,11 +3,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { FirebaseError } from "firebase/app";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import AuthBackground from "@/components/AuthBackground";
+
+async function createOrOpenLogin(email: string, password: string) {
+  try {
+    await createUserWithEmailAndPassword(auth, email, password);
+  } catch (error) {
+    if (!(error instanceof FirebaseError) || error.code !== "auth/email-already-in-use") throw error;
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch {
+      throw new Error("This email already has a login. Use its password here, or select Log in.");
+    }
+  }
+}
 
 export default function SignupPage() {
   const router = useRouter();
@@ -25,7 +39,7 @@ export default function SignupPage() {
       // If an earlier try created the sign-in but not the company, carry on
       // from there instead of failing with "email already in use".
       if (auth.currentUser?.email !== email.trim().toLowerCase()) {
-        await createUserWithEmailAndPassword(auth, email, password);
+        await createOrOpenLogin(email.trim(), password);
       }
       await api("/companies", "POST", { name: companyName });
       router.replace("/setup");

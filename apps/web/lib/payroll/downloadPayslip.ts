@@ -1,4 +1,3 @@
-import { jsPDF } from "jspdf";
 import { formatMoney as formatCurrency } from "@/domain/money/money";
 
 type PayslipLine = {
@@ -84,12 +83,14 @@ function formatOptionalDate(value?: string | null) {
     : value;
 }
 
-export function createPayslipPdf(
+// The PDF library is large, so it only loads when someone makes a PDF.
+export async function createPayslipPdf(
   companyName: string,
   period: string,
   payslip: PayslipPdfData,
   logoDataUrl?: string
 ) {
+  const { jsPDF } = await import("jspdf");
   const formatMoney = (minor: number) => formatCurrency(minor, payslip.currency);
   const pdf = new jsPDF({ orientation: "landscape" });
   const pageWidth = pdf.internal.pageSize.getWidth();
@@ -318,7 +319,9 @@ export function createPayslipPdf(
 
 async function fetchLogoDataUrl(url: string): Promise<string | undefined> {
   try {
-    const response = await fetch(url);
+    // The page already showed this logo. A stored copy from an <img> has no
+    // permission for scripts to read it, so ask for a new one.
+    const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) return undefined;
     const blob = await response.blob();
     return await new Promise<string>((resolve, reject) => {
@@ -339,7 +342,7 @@ export async function downloadPayslipPdf(
   logoUrl?: string
 ) {
   const logoDataUrl = logoUrl ? await fetchLogoDataUrl(logoUrl) : undefined;
-  const pdf = createPayslipPdf(companyName, period, payslip, logoDataUrl);
+  const pdf = await createPayslipPdf(companyName, period, payslip, logoDataUrl);
   const safeName = payslip.fullName.replace(/[^\w.-]+/g, "_");
   pdf.save(`payslip_${period}_${safeName}.pdf`);
 }

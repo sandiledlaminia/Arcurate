@@ -24,7 +24,7 @@ import { can, type Permission, type Role } from "@/domain/permissions/permission
 import { ApiError, errorMessage } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
-import { Avatar } from "@/components/ui";
+import { Avatar, buttonSecondary } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
 import TrainingBanner from "@/components/TrainingBanner";
 import ScreenLoading from "@/components/ScreenLoading";
@@ -51,8 +51,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "People",
     items: [
       { href: "/dashboard/employees", label: "Users", icon: Users },
-      { href: "/dashboard/leave", label: "Leave & Day Offs", icon: Clock },
-      { href: "/dashboard/attendance", label: "Attendance", icon: Clock },
+      { href: "/dashboard/leave", label: "Leave & Day Offs", icon: Clock, permission: "leave.read" },
+      { href: "/dashboard/attendance", label: "Attendance", icon: Clock, permission: "attendance.read" },
       { href: "/dashboard/recruitment", label: "Recruitment", icon: Briefcase },
       { href: "/dashboard/performance", label: "Performance", icon: ChartColumn },
     ],
@@ -61,7 +61,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Operations",
     items: [
       { href: "/dashboard/documents", label: "Documents", icon: FileText },
-      { href: "/dashboard/payroll", label: "Payroll", icon: Wallet },
+      { href: "/dashboard/payroll", label: "Payroll", icon: Wallet, permission: "payroll.preview" },
     ],
   },
   {
@@ -206,7 +206,8 @@ export default function DashboardLayout({
     if (redirect === null && me.error) {
       return (
         <main className="p-8">
-          <p role="alert" className="text-danger">{errorMessage(me.error, "Could not load the company dashboard.")}</p>
+          <p role="alert" className="mb-4 text-danger">{errorMessage(me.error, "Could not load the company dashboard.")}</p>
+          <button type="button" className={buttonSecondary} onClick={handleLogout}>Log out</button>
         </main>
       );
     }
