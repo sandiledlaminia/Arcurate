@@ -126,10 +126,10 @@ export async function saveLeaveTypes(tx: Transaction, actor: Actor, value: Leave
 
 export async function getPayrollCompany(tx: Transaction, actor: Actor) {
   const [company] = await tx
-    .select({ countryCode: companies.countryCode, currency: companies.currency })
+    .select({ countryCode: companies.countryCode, currency: companies.currency, isTraining: companies.isTraining })
     .from(companies)
     .where(eq(companies.id, actor.companyId));
-  return { currency: company.currency, pack: findPayrollPack(company.countryCode) };
+  return { currency: company.currency, isTraining: company.isTraining, pack: findPayrollPack(company.countryCode) };
 }
 
 export async function getSavedRates(tx: Transaction, actor: Actor): Promise<SavedRates | null> {

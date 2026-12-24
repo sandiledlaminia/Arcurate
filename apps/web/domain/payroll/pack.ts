@@ -35,10 +35,19 @@ export type PayrollPack = {
   links: { label: string; url: string }[];
 };
 
-// The label saved on every payslip. Screens and PDFs show a warning when it
-// contains "ESTIMATE".
-export function ratesLabel(pack: PayrollPack): string {
-  return pack.status === "verified" ? pack.id : "ESTIMATE-PAYROLL";
+// The label saved on every payslip. It can never change afterwards, so a
+// payslip made for teaching always says so.
+export function ratesLabel(pack: PayrollPack, isTraining: boolean): string {
+  const label = pack.status === "verified" ? pack.id : "ESTIMATE-PAYROLL";
+  return isTraining ? `TRAINING-${label}` : label;
+}
+
+// The warning a payslip must show, or null for a real one.
+export function payslipWarning(label: string): string | null {
+  if (label.includes("TRAINING")) return "TRAINING ONLY. Made-up data. This is not a real payslip.";
+  if (label.includes("EXAMPLE")) return "EXAMPLE RATES. This payslip is for testing only and is not a valid payslip.";
+  if (label.includes("ESTIMATE")) return "PAYROLL ESTIMATE. Verify the assumptions and eligibility before real pay.";
+  return null;
 }
 
 export function lastDayOf(period: string): string {

@@ -16,6 +16,7 @@ export const GET = apiRoute({ permission: "any" }, async ({ tx, actor }): Promis
       currency: companies.currency,
       timeZone: companies.timeZone,
       language: companies.language,
+      isTraining: companies.isTraining,
     })
     .from(companies)
     .where(eq(companies.id, actor.companyId));

@@ -40,6 +40,7 @@ export function calculateRun<T extends PayablePerson>(
 export function findFinaliseProblem(run: {
   period: string;
   isLive: boolean;
+  isTraining: boolean;
   packStatus: "draft" | "verified";
   missingRates: string[];
   rows: { fullName: string; netMinor: number }[];
@@ -52,7 +53,7 @@ export function findFinaliseProblem(run: {
   if (negative.length > 0) {
     return `Deductions are higher than pay for ${negative.join(", ")}. Correct their pay items first.`;
   }
-  if (run.isLive && run.packStatus !== "verified") {
+  if (run.isLive && !run.isTraining && run.packStatus !== "verified") {
     return "A payroll practitioner must verify this country's rates before real payroll can be finalized.";
   }
   return null;

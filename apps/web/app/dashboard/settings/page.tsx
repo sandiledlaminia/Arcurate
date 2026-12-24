@@ -413,7 +413,8 @@ export default function SettingsPage() {
                 {profileForm.message}
               </p>
             )}
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="break-all text-xs text-muted">Company ID for support: {profile.id}</p>
               <SaveButton saving={profileForm.saving} />
             </div>
           </form>

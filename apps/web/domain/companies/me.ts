@@ -15,6 +15,7 @@ export type Me = {
     timeZone: string | null;
     language: string | null;
     logoUrl: string | null;
+    isTraining: boolean;
   };
   employee: { id: string; fullName: string; jobTitle: string } | null;
 };

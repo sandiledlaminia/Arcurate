@@ -70,6 +70,8 @@ export const companies = pgTable("companies", {
   contactPhone: text("contact_phone").notNull().default(""),
   address: text("address").notNull().default(""),
   logoFileId: uuid("logo_file_id"),
+  // For teaching, with made-up people. Only server/db/scripts/training.ts sets it.
+  isTraining: boolean("is_training").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [
   check("companies_status_check", sql`${t.status} in ('setup', 'active')`),

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui";
 import { formatMoney as formatCurrency } from "@/domain/money/money";
 import type { SavedPayslip } from "@/domain/payroll/run";
+import { payslipWarning } from "@/domain/payroll/pack";
 import { useApiQuery, useMe } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
 import { downloadPayslipPdf } from "@/lib/payroll/downloadPayslip";
@@ -38,8 +39,7 @@ function PayslipView() {
   }
 
   const formatMoney = (minor: number) => formatCurrency(minor, slip.currency);
-  const isExample = slip.ratesLabel.includes("EXAMPLE");
-  const isEstimate = slip.ratesLabel.includes("ESTIMATE");
+  const warning = payslipWarning(slip.ratesLabel);
   const earningLines = slip.lines.filter((l) => l.kind === "earning");
   const deductionLines = slip.lines.filter((l) => l.kind === "deduction");
   const payslip = slip;
@@ -78,11 +78,9 @@ function PayslipView() {
       </div>
       {error && <p className="mb-4 text-sm text-danger">{error}</p>}
 
-      {(isExample || isEstimate) && (
+      {warning && (
         <div className="mb-6 rounded border border-yellow-400 bg-yellow-50 p-3 text-sm">
-          {isExample
-            ? "EXAMPLE RATES. This payslip is for testing only and is not a valid payslip."
-            : "PAYROLL ESTIMATE. Verify the assumptions and eligibility before real pay."}
+          {warning}
         </div>
       )}
 

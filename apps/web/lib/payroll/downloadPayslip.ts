@@ -212,13 +212,16 @@ export function createPayslipPdf(
   );
   y += 18;
 
-  if (payslip.ratesLabel.includes("EXAMPLE") || payslip.ratesLabel.includes("ESTIMATE")) {
+  const isTraining = payslip.ratesLabel.includes("TRAINING");
+  if (isTraining || payslip.ratesLabel.includes("EXAMPLE") || payslip.ratesLabel.includes("ESTIMATE")) {
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(8);
+    pdf.setFontSize(isTraining ? 12 : 8);
     pdf.text(
-      payslip.ratesLabel.includes("EXAMPLE")
-        ? "EXAMPLE RATES - not a valid payslip"
-        : "PAYROLL ESTIMATE - verify before real pay",
+      isTraining
+        ? "TRAINING ONLY - made-up data, not a real payslip"
+        : payslip.ratesLabel.includes("EXAMPLE")
+          ? "EXAMPLE RATES - not a valid payslip"
+          : "PAYROLL ESTIMATE - verify before real pay",
       margin,
       y + 4
     );

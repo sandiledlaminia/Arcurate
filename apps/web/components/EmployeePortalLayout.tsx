@@ -9,6 +9,7 @@ import { Clock, LayoutDashboard, LogOut, Wallet } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
+import TrainingBanner from "@/components/TrainingBanner";
 import { errorMessage } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
@@ -166,6 +167,7 @@ export default function EmployeePortalLayout({
         </aside>
 
         <div className="min-w-0 flex-1">
+          <TrainingBanner />
           <header className="gutter flex items-center justify-between gap-4 border-b border-line bg-surface py-4">
             <div>
               <h1 className="text-xl font-semibold">

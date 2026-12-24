@@ -22,6 +22,13 @@
       "when": 1798074138132,
       "tag": "0002_team",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798074280613,
+      "tag": "0003_training",
+      "breakpoints": true
     }
   ]
 }

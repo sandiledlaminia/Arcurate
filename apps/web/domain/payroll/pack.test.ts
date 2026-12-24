@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ESWATINI } from "../countries/eswatini";
 import { calculatePayslip } from "./engine";
-import { companyRates, lastDayOf, officialRates, ratesLabel } from "./pack";
+import { companyRates, lastDayOf, officialRates, payslipWarning, ratesLabel } from "./pack";
 import { calculateRun, findFinaliseProblem } from "./run";
 
 const ceiling = (day: string) => officialRates(ESWATINI, day).settings.employeeContribution.monthlyCeilingCents;
@@ -42,8 +42,16 @@ describe("Eswatini rates", () => {
   });
 
   it("stays marked as an estimate while it is a draft", () => {
-    expect(ratesLabel(ESWATINI)).toContain("ESTIMATE");
-    expect(ratesLabel({ ...ESWATINI, status: "verified" })).not.toContain("ESTIMATE");
+    expect(ratesLabel(ESWATINI, false)).toContain("ESTIMATE");
+    expect(ratesLabel({ ...ESWATINI, status: "verified" }, false)).not.toContain("ESTIMATE");
+  });
+
+  it("marks every training payslip, even with verified rates", () => {
+    for (const status of ["draft", "verified"] as const) {
+      expect(payslipWarning(ratesLabel({ ...ESWATINI, status }, true))).toMatch(/^TRAINING ONLY/);
+    }
+    expect(payslipWarning(ratesLabel(ESWATINI, false))).toMatch(/^PAYROLL ESTIMATE/);
+    expect(payslipWarning(ratesLabel({ ...ESWATINI, status: "verified" }, false))).toBeNull();
   });
 });
 
@@ -96,12 +104,13 @@ describe("a payroll run", () => {
   });
 
   const good = {
-    period: "2027-01", isLive: false, packStatus: "draft" as const, missingRates: [] as string[],
+    period: "2027-01", isLive: false, isTraining: false, packStatus: "draft" as const, missingRates: [] as string[],
     rows: [{ fullName: "A", netMinor: 1 }],
   };
   it("can be finalised with draft rates, except in live", () => {
     expect(findFinaliseProblem(good)).toBeNull();
     expect(findFinaliseProblem({ ...good, isLive: true })).toMatch(/must verify/);
+    expect(findFinaliseProblem({ ...good, isLive: true, isTraining: true })).toBeNull();
     expect(findFinaliseProblem({ ...good, isLive: true, packStatus: "verified" })).toBeNull();
   });
   it("cannot be finalised when something is wrong", () => {

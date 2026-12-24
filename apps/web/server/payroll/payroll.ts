@@ -29,7 +29,7 @@ async function isFinalised(tx: Transaction, actor: Actor, period: string): Promi
 }
 
 async function calculate(tx: Transaction, actor: Actor, period: string) {
-  const { pack, currency } = await getPayrollCompany(tx, actor);
+  const { pack, currency, isTraining } = await getPayrollCompany(tx, actor);
   if (!pack || !currency) {
     throw new Problem("conflict", "payroll_unavailable", "Payroll is not available for your company's country yet.");
   }
@@ -55,6 +55,7 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const problem = findFinaliseProblem({
     period,
     isLive: getConfig().appEnv === "live",
+    isTraining,
     packStatus: pack.status,
     missingRates: rates.missing,
     rows: rows.map(({ person, slip }) => ({ fullName: person.person.fullName, netMinor: slip.netCents })),
@@ -62,7 +63,7 @@ async function calculate(tx: Transaction, actor: Actor, period: string) {
   const fingerprint = createHash("sha256")
     .update(JSON.stringify({ period, currency, pack: pack.id, settings: rates.settings, rows }))
     .digest("hex");
-  return { pack, currency, rates, rows, totals, problem, fingerprint };
+  return { pack, currency, isTraining, rates, rows, totals, problem, fingerprint };
 }
 
 export async function previewPayroll(tx: Transaction, actor: Actor, period: string): Promise<PayrollPreview> {
@@ -107,7 +108,7 @@ export async function finalisePayroll(
     );
   }
 
-  const label = ratesLabel(run.pack);
+  const label = ratesLabel(run.pack, run.isTraining);
   // If someone else finalises at the same moment, this waits for them and
   // then inserts nothing.
   const [saved] = await tx

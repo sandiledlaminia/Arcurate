@@ -6,6 +6,7 @@ import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { useEmployeePortal } from "@/components/EmployeePortalLayout";
 import { formatMoney } from "@/domain/money/money";
 import type { SavedPayslip } from "@/domain/payroll/run";
+import { payslipWarning } from "@/domain/payroll/pack";
 import { useApiQuery } from "@/hooks/useApi";
 import { errorMessage } from "@/lib/api";
 import {
@@ -86,11 +87,13 @@ export default function EmployeePayslipsPage() {
                 Download PDF
               </button>
             </div>
-            {(payslip.ratesLabel.includes("EXAMPLE") || payslip.ratesLabel.includes("ESTIMATE")) && (
+            {payslipWarning(payslip.ratesLabel) && (
               <p className="mt-4 border border-line p-3 text-sm text-muted">
-                {payslip.ratesLabel.includes("EXAMPLE")
-                  ? "Example rates were used for this payslip. It is for testing only."
-                  : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
+                {payslip.ratesLabel.includes("TRAINING")
+                  ? payslipWarning(payslip.ratesLabel)
+                  : payslip.ratesLabel.includes("EXAMPLE")
+                    ? "Example rates were used for this payslip. It is for testing only."
+                    : "This payslip is an estimate; payroll assumptions and eligibility require verification."}
               </p>
             )}
             <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
