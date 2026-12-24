@@ -4,6 +4,7 @@
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { localDay } from "../../domain/attendance/clock";
 import { summarizeAttendance, type AttendanceDaySummary } from "../../domain/attendance/summary";
+import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import { loadPublicHolidays } from "../calendar/holidays";
 import { getAttendance, getCalendar } from "../companies/settings";
@@ -56,22 +57,32 @@ export async function readDay(tx: Transaction, actor: Actor, day: string) {
 
 export async function summarizeDay(facts: Awaited<ReturnType<typeof readDay>>): Promise<AttendanceDaySummary> {
   const { day, timeZone, schedule, countryCode } = facts;
-  if (!schedule) return { missing: "schedule", rows: [] };
-  if (!countryCode) return { missing: "country", rows: [] };
+  if (!schedule) return { missing: "schedule", holidaysUnknown: false, rows: [] };
+  if (!countryCode) return { missing: "country", holidaysUnknown: false, rows: [] };
 
-  const holiday = facts.companyHolidays.length > 0
-    || (await loadPublicHolidays(countryCode, day.slice(0, 4))).some((entry) => entry.date === day);
+  let holiday = facts.companyHolidays.length > 0;
+  let holidaysUnknown = false;
+  if (!holiday) {
+    try {
+      holiday = (await loadPublicHolidays(countryCode, day.slice(0, 4))).some((entry) => entry.date === day);
+    } catch (error) {
+      // Clock times and hours are still worth showing without the holidays.
+      if (!(error instanceof Problem)) throw error;
+      holidaysUnknown = true;
+    }
+  }
   const today = localDay(new Date(), timeZone);
   const clocks = new Map(facts.clocks.map((record) => [record.employeeId, record]));
   const hours = new Map(facts.sheets.map((sheet) => [sheet.employeeId, sheet.hours]));
 
   return {
     missing: null,
+    holidaysUnknown,
     rows: await Promise.all(facts.people.map(async (person) => {
       const record = clocks.get(person.id);
       const rejected = record?.reviewStatus === "rejected";
       const { statuses, overtimeMinutes } = summarizeAttendance({
-        day, today, timeZone, schedule, holiday,
+        day, today, timeZone, schedule, holiday, holidayUnknown: holidaysUnknown,
         checkIn: rejected ? null : record?.checkInAt ?? null, // rejected times do not count
         checkOut: rejected ? null : record?.checkOutAt ?? null,
         leaveTypes: facts.leave.filter((entry) => entry.employeeId === person.id).map((entry) => entry.leaveType),

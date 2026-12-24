@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { localDay } from "@/domain/attendance/clock";
 import { parseTimesheetHours, type Timesheet } from "@/domain/attendance/timesheet";
 import { Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
@@ -20,7 +21,7 @@ export default function EmployeeAttendancePage() {
   const [clocking, setClocking] = useState(false);
   const [clockMessage, setClockMessage] = useState("");
   const [clockError, setClockError] = useState("");
-  const clockRequestIds = useRef<Partial<Record<"check-in" | "check-out", string>>>({});
+  const clockRequestIds = useRef<Record<string, string>>({});
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -49,10 +50,12 @@ export default function EmployeeAttendancePage() {
     setClocking(true);
     try {
       // Kept until it succeeds, so pressing again after a fault is not a second clock.
-      const requestId = clockRequestIds.current[action] ?? crypto.randomUUID();
-      clockRequestIds.current[action] = requestId;
+      // The day is part of the name, so tomorrow's clock-in is never taken for today's.
+      const attempt = `${localDay(new Date(), timeZone)} ${action}`;
+      const requestId = clockRequestIds.current[attempt] ?? crypto.randomUUID();
+      clockRequestIds.current[attempt] = requestId;
       const result = await api<{ day: string }>("/me/attendance", "POST", { action, requestId });
-      delete clockRequestIds.current[action];
+      delete clockRequestIds.current[attempt];
       setClockMessage(`${action === "check-in" ? "Checked in" : "Checked out"} for ${result.day}. This is unverified and subject to review.`);
     } catch (err) {
       setClockError(errorMessage(err, "Could not mark attendance."));

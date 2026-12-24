@@ -82,13 +82,10 @@ export async function clock(tx: Transaction, actor: Actor, input: ClockInput, no
 
   // Locking the employee makes taps at the same moment wait for each other.
   const [employee] = await tx
-    .select({ fullName: employees.fullName, email: employees.email })
+    .select({ fullName: employees.fullName })
     .from(employees)
     .where(and(eq(employees.companyId, companyId), eq(employees.id, employeeId)))
     .for("update");
-  if (employee.email?.toLowerCase() !== actor.email.toLowerCase()) {
-    throw new Problem("forbidden", "employee_inactive", "This employee account is not active.");
-  }
 
   // A retry of an earlier request gets the same answer again.
   const [previous] = await tx

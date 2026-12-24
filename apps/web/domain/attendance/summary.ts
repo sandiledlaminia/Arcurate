@@ -19,11 +19,16 @@ export type AttendanceSummaryRow = {
   statuses: AttendanceStatus[];
 };
 
-// "missing" names the setting that must be filled in first.
-export type AttendanceDaySummary = { missing: "schedule" | "country" | null; rows: AttendanceSummaryRow[] };
+// "missing" names the setting that must be filled in first. When public
+// holidays could not be checked, nobody is marked absent or late.
+export type AttendanceDaySummary = {
+  missing: "schedule" | "country" | null;
+  holidaysUnknown: boolean;
+  rows: AttendanceSummaryRow[];
+};
 
 export function summarizeAttendance({
-  day, today, timeZone, schedule, checkIn, checkOut, leaveTypes, holiday = false,
+  day, today, timeZone, schedule, checkIn, checkOut, leaveTypes, holiday = false, holidayUnknown = false,
 }: {
   day: string;
   today: string;
@@ -33,6 +38,7 @@ export function summarizeAttendance({
   checkOut: Date | null;
   leaveTypes: string[];
   holiday?: boolean;
+  holidayUnknown?: boolean;
 }): { statuses: AttendanceStatus[]; overtimeMinutes: number | null } {
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const workingDay = schedule.workdays.includes(weekday) && !holiday;
@@ -41,8 +47,8 @@ export function summarizeAttendance({
   if (!workingDay) statuses.push("off");
   if (leaveTypes.some((type) => type === "annual" || type === "other")) statuses.push("on leave");
   if (leaveTypes.includes("sick")) statuses.push("sick");
-  if (checkIn && workingDay && localTime(checkIn, timeZone) > schedule.startTime) statuses.push("late");
-  if (workingDay && day < today && !checkIn && leaveTypes.length === 0) statuses.push("absent");
+  if (checkIn && workingDay && !holidayUnknown && localTime(checkIn, timeZone) > schedule.startTime) statuses.push("late");
+  if (workingDay && !holidayUnknown && day < today && !checkIn && leaveTypes.length === 0) statuses.push("absent");
   const durationMinutes = checkIn && checkOut ? (checkOut.getTime() - checkIn.getTime()) / 60_000 : null;
   return {
     statuses,

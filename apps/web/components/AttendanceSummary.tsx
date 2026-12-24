@@ -27,6 +27,7 @@ function DaySummary({ day, timeZone }: { day: string; timeZone: string }) {
 
   return (
     <div className="mt-4 overflow-x-auto">
+      {data.holidaysUnknown && <p role="status" className="mb-3 text-sm text-danger">Public holidays could not be checked, so nobody is marked absent or late. Try again later.</p>}
       <table className="w-full text-left text-sm">
         <thead><tr className="border-b border-line"><th className="p-2">Employee</th><th className="p-2">Clock in</th><th className="p-2">Clock out</th><th className="p-2">Hours reported</th><th className="p-2">Overtime</th><th className="p-2">Status</th></tr></thead>
         <tbody>

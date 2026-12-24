@@ -11,6 +11,7 @@ import { GET as listTags, POST as createTag } from "../app/api/v1/attendance/tag
 import { GET as listEvents, POST as createEvent } from "../app/api/v1/calendar-events/route";
 import { POST as createCompany } from "../app/api/v1/companies/route";
 import { POST as setUpCompany } from "../app/api/v1/company/setup/route";
+import { PATCH as patchEmployee } from "../app/api/v1/employees/[id]/route";
 import { POST as createEmployee } from "../app/api/v1/employees/route";
 import { GET as holidays } from "../app/api/v1/holidays/route";
 import { PUT as markRead } from "../app/api/v1/leave-notifications/[id]/read/route";
@@ -218,6 +219,14 @@ describe("clocking in and out", () => {
     expect((await press("check-in")).json.day).toBe("2027-03-02");
   });
 
+  it("still works after HR changes the work email", async () => {
+    at("2027-03-26T06:00:00Z");
+    const rename = (email: string) => call(patchEmployee, HR, { email }, { id: workerId });
+    expect((await rename("new-address@time.example.test")).status).toBe(200);
+    expect((await press("check-in")).json).toEqual({ action: "check-in", day: "2027-03-26" });
+    await rename(WORKER.split("|")[1]);
+  });
+
   it("counts taps at the same moment once", async () => {
     at("2027-03-05T06:00:00Z");
     const replies = await Promise.all([press("check-in"), press("check-in"), press("check-in")]);
@@ -290,7 +299,7 @@ describe("attendance summary", () => {
   const look = (day: string, token = HR) => call(summary, token, undefined, { day });
 
   it("asks for a schedule first", async () => {
-    expect((await look("2027-03-03")).json).toEqual({ missing: "schedule", rows: [] });
+    expect((await look("2027-03-03")).json).toEqual({ missing: "schedule", holidaysUnknown: false, rows: [] });
     await call(saveSchedule, OWNER, { startTime: "08:00", workdays: [1, 2, 3, 4, 5], dailyHours: 8 });
   });
 
@@ -309,11 +318,14 @@ describe("attendance summary", () => {
     expect((await look("2027-03-16")).json.rows[0].statuses).toEqual(["absent"]);
   });
 
-  it("does not guess when holidays cannot be loaded", async () => {
+  it("still shows the day, without guessing, when holidays cannot be loaded", async () => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     holidaySite.mockRejectedValue(new Error("offline"));
-    const reply = await look("2027-03-16");
-    expect([reply.status, reply.code]).toEqual([503, "holidays_unavailable"]);
+    const { json } = await look("2027-03-03");
+    expect(json.holidaysUnknown).toBe(true);
+    expect(json.rows[0]).toMatchObject({ fullName: "Colleague", statuses: ["present"], hoursReported: 7.5 });
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    expect((await look("2027-03-16")).json.rows[0].statuses).toEqual([]); // not "absent"
   });
 
   it("is for the owner and HR only", async () => {
