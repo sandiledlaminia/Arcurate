@@ -167,6 +167,11 @@ export default function AccountActivation({
                 ? "Already have an account? Sign in"
                 : "Need an account? Create one"}
             </button>
+            {mode === "signin" && (
+              <p className="mt-3 text-center text-sm">
+                <Link href="/forgot-password" className="underline">Forgot your password?</Link>
+              </p>
+            )}
           </>
         ) : (
           <div>

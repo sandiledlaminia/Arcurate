@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { onAuthStateChanged, signInWithEmailAndPassword, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { clockSchema, type ClockInput } from "@/domain/attendance/clock";
@@ -95,6 +96,7 @@ export default function AttendPage() {
             <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required className="border border-line bg-surface p-2" />
             <input aria-label="Password" type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required className="border border-line bg-surface p-2" />
             <button disabled={signingIn} className={buttonPrimary}>Sign in</button>
+            <Link href="/forgot-password" className="text-sm underline">Forgot your password?</Link>
           </form>
         )}
         {link && user && !busy && failed && (

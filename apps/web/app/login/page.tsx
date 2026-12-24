@@ -83,6 +83,9 @@ export default function LoginPage() {
       </form>
       {message && <p className="mt-4 text-sm">{message}</p>}
       <p className="mt-4 text-sm text-muted">
+        <Link href="/forgot-password" className="text-main underline">Forgot your password?</Link>
+      </p>
+      <p className="mt-2 text-sm text-muted">
         Need a company account?{" "}
         <Link href="/signup" className="text-main underline">
           Sign up
