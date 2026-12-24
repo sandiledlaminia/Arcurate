@@ -6,6 +6,10 @@
 . "$(dirname "$0")/common.sh"
 [ $# = 0 ] || { [ "$1" = training ] && [ $# = 2 ]; } || stop "use no words, or: training <company ID>"
 
+# Node.js gives up on an address after a quarter of a second, but reaching Europe
+# from Southern Africa takes longer. Wait up to 5 seconds instead.
+export NODE_OPTIONS="--network-family-autoselection-attempt-timeout=5000"
+
 read -rsp "Neon connection string (nothing shows while you paste): " OWNER_URL; echo
 export OWNER_URL
 # Uses the direct address, and always checks that the database is really ours.
