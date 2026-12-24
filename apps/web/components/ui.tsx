@@ -88,7 +88,8 @@ export function StatCard({
   );
 }
 
-// A square showing someone's initials (we have no photos).
+// Someone's photo, or their initials. "rounded" only applies when the company
+// has chosen rounded corners.
 export function Avatar({
   name,
   photoUrl,
@@ -108,7 +109,7 @@ export function Avatar({
   const imageSize = size === "md" ? 36 : 80;
   return (
     <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden border border-line bg-page font-semibold text-accent ${sizes[size]}`}
+      className={`rounded flex shrink-0 items-center justify-center overflow-hidden border border-line bg-page font-semibold text-accent ${sizes[size]}`}
     >
       {photoUrl ? (
         <Image
