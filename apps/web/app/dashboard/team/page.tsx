@@ -35,14 +35,18 @@ export default function TeamPage() {
     setBusy(true);
     setActionError("");
     setMessage("");
+    let done = "";
+    let problem = "";
     try {
-      setMessage(await work());
+      done = await work();
     } catch (err) {
-      setActionError(errorMessage(err, failed));
-    } finally {
-      await refreshApiData("/team");
-      setBusy(false);
+      problem = errorMessage(err, failed);
     }
+    // Update the lists first, so the message never points at something missing.
+    await refreshApiData("/team");
+    setMessage(done);
+    setActionError(problem);
+    setBusy(false);
   }
 
   function invite(event: React.FormEvent) {
@@ -56,7 +60,12 @@ export default function TeamPage() {
 
   function copyLink(invitation: TeamInvitation) {
     void run(async () => {
-      await navigator.clipboard.writeText(joinLink(invitation));
+      const link = joinLink(invitation);
+      try {
+        await navigator.clipboard.writeText(link);
+      } catch {
+        return `Your browser blocked copying. Send this link to ${invitation.email}: ${link}`;
+      }
       return `Link copied. Send it to ${invitation.email}. It only works for that email address.`;
     }, "Could not copy the link.");
   }
@@ -89,7 +98,7 @@ export default function TeamPage() {
         Choose who else can help run your company. Employees are not listed here. They get their own portal from the Users page.
       </p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
+      {message && <p role="status" className="break-words text-sm text-[var(--ok)]">{message}</p>}
 
       {team && (
         <Card>

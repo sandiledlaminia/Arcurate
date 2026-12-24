@@ -7,7 +7,7 @@ export default function TrainingBanner() {
   const isTraining = useMe().data?.company.isTraining;
   if (!isTraining) return null;
   return (
-    <p role="status" className="gutter border-b border-yellow-400 bg-yellow-50 py-2 text-sm text-black print:hidden">
+    <p role="status" className="gutter border-b border-[#a16207] bg-[#fde047] py-2 text-sm text-[#1c1917] print:hidden">
       <strong>Training company.</strong> Use made-up people only. Payslips are marked as training.
     </p>
   );
