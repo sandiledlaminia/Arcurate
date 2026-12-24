@@ -81,7 +81,8 @@ verify its status before testing photos or attachments. See the
 Run each command from its project directory. Install dependencies only when
 needed. See each app's README for prerequisites and Firebase setup.
 
-For the web app, follow [local setup](docs/LOCAL-SETUP.md).
+For the web app, follow [local setup](docs/LOCAL-SETUP.md). To put it online, follow
+the [hosting guide](docs/HOSTING.md).
 
 ```powershell
 cd apps\mobile

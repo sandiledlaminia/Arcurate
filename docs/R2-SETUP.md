@@ -133,8 +133,8 @@ npm run storage:check -- .env.r2 https://portal.arcurate.app
 It uploads one tiny made-up file, checks the rules and removes it. No client file
 is touched. Every line should say `ok`, ending with `Storage is ready.`
 
-3. Delete `.env.r2`. Your password manager has the key, and phase 6 shows you
-   where the live app keeps it.
+3. Delete `.env.r2`. Your password manager has the key. The
+   [hosting guide](HOSTING.md) shows you where the live app keeps it.
 
 | If you see | Do this |
 | --- | --- |
@@ -155,8 +155,8 @@ Instead, once the app is live:
 
 1. Sign up as a new company with a clear name, such as "Arcurate Training".
 2. Open **Settings > Company profile** and copy the company ID.
-3. Run `npm run company:training -- <company ID>` against the live database. Phase
-   6 will show you how to connect. Do this before you finalise any payroll.
+3. From `apps/web`, run `deploy/database.sh training <company ID>`. See the
+   [hosting guide](HOSTING.md). Do this before you finalise any payroll.
 4. Open **Team** and invite an HR and a payroll account. Send yourself the links.
 5. Use email addresses you own, each with its own strong password. One email can
    only have one role.

@@ -79,7 +79,7 @@ it to `p=quarantine`, which sends fakes to spam.
 Never put the key in a chat, an email, a screenshot or Git. Do not put it on your
 computer's `.env.local` either: local testing must never email real people.
 
-The live app needs three settings. Phase 6 shows you where they go:
+The live app needs three settings. The [hosting guide](HOSTING.md) shows you where they go:
 
 | Setting | Value |
 | --- | --- |
@@ -93,8 +93,8 @@ On your computer, emails are never sent. They appear in the window running
 ## Step 5: The sign-in emails
 
 "Confirm your email" and "Forgot password" messages are sent by Firebase, not by our code. Firebase can
-send them through Resend, so they come from your domain too. Do this in phase 6,
-on the live Firebase project.
+send them through Resend, so they come from your domain too. Do this
+on the live Firebase project, in step 9 of the [hosting guide](HOSTING.md).
 
 In the Firebase console, open **Authentication > Templates > SMTP settings**:
 

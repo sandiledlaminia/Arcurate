@@ -530,7 +530,7 @@ Flutter tests were not run.
 | Eswatini rates are wrong or out of date | Wrong pay and tax | Draft pack, estimate labels, and Q2 and Q3 |
 | A mistake in a finalised run cannot be fixed | A wrong payslip stays | Same as today. Reversals and corrections need their own design before real use |
 | Neon free limits: 100 compute hours, 1 GB storage and 5 GB transfer a month | The live app could stop | Neon sleeps after 5 idle minutes. An open tab that polls keeps it awake, so polling stops in hidden tabs |
-| Cloud Run costs money | A small bill | Frankfurt is in the dearer price tier, but the free allowance is worked out at cheaper rates. Limit instances, sleep at zero, set the alert |
+| Cloud Run costs money | A small bill | Run it in the Netherlands, which is in the cheaper price tier. Limit instances, sleep at zero, set the alert |
 | Too many database connections | Errors under load | Small pool per container and Neon's pooled address |
 | Someone scripts sign-ups or clock-ins | Fake data, used-up quota | No rate limit exists today either. Must be added before real clients |
 | Salaries and ID numbers in logs | Privacy breach | Log request IDs and error codes, never bodies |
@@ -542,7 +542,8 @@ Flutter tests were not run.
 | Choice | Reason |
 | --- | --- |
 | The landing page is at `arcurate.app` and the app at `portal.arcurate.app` | You chose this on 2026-12-24. The landing page is a separate project, `arcurate-landing`. One address for the whole app means one login |
-| PostgreSQL 17 | A mature version to use in Docker. Confirm Neon and Cloud SQL both offer it before phase 6 |
+| PostgreSQL 17 | A mature version to use in Docker. Neon offers it. Confirm Cloud SQL before moving there |
+| The app runs in the Netherlands and the database in Frankfurt | Cloud Run is cheaper there and lets us connect our own address. See [phase 6](phases/phase-6.md) |
 | The standard `pg` driver | Works the same on Docker, Neon and Cloud SQL |
 | All tables created in phase 1 | One reviewed design, and the separation tests cover everything from the start |
 | Firebase tools fixed at version 15 | Version 16 needs Java 25. Version 15 works with Java 21 |
