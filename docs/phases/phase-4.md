@@ -83,7 +83,7 @@ Follow [local setup](../LOCAL-SETUP.md). Use two different browsers, or one
 normal and one private window.
 
 1. As `employee@sibane.example.test`, open Leave requests and send a request.
-2. As `hr@sibane.example.test`, open Leave & Day Offs. The request appears within
+2. As `hr@sibane.example.test`, open Leave. The request appears within
    a minute, or as soon as you click back into the window. Approve it.
 3. As the employee, open Attendance. Clock in, and save some hours.
 4. As HR, open Attendance and choose today's date.

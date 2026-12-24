@@ -4,7 +4,7 @@ Four things every company needs, added on 24 December 2026.
 
 ## What you can do now
 
-**When someone leaves.** On the Users page, choose **Employee is leaving** and enter
+**When someone leaves.** On the Employees page, choose **Employee is leaving** and enter
 their last working day. They get a payslip for that month and none after it. Portal
 access ends the next day, or at once if you tick the box.
 
@@ -64,7 +64,7 @@ Paths are inside `apps/web`.
 
 Run `npm run db:migrate` first, because the database changed. You need no new settings.
 
-1. As `owner@sibane.example.test`, open **Users**, choose someone and open **Manage
+1. As `owner@sibane.example.test`, open **Employees**, choose someone and open **Manage
    salary and pay items**. Give them a raise.
 2. Go back and choose **Employee is leaving**. Pick a day this month, then open
    Payroll and read the message about them.

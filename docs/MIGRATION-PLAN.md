@@ -578,7 +578,8 @@ Rule 10 says to fix these separately.
    [review before phase 6](phases/phase-5c-review.md).
 4. **Payroll included people who had not started yet.** Fixed in the same review.
 5. **There was no "Forgot password" link.** Fixed, with 6 and 7, in
-   [people and email](phases/phase-5d-people-and-email.md).
+   [people and email](phases/phase-5d-people-and-email.md),
+   [the new look](phases/phase-5e-ui.md).
 6. **People who left got no last payslip** if they were deactivated before payroll
    was finalised. Fixed with a leaving date.
 7. **A salary or job title could not be changed.** Fixed.

@@ -76,7 +76,7 @@ Run `npm run db:up` again to start the storage, then restart `npm run dev`. See
 1. As `owner@sibane.example.test`, open Settings and add a company logo.
 2. Open Users and add an employee with a photo.
 3. As `employee@sibane.example.test`, send a leave request with a PDF.
-4. As `hr@sibane.example.test`, open Leave & Day Offs and download it.
+4. As `hr@sibane.example.test`, open Leave and download it.
 5. Rename any text file to `test.pdf` and try to send it. It is refused.
 
 ## Linear
