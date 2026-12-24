@@ -36,6 +36,9 @@ Firestore rules before releasing this update. The current implementation
 subscribes to the full leave-request history and per-admin read receipts; large
 histories will require a scalable notification backend.
 
+The owner can invite HR and payroll users, change their role or remove them on the
+**Team** page. See [the team page and the training company](../../docs/phases/phase-5b-team-and-training.md).
+
 HR can enable or disable sick and other leave requests in Settings; existing
 requests are unaffected. Annual leave balances and accrual are not enforced
 by the current system.

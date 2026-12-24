@@ -44,6 +44,7 @@ Any route can return these:
 | 400 | `invalid_input`, `invalid_json`, `body_too_large` | Something is wrong with what was sent |
 | 401 | `sign_in_required`, `session_invalid` | Sign in again |
 | 403 | `not_linked` | The account has no company |
+| 403 | `access_removed` | The owner removed this person from the team |
 | 403 | `email_not_verified` | An employee must verify their email first |
 | 403 | `employee_inactive` | The employee has been deactivated |
 | 403 | `not_allowed` | The role does not have permission |
@@ -69,7 +70,8 @@ Who is signed in. Any linked user may call it.
     "currency": "BWP",
     "timeZone": "Africa/Gaborone",
     "language": "en",
-    "logoUrl": null
+    "logoUrl": null,
+    "isTraining": false
   },
   "employee": {
     "id": "21000000-0000-4000-8000-000000000001",
@@ -84,17 +86,21 @@ Who is signed in. Any linked user may call it.
 - While `company.status` is `setup`, the country, currency, time zone and
   language may be `null`.
 - `logoUrl` is a private link that lasts up to two hours, or `null`. Do not store it.
+- `isTraining` is `true` for a company that only holds made-up data. Its payslips
+  have a `ratesLabel` that starts with `TRAINING-`.
 
-### Sign-up and activation
+### Sign-up, activation and joining a team
 
-These two routes are for signed-in people with no company yet.
+These routes are for signed-in people with no company yet.
 
 | Route | Send | Returns |
 | --- | --- | --- |
 | `POST /companies` | `{ "name" }` | `{ "companyId" }`. The caller becomes the owner |
 | `POST /activation` | `{ "employeeId" }` | `{ "companyId", "employeeId" }`. Needs a verified email that matches an active employee |
+| `POST /invitation` | `{ "invitationId" }` | `{ "companyId" }`. Needs a verified email that matches an open invitation |
 
-Both are safe to repeat. Errors: 409 `already_linked`, 403 `activation_refused`.
+All are safe to repeat. Errors: 409 `already_linked`, 403 `activation_refused`,
+403 `invitation_refused`.
 
 ### Company
 
@@ -106,6 +112,22 @@ Both are safe to repeat. Errors: 409 `already_linked`, 403 `activation_refused`.
 
 Set-up takes the currency, time zone and language from the country. A second
 call returns 409 `already_set_up`.
+
+### Team
+
+Only the owner can use these. A role is `hr` or `payroll`.
+
+| Route | Send | Returns |
+| --- | --- | --- |
+| `GET /team` | | `{ "members": [...], "invitations": [...] }`, only open invitations |
+| `POST /team/invitations` | `{ "email", "role" }` | The invitation. It lasts 14 days and replaces an earlier one for the same email |
+| `POST /team/invitations/{id}/cancel` | | `{ "id" }` |
+| `PATCH /team/members/{uid}` | `{ "role" }` | `{ "uid" }` |
+| `POST /team/members/{uid}/remove` | | `{ "uid" }`. Access ends with their next request |
+
+- No email is sent. The invited person opens `/join?invitationId=<id>`.
+- To bring back someone who was removed, invite them again.
+- Errors: 409 `already_member`, 409 `already_invited`, 409 `owner_protected`.
 
 ### Settings
 

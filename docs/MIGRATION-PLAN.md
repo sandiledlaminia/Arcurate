@@ -32,7 +32,7 @@ Nothing here blocks phase 1. The "needed before" column says when each one does.
 | # | Question | My recommendation | Needed before |
 | --- | --- | --- | --- |
 | Q1 | May companies edit tax and provident fund rates? | **Answered 2026-12-24: yes, every company may.** This differs from SAN-65. The preview names any value a company changed | Done |
-| Q2 | May payroll be finalised while the country's rates are still a draft? | **Answered 2026-12-24:** payroll can be finalised once deductions, allowances and working days have been checked, so the page now asks for that. Payslips say "estimate". Live payroll still waits for a verified pack, as SAN-133 requires | Done. Get the rates verified before going live |
+| Q2 | May payroll be finalised while the country's rates are still a draft? | **Answered 2026-12-24:** payroll can be finalised once deductions, allowances and working days have been checked, so the page now asks for that. Payslips say "estimate". Live payroll still waits for a verified pack, as SAN-133 requires. A training company is the only exception, and its payslips say "TRAINING ONLY" | Done. Get the rates verified before going live |
 | Q3 | What are the ENPF ceiling for 2027 and the PAYE start date? | **Answered 2026-12-24:** the ceiling is E4,600. The E460 is the total: E230 from the employee and E230 from the employer. The PAYE table starts on 1 July. The year, 2013, comes from the guide's 2013/14 label and needs confirming with ERS | Done |
 | Q4 | Cloud Run and R2 both need a card. Are you happy to use one? | **Answered 2026-12-24 for R2: yes.** For Google Cloud, set a $5 budget alert. An alert warns you but does not stop charges | Google Cloud: phase 6 |
 | Q5 | Which Firebase project should the demo use for sign-in? | **Answered 2026-12-24: there is no demo.** The only online app is the live one, with a training company in it for teaching clients. Phase 6 therefore prepares the live app, and must settle the Firebase project, backups and where data is kept | Phase 6 |
@@ -155,8 +155,9 @@ There are therefore two connection strings: `DATABASE_URL` for the app and
 
 | Table | Main columns | Notes |
 | --- | --- | --- |
-| `companies` | `id`, `name`, `owner_uid`, `status` (`setup`, `active`), `country_code`, `currency`, `time_zone`, `language`, `contact_email`, `contact_phone`, `address`, `logo_file_id`, `created_at` | Sign-up asks only for a name, and the country comes at set-up. A check requires country, currency, time zone and language once `status` is `active`. |
-| `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `created_at` | `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is required for `employee` and empty for other roles. |
+| `companies` | `id`, `name`, `owner_uid`, `status` (`setup`, `active`), `country_code`, `currency`, `time_zone`, `language`, `contact_email`, `contact_phone`, `address`, `logo_file_id`, `is_training`, `created_at` | Only a script run by you can set `is_training`. Sign-up asks only for a name, and the country comes at set-up. A check requires country, currency, time zone and language once `status` is `active`. |
+| `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `status` (`active`, `removed`), `changed_by`, `changed_at`, `created_at` | A trigger only allows changes to payroll and HR members, and never to owner. `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is required for `employee` and empty for other roles. |
+| `team_invitations` | `id`, `company_id`, `email`, `role` (`payroll`, `hr`), `status` (`pending`, `accepted`, `cancelled`), `invited_by`, `expires_at`, `accepted_by`, `accepted_at`, `created_at` | One open invitation per email in each company. |
 | `employees` | `id`, `company_id`, `full_name`, `email`, `id_number`, `start_date`, `status` (`active`, `inactive`), `date_of_birth`, `tax_number`, `paypoint`, `grade`, `cost_centre`, `photo_file_id`, `created_at` | Email is unique within a company, ignoring case. The five fields from `date_of_birth` to `cost_centre` are read by payroll today, but no form sets them. |
 | `employment_terms` | `company_id`, `employee_id`, `valid_from`, `job_title`, `basic_salary_minor`, `currency`, `created_by` | Job and pay history. A new row is added instead of overwriting. Unique per employee and `valid_from`. |
 | `pay_items` | `id`, `company_id`, `employee_id`, `name`, `kind`, `taxable`, `reduces_taxable`, `amount_minor`, `currency`, `created_at`, `ended_at` | Recurring allowances and deductions. Removing one sets `ended_at`. At most 30 current items per employee, as today. |
@@ -302,6 +303,9 @@ email, seeing only their own records unless noted.
 | `GET /company` | O P H E | Company profile |
 | `PATCH /company` | O | Name, email, phone, address |
 | `POST /activation` | Signed in, verified email | Links a user to their employee record |
+| `POST /invitation` | Signed in, verified email | Joins a team as HR or payroll |
+| `GET /team`, `POST /team/invitations`, `POST /team/invitations/{id}/cancel` | O | See the team, invite and cancel |
+| `PATCH /team/members/{uid}`, `POST /team/members/{uid}/remove` | O | Change a role, or end access |
 | `GET /settings/appearance`, `GET /settings/leave-types`, `GET /settings/calendar` | O P H E | Read shared settings |
 | `PUT /settings/appearance`, `PUT /settings/leave-types` | O H | Change them |
 | `PUT /settings/calendar` | O P H | Change calendar settings |
@@ -350,6 +354,10 @@ altered. The server ignores the company ID. A dedicated database policy only
 finds an active employee whose email matches the *verified* email in the token.
 The company comes from that row.
 
+**Joining a team.** This works the same way: a policy only finds an open invitation
+for the *verified* email. The company and role come from that row, so a copied
+link is useless to anyone else.
+
 **NFC links.** A tap opens `/attend?tenant=...&tag=...`. The server uses the
 company from the user's membership. If the link names a different company, or the
 tag is not in the user's company, it refuses.
@@ -367,7 +375,7 @@ nobody gains or loses access.
 | `tenants` create | Any signed-in user | One company per sign-in | Tighter (C2) |
 | `tenants` read | O P H E | `GET /company` | Same |
 | `tenants` update | O, with length limits | `PATCH /company` | Same |
-| `members` read | O P H | Own role through `GET /me` | Tighter (C3) |
+| `members` read | O P H | Own role through `GET /me`. The owner can list the team | Tighter (C3), new (C11) |
 | `members` create | Owner, at sign-up | Part of `POST /companies` | Same |
 | `leaveNotificationReads` read and write | O H, own only | `/leave-notifications` | Same |
 | `employees` get | O P H, or own if active | `GET /employees/{id}` | Same |
@@ -414,6 +422,7 @@ nobody gains or loses access.
 | C8 | Payslips can never be edited | The old rule only repaired early records. New ones always have those fields |
 | C9 | Employees may read their own company's logo | The portal and payslips already show it through a public-style link |
 | C10 | Attachments cannot be deleted directly | Only the clean-up after a failed submission used this |
+| C11 | New: the owner can list, invite, change and remove HR and payroll users | Before, these roles existed but nobody could be given one. You asked for this on 2026-12-24 |
 
 ## 9. Behaviour that will change
 
@@ -441,6 +450,8 @@ Screens keep their look and wording except for the following.
 | The notifications page lists the latest 200 requests, not every one | It reloads every minute, so it must stay small |
 | If two people review the same item, the second is told it was already reviewed | Before, the database refused with a technical message |
 | Door tag links made by the old app do not work | Companies and tags have new IDs. Write the new link to each tag |
+| The owner has a new Team page, and invited people have a Join page | You asked for this before phase 6 |
+| A training company shows a yellow banner on every page | So nobody enters real people |
 | Signing up again after a dropped connection finishes the job | Before, it failed with "email already in use" and left an account with no company |
 
 **Polling plan:** leave requests and notifications every 60 seconds. Everything
@@ -534,6 +545,9 @@ Flutter tests were not run.
 | `aws4fetch` signs the links | Tiny and named in Cloudflare's guides. Amazon's own library is far larger |
 | Photo and logo links come with the employee or company | Showing a list needs no extra request for each photo |
 | Daily upload limits: 20 leave documents, 500 photos and 50 logos for each person | Nobody can fill the storage and run up a bill |
+| An owner cannot be changed or removed, and there is only one | Handing a company over needs its own careful steps. Ask for it when a client needs it |
+| A removed person's row is kept | It records who had access, and their past work still points to them |
+| No button turns a company into a training company | A client could use it to finalise pay with unverified rates |
 | No push notifications | Neither app has Firebase Cloud Messaging code today |
 | Payroll uses the terms in force on the last day of the month. If there are none, it uses the earliest | Matches today's results, because current screens cannot change salary |
 
@@ -544,12 +558,14 @@ Rule 10 says to fix these separately.
 1. **Saving the company profile probably fails for new companies.** The page
    always sends `logoUrl`, but the rules in the repo do not allow that field. The
    new API avoids this, because the logo has its own route.
-2. **HR and payroll users cannot be added.** The roles exist, but no screen or
-   rule lets an owner create one. The seed script will create them for testing.
+2. **HR and payroll users could not be added.** Fixed on 2026-12-24 with the
+   [Team page](phases/phase-5b-team-and-training.md).
 3. **Payroll users see an error on calendar pages**, because they may not read
    leave requests.
 4. **Payroll includes people who had not started yet**, if you run an earlier
    month.
+5. **There is no "Forgot password" link.** Add one before the first client, or
+   you will have to reset passwords by hand.
 
 ## 14. Glossary
 

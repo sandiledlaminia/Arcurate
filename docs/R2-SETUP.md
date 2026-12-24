@@ -25,8 +25,8 @@ testing cannot touch a client's files.
 ## What you need
 
 - About 20 minutes, a Cloudflare account and your card.
-- The app's web address. If you do not have it yet, do steps 1, 2, 4 and 5 now,
-  and steps 3 and 6 once you do.
+- The app's web address. This guide uses `https://arcurate.app`. The site does not
+  need to be online yet, so you can do every step today.
 
 ## What it costs
 
@@ -66,12 +66,12 @@ add a client's real employees.
 
 1. Open the bucket, then **Settings**.
 2. Under **CORS Policy**, choose **Add CORS policy**, then the **JSON** tab.
-3. Paste this, with your own address in the first line:
+3. Paste this:
 
 ```json
 [
   {
-    "AllowedOrigins": ["https://app.your-domain.com"],
+    "AllowedOrigins": ["https://arcurate.app"],
     "AllowedMethods": ["GET", "PUT"],
     "AllowedHeaders": ["Content-Type"],
     "MaxAgeSeconds": 3600
@@ -81,7 +81,8 @@ add a client's real employees.
 
 4. Choose **Save**.
 
-Write the address exactly as the browser shows it, with `https://` and **no slash
+If you later put the app somewhere else, such as `https://app.arcurate.app`,
+change it here too. Write it exactly as the browser shows it, with `https://` and **no slash
 at the end**. Do not add `http://localhost:3000`, and do not use `*`, which means
 "any website".
 
@@ -123,10 +124,10 @@ STORAGE_ACCESS_KEY_ID=paste the access key ID
 STORAGE_SECRET_ACCESS_KEY=paste the secret access key
 ```
 
-2. From `apps/web`, run this with the address from step 3:
+2. From `apps/web`, run this:
 
 ```bash
-npm run storage:check -- .env.r2 https://app.your-domain.com
+npm run storage:check -- .env.r2 https://arcurate.app
 ```
 
 It uploads one tiny made-up file, checks the rules and removes it. No client file
@@ -153,8 +154,17 @@ The live app needs its own test accounts. The ones on your computer, such as
 Instead, once the app is live:
 
 1. Sign up as a new company with a clear name, such as "Arcurate Training".
-2. Use email addresses you own, each with its own strong password.
-3. Only use made-up people, photos and documents.
+2. Open **Settings > Company profile** and copy the company ID.
+3. Run `npm run company:training -- <company ID>` against the live database. Phase
+   6 will show you how to connect. Do this before you finalise any payroll.
+4. Open **Team** and invite an HR and a payroll account. Send yourself the links.
+5. Use email addresses you own, each with its own strong password. One email can
+   only have one role.
+6. Only use made-up people, photos and documents.
+
+Step 3 lets this one company finalise payroll before the tax rates are verified.
+Every page shows a yellow banner, and every payslip says **TRAINING ONLY**. Real
+clients still have to wait for verified rates.
 
 Your training company and your clients cannot see each other's records or files.
 The database keeps every company apart, and the tests check it.

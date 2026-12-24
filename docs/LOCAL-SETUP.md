@@ -58,6 +58,7 @@ real email: the verification link is printed in the `npm run emulators` window.
 | `npm run db:generate` | Write a migration after you change `server/db/schema.ts` |
 | `npm run db:migrate` | Apply new migrations |
 | `npm run db:seed` | Add the made-up companies and users |
+| `npm run company:training -- <company ID>` | Turn a new company into a training company. It cannot be undone |
 | `npm run storage:check` | Test file storage with a tiny made-up file. See [R2 setup](R2-SETUP.md) |
 | `npm run emulators` | Start the Firebase emulators |
 | `npm test` | Unit tests. Needs nothing running |
