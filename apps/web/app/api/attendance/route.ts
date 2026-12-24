@@ -4,7 +4,12 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { attendanceDay, isDocumentId, nextAttendanceAction } from "../../../lib/attendance";
 
+// The old address, which the current mobile app calls. It uses Firestore, not
+// PostgreSQL, so it is switched off online. Remove it in phase 8.
 export async function POST(request: Request) {
+  if (process.env.APP_ENV === "live" || process.env.APP_ENV === "demo") {
+    return Response.json({ error: "Please use the web portal to mark attendance." }, { status: 410 });
+  }
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) {
     return Response.json({ error: "Sign in to mark attendance." }, { status: 401 });

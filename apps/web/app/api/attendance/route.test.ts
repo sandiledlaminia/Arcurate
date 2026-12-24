@@ -58,6 +58,15 @@ describe("attendance API", () => {
     });
   }
 
+  it("is switched off online, so it can never write to Firestore there", async () => {
+    vi.stubEnv("APP_ENV", "live");
+    const response = await POST(new Request("https://attendance.example/api/attendance", { method: "POST" }));
+    vi.unstubAllEnvs();
+    expect(response.status).toBe(410);
+    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(mocks.firestore).not.toHaveBeenCalled();
+  });
+
   it("rejects unverified employees, inactive profiles and revoked tags", async () => {
     mocks.verify.mockResolvedValueOnce({ uid: "user", email_verified: false });
     expect((await POST(request("a"))).status).toBe(403);
