@@ -1,7 +1,8 @@
 # Code review before phase 6
 
 On 24 December 2026 all the code on this branch was reviewed for bugs and slow
-spots. It found 12 bugs. Eleven are fixed, and one needs a decision.
+spots. It found 12 bugs. Eleven were fixed here. The last one, final pay for
+people who leave, was fixed in [people and email](phase-5d-people-and-email.md).
 
 ## Fixed
 
@@ -32,8 +33,6 @@ checked, and nothing needed changing.
 
 ## Still open
 
-- **People who leave** get no last payslip if they are deactivated before payroll is
-  finalised. This needs a leaving date.
 - **An employee who loses their old email account** cannot activate again with a new
   one. They must log in with the first email.
 - **The logo in PDFs** was tested with the storage on your computer. Test it once with

@@ -7,8 +7,8 @@ Two things you asked for on 24 December 2026.
 The owner opens **Team** to invite people as HR or payroll, change their role or
 remove them.
 
-1. The owner enters an email and a role, then copies the link and sends it. The
-   app does not send emails yet.
+1. The owner enters an email and a role, and the app emails the link. The
+   owner can also copy it.
 2. The person opens the link, creates a login and confirms their email.
 3. The server looks for an open invitation for that confirmed email. The company
    and role come from the invitation, never from the link. If the link reaches the
@@ -79,7 +79,6 @@ Paths are inside `apps/web`.
 - **One email, one role.** An HR person who also wants to see their own payslips in
   the employee portal needs a second email.
 - **One owner per company,** who cannot be changed yet.
-- **No "Forgot password" link.** Add it before your first client.
 
 ## Try it yourself
 

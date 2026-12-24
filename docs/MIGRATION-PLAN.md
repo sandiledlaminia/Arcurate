@@ -158,8 +158,9 @@ There are therefore two connection strings: `DATABASE_URL` for the app and
 | `companies` | `id`, `name`, `owner_uid`, `status` (`setup`, `active`), `country_code`, `currency`, `time_zone`, `language`, `contact_email`, `contact_phone`, `address`, `logo_file_id`, `is_training`, `created_at` | Only a script run by you can set `is_training`. Sign-up asks only for a name, and the country comes at set-up. A check requires country, currency, time zone and language once `status` is `active`. |
 | `memberships` | `company_id`, `firebase_uid`, `email`, `role` (`owner`, `payroll`, `hr`, `employee`), `employee_id`, `status` (`active`, `removed`), `changed_by`, `changed_at`, `created_at` | A trigger only allows changes to payroll and HR members, and never to owner. `firebase_uid` is unique, so one sign-in belongs to one company, as today. `employee_id` is unique, so an employee has one login. `employee_id` is required for `employee` and empty for other roles. |
 | `team_invitations` | `id`, `company_id`, `email`, `role` (`payroll`, `hr`), `status` (`pending`, `accepted`, `cancelled`), `invited_by`, `expires_at`, `accepted_by`, `accepted_at`, `created_at` | One open invitation per email in each company. |
-| `employees` | `id`, `company_id`, `full_name`, `email`, `id_number`, `start_date`, `status` (`active`, `inactive`), `date_of_birth`, `tax_number`, `paypoint`, `grade`, `cost_centre`, `photo_file_id`, `created_at` | Email is unique within a company, ignoring case. The five fields from `date_of_birth` to `cost_centre` are read by payroll today, but no form sets them. |
-| `employment_terms` | `company_id`, `employee_id`, `valid_from`, `job_title`, `basic_salary_minor`, `currency`, `created_by` | Job and pay history. A new row is added instead of overwriting. Unique per employee and `valid_from`. |
+| `employees` | `id`, `company_id`, `full_name`, `email`, `id_number`, `start_date`, `leaving_date`, `status` (`active`, `inactive`), `date_of_birth`, `tax_number`, `paypoint`, `grade`, `cost_centre`, `photo_file_id`, `created_at` | Email is unique within a company, ignoring case. The five fields from `date_of_birth` to `cost_centre` are read by payroll today, but no form sets them. |
+| `employment_terms` | `id`, `company_id`, `employee_id`, `valid_from`, `job_title`, `basic_salary_minor`, `currency`, `created_by` | Job and pay history. A new row is added instead of overwriting. If two rows start on the same day, the later one is a correction and wins. |
+| `sent_emails` | `id`, `company_id`, `kind`, `recipient`, `sent_by`, `created_at` | Add-only. Keeps the daily email limits. |
 | `pay_items` | `id`, `company_id`, `employee_id`, `name`, `kind`, `taxable`, `reduces_taxable`, `amount_minor`, `currency`, `created_at`, `ended_at` | Recurring allowances and deductions. Removing one sets `ended_at`. At most 30 current items per employee, as today. |
 
 ### Settings
@@ -314,7 +315,9 @@ email, seeing only their own records unless noted.
 | `GET`, `PUT /settings/payroll` | O P H | Payroll assumptions, see [Q1](#1-questions-that-need-your-answer) |
 | `GET /employees`, `POST /employees` | O P H | List and add |
 | `GET /employees/{id}` | O P H E | One employee |
-| `PATCH /employees/{id}` | O P H | Email and status |
+| `PATCH /employees/{id}` | O P H | Email, status and leaving date |
+| `GET`, `POST /employees/{id}/terms` | O P H | Job and salary history |
+| `POST /employees/{id}/activation-email` | O P H | Email the portal link |
 | `POST /employees/{id}/pay-items` | O P H | Add a pay item |
 | `DELETE /employees/{id}/pay-items/{itemId}` | O P H | End a pay item |
 | `GET /payroll/preview/{period}` | O P | Calculate without saving, and say whether the month was run |
@@ -458,6 +461,8 @@ Screens keep their look and wording except for the following.
 | The menu hides pages a role may not open | Payroll and HR users saw error messages |
 | An employee can have one portal login | A second one could read the same payslips |
 | The attendance summary still works when the holiday website is down | It hid the clock times too. Nobody is marked absent or late until holidays are known |
+| "Deactivate" is now "Employee is leaving", and asks for the last working day | Leavers must still get their last payslip |
+| Team invitations and activation links can be emailed | You asked for this before phase 6 |
 | Signing up again after a dropped connection finishes the job | Before, it failed with "email already in use" and left an account with no company |
 
 **Polling plan:** leave requests and notifications every 60 seconds. Everything
@@ -546,7 +551,9 @@ Flutter tests were not run.
 | Bearer tokens, not cookies | Works for web and mobile, and avoids cookie-based forgery attacks |
 | The country and currency list was written from the ISO 4217 standard, from memory | It holds currency codes, symbols and decimals, but no tax rates. Check it before a company outside Eswatini uses it. Zimbabwe uses `ZWG` |
 | Removing a pay item marks it as ended | The app's database user cannot delete anything, and payroll history needs it |
-| Email interface with a log-only version | No screen sends email today, so Resend is connected when one does |
+| Local work shows emails in the terminal and refuses a Resend key | Testing can never email a real person |
+| 50 emails a day for each company, and 3 to one person | A free sign-up cannot be used to send unwanted email |
+| Pay is not worked out by days for people who start or leave during a month | The rule for this must come from a payroll practitioner. The payroll page names them, so a deduction can be added |
 | The attendance summary fetches public holidays after the database work ends | A slow holiday website cannot hold up the database. If it fails, the page says so and does not guess |
 | SeaweedFS stands in for R2 locally | Free, maintained, and speaks the same language as R2. MinIO no longer publishes an image |
 | `aws4fetch` signs the links | Tiny and named in Cloudflare's guides. Amazon's own library is far larger |
@@ -570,13 +577,11 @@ Rule 10 says to fix these separately.
 3. **Payroll users saw an error on calendar pages.** Fixed in the
    [review before phase 6](phases/phase-5c-review.md).
 4. **Payroll included people who had not started yet.** Fixed in the same review.
-5. **There is no "Forgot password" link.** Add one before the first client, or
-   you will have to reset passwords by hand.
-6. **People who leave get no last payslip** if they are deactivated before payroll is
-   finalised. Arcurate does not store a leaving date. Until it does, finalise their
-   last month first, then deactivate them.
-7. **A salary or job title cannot be changed** after an employee is added. The
-   database already keeps a history for this, but no screen uses it.
+5. **There was no "Forgot password" link.** Fixed, with 6 and 7, in
+   [people and email](phases/phase-5d-people-and-email.md).
+6. **People who left got no last payslip** if they were deactivated before payroll
+   was finalised. Fixed with a leaving date.
+7. **A salary or job title could not be changed.** Fixed.
 
 ## 14. Glossary
 

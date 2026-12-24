@@ -126,7 +126,8 @@ Only the owner can use these. A role is `hr` or `payroll`.
 | `PATCH /team/members/{uid}` | `{ "role" }` | `{ "uid" }` |
 | `POST /team/members/{uid}/remove` | | `{ "uid" }`. Access ends with their next request |
 
-- No email is sent. The invited person opens `/join?invitationId=<id>`.
+- `POST /team/invitations` emails the link and adds `emailed` to its reply. When
+  that is `false`, send the person `/join?invitationId=<id>` yourself.
 - To bring back someone who was removed, invite them again.
 - Errors: 409 `already_member`, 409 `already_invited`, 409 `owner_protected`.
 
@@ -160,13 +161,21 @@ and only with their own ID.
 | `GET /employees` | | `{ "employees": [...] }`, sorted by name |
 | `POST /employees` | `{ "fullName", "email", "idNumber", "jobTitle", "startDate", "basicSalaryMinor" }` | The employee |
 | `GET /employees/{id}` | | The employee |
-| `PATCH /employees/{id}` | `{ "email", "status" }`, either or both | The employee |
+| `PATCH /employees/{id}` | Any of `{ "email", "status", "leavingDate" }` | The employee |
+| `GET /employees/{id}/terms` | | `{ "terms": [...] }`, the job and salary history, newest first |
+| `POST /employees/{id}/terms` | `{ "validFrom", "jobTitle", "basicSalaryMinor" }` | The employee |
+| `POST /employees/{id}/activation-email` | | `{ "sentTo" }` |
 | `POST /employees/{id}/pay-items` | `{ "name", "kind", "taxable", "reducesTaxable", "amountMinor" }` | The employee |
 | `DELETE /employees/{id}/pay-items/{itemId}` | | The employee |
 
 - Money is in whole minor units. `basicSalaryMinor: 1234567` with currency `SZL`
   means E 12,345.67.
-- Errors: 409 `email_taken`, 409 `too_many_pay_items` (the limit is 30), 409
+- `leavingDate` is the last working day. Portal access ends the next day, and
+  `status` then reads `inactive`. Sending `"status": "inactive"` ends access at
+  once. Sending `"status": "active"` clears the leaving date.
+- A second change with the same `validFrom` corrects the first.
+- Each company can send 50 emails in 24 hours, and 3 to one person.
+- Errors: 409 `cannot_activate`, 409 `too_many_emails`, 503 `email_unavailable`, 409 `email_taken`, 409 `too_many_pay_items` (the limit is 30), 409
   `setup_required`.
 
 ### Payroll
@@ -185,7 +194,8 @@ For the owner and payroll. A period is a month, such as `2027-01`.
   proves which figures the person checked.
 - For a finished month, the preview returns the figures that were saved, with
   `finalized: true`.
-- People who start after the month are left out. A month that has not started yet
+- People who start after the month, or left before it, are left out. `partMonth`
+  names people who started or left during it. Their figures are still a full month. A month that has not started yet
   can only be previewed.
 - In the preview, `problem` says why the month cannot be finalised, or is `null`.
   `changedRates` lists values the company set itself.

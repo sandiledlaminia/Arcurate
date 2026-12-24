@@ -19,7 +19,9 @@ Checked on 24 December 2026.
 | [Email Routing](https://developers.cloudflare.com/dns/manage-dns-records/how-to/email-records/) | Forwarding is free | |
 | [Resend](https://resend.com/pricing) | 3,000 emails a month, **at most 100 a day**, 3 domains | $20 a month for 50,000, with no daily limit |
 
-Watch the daily limit. Inviting 150 employees in one day would go over it.
+Watch the daily limit. It covers every company together, and the sign-in emails in
+step 5. The app also stops each company at 50 a day. When a limit is reached, the
+screen says so and the link can still be copied.
 
 ## Step 1: Receive email
 
@@ -77,9 +79,20 @@ it to `p=quarantine`, which sends fakes to spam.
 Never put the key in a chat, an email, a screenshot or Git. Do not put it on your
 computer's `.env.local` either: local testing must never email real people.
 
+The live app needs three settings. Phase 6 shows you where they go:
+
+| Setting | Value |
+| --- | --- |
+| `APP_URL` | `https://portal.arcurate.app` |
+| `EMAIL_FROM` | `Arcurate <no-reply@arcurate.app>` |
+| `RESEND_API_KEY` | The key you just made |
+
+On your computer, emails are never sent. They appear in the window running
+`npm run dev`. The app refuses to start there if it finds a Resend key.
+
 ## Step 5: The sign-in emails
 
-"Confirm your email" messages are sent by Firebase, not by our code. Firebase can
+"Confirm your email" and "Forgot password" messages are sent by Firebase, not by our code. Firebase can
 send them through Resend, so they come from your domain too. Do this in phase 6,
 on the live Firebase project.
 
