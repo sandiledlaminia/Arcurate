@@ -154,7 +154,7 @@ The live app needs its own test accounts. The ones on your computer, such as
 Instead, once the app is live:
 
 1. Sign up as a new company with a clear name, such as "Arcurate Training".
-2. Open **Settings > Company profile** and copy the company ID.
+2. Open **Settings > My account** and copy the company ID.
 3. From `apps/web`, run `deploy/database.sh training <company ID>`. See the
    [hosting guide](HOSTING.md). Do this before you finalise any payroll.
 4. Open **Team** and invite an HR and a payroll account. Send yourself the links.

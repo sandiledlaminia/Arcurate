@@ -168,7 +168,7 @@ Follow [step 5 of the email guide](EMAIL-SETUP.md#step-5-the-sign-in-emails) in 
 
 1. On `https://portal.arcurate.app`, sign up as "Arcurate Training" with an email you
    own.
-2. Copy the company ID from **Settings > Company profile**.
+2. Copy the company ID from **Settings > My account**.
 3. Mark it as a training company **before you add people**:
 
 ```bash
