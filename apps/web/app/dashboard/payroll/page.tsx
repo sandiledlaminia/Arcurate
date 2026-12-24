@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Plus } from "lucide-react";
 import PastPayrolls from "@/components/PastPayrolls";
 import PaySplit, { PAY_COLORS, PayDot, otherDeductions } from "@/components/PaySplit";
 import { Avatar, Badge, Card, CardHeader, Notice, buttonPrimary, buttonSecondary } from "@/components/ui";
@@ -10,10 +10,12 @@ import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import { findPayrollPack } from "@/domain/countries/packs";
 import { formatAmount, formatMoney } from "@/domain/money/money";
 import type { Employee } from "@/domain/employees/employee";
-import type { PayrollPreview } from "@/domain/payroll/run";
+import { payrollCsv } from "@/domain/payroll/csv";
+import { movePeriod, nextPeriodToRun } from "@/domain/payroll/period";
+import type { PastRun, PayrollPreview } from "@/domain/payroll/run";
 import { useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { formatPeriod, toDateKey } from "@/lib/calendar";
+import { formatPeriod } from "@/lib/calendar";
 
 function subscribeToPeriodChange(onStoreChange: () => void) {
   const interval = window.setInterval(onStoreChange, 60_000);
@@ -42,6 +44,7 @@ export default function PayrollPage() {
   const period = selectedPeriod ?? currentPeriod;
   const path = period ? `/payroll/preview/${period}` : null;
   const { data: preview, error: loadError } = useApiQuery<PayrollPreview>(path);
+  const { data: past } = useApiQuery<{ payRuns: PastRun[] }>("/pay-runs");
   const employeesQuery = useApiQuery<{ employees: Employee[] }>("/employees"); // for photos and job titles
   // The figures that were on screen when the box was ticked. If they change,
   // the box clears itself, because the new figures have not been checked.
@@ -53,11 +56,13 @@ export default function PayrollPage() {
 
   const alreadyRun = preview?.finalized ?? false;
   const rows = preview?.rows ?? [];
+  // Where "New payroll" goes. Empty until both answers are known.
+  const newPeriod = past && currentPeriod ? nextPeriodToRun(past.payRuns.map((run) => run.period), currentPeriod) : "";
   const error =
     actionError || (!preview && loadError ? errorMessage(loadError, "Could not load payroll data.") : "");
 
   // The server calculates again and saves its own figures.
-  async function handleFinalize() {
+  async function handleRun() {
     if (!preview || !path || !confirmed || saving) return;
     setSaving(true);
     setActionError("");
@@ -68,11 +73,11 @@ export default function PayrollPage() {
         fingerprint: preview.fingerprint,
         confirmed: true,
       });
-      if (!result.alreadyFinalized) setMessage(`Payroll for ${formatPeriod(period)} was finalized and saved.`);
+      if (!result.alreadyFinalized) setMessage(`Payroll for ${formatPeriod(period)} was run and saved.`);
       void refreshApiData("/pay-runs");
       await refreshApiData(path);
     } catch (err) {
-      setActionError(errorMessage(err, "Could not finalize payroll."));
+      setActionError(errorMessage(err, "Could not run payroll."));
       if (err instanceof ApiError && err.code === "figures_changed") await refreshApiData(path);
     } finally {
       setSaving(false);
@@ -92,8 +97,19 @@ export default function PayrollPage() {
   }
 
   function moveMonth(by: number) {
-    const [year, monthNumber] = period.split("-").map(Number);
-    openMonth(toDateKey(new Date(year, monthNumber - 1 + by, 1)).slice(0, 7));
+    openMonth(movePeriod(period, by));
+  }
+
+  function exportCsv() {
+    if (!preview) return;
+    // The first character tells Excel that the file may contain accented letters.
+    const file = new Blob(["\uFEFF", payrollCsv(preview, fundName)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `payroll-${preview.period}${preview.finalized ? "" : "-not-run"}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -133,7 +149,14 @@ export default function PayrollPage() {
             </div>
             {preview && <Badge tone={alreadyRun ? "green" : "gray"}>{alreadyRun ? "Finalized" : "Not run yet"}</Badge>}
           </div>
-          {alreadyRun && period && <Link href={`/dashboard/payroll/${period}`} className={buttonPrimary}>View payslips</Link>}
+          <div className="flex flex-wrap items-center gap-2">
+            {rows.length > 0 && <button type="button" className={buttonSecondary} onClick={exportCsv}><Download size={16} />Export CSV</button>}
+            {alreadyRun && <Link href={`/dashboard/payroll/${period}`} className={buttonSecondary}>View payslips</Link>}
+            {/* Hidden on the month it would open. That month has "Run payroll" instead. */}
+            {newPeriod && newPeriod !== period && (
+              <button type="button" className={alreadyRun ? buttonPrimary : buttonSecondary} onClick={() => openMonth(newPeriod)}><Plus size={16} />New payroll</button>
+            )}
+          </div>
         </div>
 
         {!preview && !error && (
@@ -226,13 +249,13 @@ export default function PayrollPage() {
                   I have checked the deductions, allowances and working days for {month}.
                   <span className="mt-1 block text-xs text-muted">
                     Everyone gets a full month&apos;s pay. For missed days, add a deduction to the employee first, and remove
-                    it before the next month. Finalized payroll cannot be changed.
+                    it before the next month. Once you run payroll, it cannot be changed.
                   </span>
                 </span>
               </label>
             )}
-            <button type="button" onClick={handleFinalize} disabled={saving || !confirmed || preview.problem !== null} className={buttonPrimary}>
-              {saving ? <SegmentedLoadingIndicator label="Finalizing payroll" segmentSize={3} /> : "Finalize payroll"}
+            <button type="button" onClick={handleRun} disabled={saving || !confirmed || preview.problem !== null} className={buttonPrimary}>
+              {saving ? <SegmentedLoadingIndicator label="Running payroll" segmentSize={3} /> : "Run payroll"}
             </button>
           </div>
         )}

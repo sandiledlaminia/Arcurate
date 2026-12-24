@@ -41,3 +41,9 @@ export function parseMoney(text: string, currency: string): number | null {
   const minor = Math.round(amount * 10 ** findCurrency(currency).decimals);
   return Number.isSafeInteger(minor) ? minor : null;
 }
+
+// "1234.00", for files that a spreadsheet will read as a number.
+export function plainAmount(minor: number, currency: string): string {
+  const { decimals } = findCurrency(currency);
+  return (minor / 10 ** decimals).toFixed(decimals);
+}

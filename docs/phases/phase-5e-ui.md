@@ -10,7 +10,7 @@ rate or payroll calculation changed, and the database did not change.
 | --- | --- |
 | Settings | Four tabs: Company, Time and leave, Payroll, My account. One save bar appears when something changes, with **Save changes** and **Discard** |
 | Dashboard | Shows today: who is present, who is on leave, leave to review, payroll for the month, and the next seven days. Each role sees only its own cards |
-| Payroll | Month arrows, the total net pay, and one table with a bar for each person showing how their pay is divided. Past months are listed below. The back button is gone |
+| Payroll | Month arrows, the total net pay, and one table with a bar for each person showing how their pay is divided. Past months are listed below. **Run payroll** replaces "Finalize payroll", **New payroll** opens the next month to run, and **Export CSV** saves the month on screen as a spreadsheet file. The back button is gone |
 | Employees, Leave, Attendance, Team, Calendar | Smaller headings, one style of table, and panels that fill the window |
 | Employee portal | The first page shows leave, payslips, hours and a clock button |
 | Menu | "Users" is now **Employees** and "Leave & Day Offs" is **Leave**. The number beside Leave counts requests waiting for an answer. Recruitment, Performance and Documents are marked **Soon** |
@@ -25,6 +25,8 @@ Paths are inside `apps/web`.
 | `lib/payroll-draft.ts` | Turns the payroll form into settings, and finds mistakes | Keeps the checks out of the screen |
 | `hooks/useUnsavedWarning.ts` | Warns before you leave with unsaved changes | One save bar means more to lose |
 | `components/PaySplit.tsx` | The bar showing net pay, tax, the fund and other deductions | Used for the total and each person |
+| `domain/payroll/period.ts` | Moves between months, and picks the month a new payroll is for | Tested without a screen |
+| `domain/payroll/csv.ts` | Writes the CSV file | Keeps a typed name from running as a spreadsheet formula |
 | `components/PastPayrolls.tsx` | The list of finalized months | Used on Payroll and the payroll dashboard |
 
 ## Files changed
