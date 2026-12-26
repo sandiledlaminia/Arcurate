@@ -39,6 +39,16 @@ Paths are inside `apps/web`.
 | `app/dashboard`, `app/portal` and their components | The screens above |
 | `tests/payroll.db.test.ts` | Checks who may list past months, and that companies stay apart |
 
+## Small animations (added 2026-12-26)
+
+All of them are in `app/motion.css`, so the speed can be changed in one place.
+
+- Pages rise into place, and rows and messages fade in.
+- Buttons fade between colours and sink in slightly when pressed.
+- The notification list, the phone menu, dialogs and the save bar ease in.
+- The pay bar grows, "show more" sections open smoothly, and light and dark blend.
+- Nothing moves for anyone whose device is set to "reduce motion", or in print.
+
 ## Try it yourself
 
 1. As `owner@sibane.example.test`, open **Settings**. Change the phone number, switch to

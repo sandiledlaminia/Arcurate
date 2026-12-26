@@ -4,6 +4,7 @@ import EnvironmentLabel from "@/components/EnvironmentLabel";
 import Providers from "@/components/Providers";
 import { APP_NAME } from "@/lib/config";
 import "./globals.css";
+import "./motion.css";
 
 const inter = Inter({
   variable: "--font-inter",

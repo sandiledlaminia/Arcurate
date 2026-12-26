@@ -40,7 +40,7 @@ export default function PaySplit({ pay, currency, fundName, className = "" }: {
     .map(({ label, minor }) => `${label}: ${formatMoney(minor, currency)} (${Math.round((minor / pay.grossMinor) * 100)}%)`)
     .join("\n");
   return (
-    <div role="img" aria-label={text.replaceAll("\n", ", ")} title={text} className={`flex h-5 items-center gap-0.5 ${className}`}>
+    <div role="img" aria-label={text.replaceAll("\n", ", ")} title={text} className={`motion-grow flex h-5 items-center gap-0.5 ${className}`}>
       {shown.map(({ part, minor }) => (
         <span key={part} className="h-2 min-w-0.5" style={{ flex: `${minor} 1 0`, backgroundColor: PAY_COLORS[part] }} />
       ))}

@@ -209,7 +209,7 @@ function Settings() {
         </Card>
 
         {(changed.length > 0 || problems.length > 0 || saved) && (
-          <div className="ui-panel sticky bottom-4 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border border-line bg-surface p-3 pl-5 shadow-lg">
+          <div className="motion-rise ui-panel sticky bottom-4 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border border-line bg-surface p-3 pl-5 shadow-lg">
             {problems.length > 0 ? (
               <div role="alert" className="min-w-0 flex-1 text-sm text-danger">
                 {problems.map((problem) => <p key={problem}>{problem}</p>)}

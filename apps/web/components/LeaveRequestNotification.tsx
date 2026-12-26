@@ -55,7 +55,7 @@ export default function LeaveRequestNotification() {
         )}
       </button>
       {open && (
-        <section id="notification-dropdown" aria-label="Recent notifications" className="ui-panel absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] border border-line bg-surface shadow-lg">
+        <section id="notification-dropdown" aria-label="Recent notifications" className="motion-drop ui-panel absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] border border-line bg-surface shadow-lg">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <h2 className="text-sm font-semibold">Recent notifications</h2>
             {!error && <MarkAllRead />}

@@ -33,7 +33,11 @@ export default function ThemeToggle() {
 
   function toggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
+    const apply = () => document.documentElement.setAttribute("data-theme", next);
+    // Blends the two themes, where the browser can and the person wants motion.
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || !document.startViewTransition) apply();
+    else document.startViewTransition(apply);
     try {
       localStorage.setItem("ebox-theme", next);
     } catch {

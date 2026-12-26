@@ -368,7 +368,7 @@ export default function CalendarPage() {
 
       {eventDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="motion-fade fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !savingEvent) {
               setEventDialogOpen(false);
@@ -379,7 +379,7 @@ export default function CalendarPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-calendar-event-title"
-            className="max-h-[90vh] w-full max-w-xl overflow-y-auto border border-line bg-surface p-5 text-main sm:p-6"
+            className="motion-pop max-h-[90vh] w-full max-w-xl overflow-y-auto border border-line bg-surface p-5 text-main sm:p-6"
           >
             <div className="mb-5 flex items-center justify-between gap-4">
               <h2 id="add-calendar-event-title" className="text-lg font-semibold">Add an event</h2>

@@ -291,10 +291,10 @@ export default function DashboardLayout({
         {menuOpen && (
           <div className="fixed inset-0 z-40 md:hidden">
             <div
-              className="absolute inset-0 bg-black/50"
+              className="motion-fade absolute inset-0 bg-black/50"
               onClick={() => setMenuOpen(false)}
             />
-            <aside className="absolute inset-y-0 left-0 w-64">{sidebar}</aside>
+            <aside className="motion-drawer absolute inset-y-0 left-0 w-64">{sidebar}</aside>
           </div>
         )}
       </div>
