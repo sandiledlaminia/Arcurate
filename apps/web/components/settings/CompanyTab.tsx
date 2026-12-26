@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import AppearanceFields from "@/components/AppearanceFields";
-import { Loaded, SettingsGroup } from "@/components/settings/SettingsGroup";
+import { CheckRow, Loaded, SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Field, buttonSecondary } from "@/components/ui";
 import type { CompanyProfile } from "@/domain/companies/company";
 import type { Appearance, CalendarSettings } from "@/domain/companies/settings";
 import type { SettingsForm } from "@/hooks/useApi";
+import { useSession } from "@/components/Providers";
+import { useTips } from "@/hooks/useTips";
 import { SADC_COUNTRIES } from "@/lib/holidays";
 
 export type SavedProfile = CompanyProfile & { id: string; logoUrl: string | null };
@@ -19,6 +21,7 @@ export default function CompanyTab({ profile, canEditProfile, logoPreview, onCho
   calendar: SettingsForm<CalendarSettings>;
   appearance: SettingsForm<Appearance> | null; // null when this person may not change it
 }) {
+  const tips = useTips(useSession().uid);
   return (
     <>
       <SettingsGroup
@@ -94,6 +97,16 @@ export default function CompanyTab({ profile, canEditProfile, logoPreview, onCho
           <Loaded form={appearance}>{(value) => <AppearanceFields value={value} onChange={appearance.edit} />}</Loaded>
         </SettingsGroup>
       )}
+
+      <SettingsGroup title="Tips" description="Small guides that show you where to click. This only changes them for you, on this device.">
+        <CheckRow
+          label="Show tips"
+          hint="Saved straight away. They follow what your role can do."
+          checked={tips.on}
+          onChange={tips.turn}
+        />
+        <button type="button" className={buttonSecondary} onClick={tips.startAgain}>Start all tips again</button>
+      </SettingsGroup>
     </>
   );
 }

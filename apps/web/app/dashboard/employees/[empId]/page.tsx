@@ -144,7 +144,7 @@ function EmployeeDetail() {
                   required
                 />
               </Field>
-              <button className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Adding">Add item</BusyLabel></button>
+              <button data-tip="pay-item" className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Adding">Add item</BusyLabel></button>
               <p className="text-xs text-muted sm:col-span-2">
                 Choose &quot;reduces taxable pay&quot; only {allowableHint}. Benefits that are not cash are not supported: anything
                 entered as an earning is paid out.

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
@@ -23,11 +23,13 @@ import {
 } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { can, type Permission, type Role } from "@/domain/permissions/permissions";
+import { guidesFor } from "@/domain/tips/tips";
 import { ApiError, errorMessage } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import { Avatar, buttonSecondary } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
+import Tips from "@/components/Tips";
 import TrainingBanner from "@/components/TrainingBanner";
 import ScreenLoading from "@/components/ScreenLoading";
 import LeaveRequestNotification from "@/components/LeaveRequestNotification";
@@ -82,6 +84,7 @@ function SettingsLink({ onNavigate }: { onNavigate: () => void }) {
   return (
     <Link
       href="/dashboard/settings"
+      data-tip="nav:/dashboard/settings"
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={`ui-nav-link mb-1 flex items-center gap-3 pl-5 pr-4 py-2 text-sm ${active ? "ui-nav-selected" : "text-muted hover-tint"}`}
@@ -120,6 +123,7 @@ function NavLinks({ role, onNavigate, waitingCount }: { role: Role; onNavigate: 
                 <Link
                   key={href}
                   href={href}
+                  data-tip={`nav:${href}`}
                   aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
                   className={`ui-nav-link flex items-center gap-3 pl-5 pr-4 py-2 text-sm ${
@@ -195,6 +199,8 @@ export default function DashboardLayout({
   const session = useSession();
   const me = useMe();
   const [menuOpen, setMenuOpen] = useState(false);
+  const role = me.data?.role;
+  const guides = useMemo(() => (role ? guidesFor(role) : []), [role]);
 
   // Decide where this person belongs before showing anything.
   const errorCode = me.error instanceof ApiError ? me.error.code : "";
@@ -306,6 +312,7 @@ export default function DashboardLayout({
             <div className="flex items-center gap-3">
               <button
                 className="md:hidden"
+                data-tip="open-menu"
                 onClick={() => setMenuOpen(true)}
                 aria-label="Open menu"
               >
@@ -335,6 +342,9 @@ export default function DashboardLayout({
         <div className="gutter flex flex-1 flex-col py-6">{children}</div>
       </div>
     </div>
+    <Suspense>
+      <Tips guides={guides} home="/dashboard" howToTurnOn="You can turn them on again in Settings, under Company." />
+    </Suspense>
     </NotificationContext.Provider>
   );
 }

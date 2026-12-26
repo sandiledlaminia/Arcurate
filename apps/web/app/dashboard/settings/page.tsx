@@ -157,7 +157,7 @@ function Settings() {
   return (
     <main className="page">
       <form onSubmit={saveAll} className="flex flex-1 flex-col">
-        <div role="tablist" aria-label="Settings" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
+        <div data-tip="settings-tabs" role="tablist" aria-label="Settings" className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
           {TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -222,7 +222,7 @@ function Settings() {
             {changed.length > 0 && (
               <div className="flex gap-2">
                 <button type="button" className={buttonSecondary} disabled={saving} onClick={discardAll}>Discard</button>
-                <button type="submit" className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save changes</BusyLabel></button>
+                <button type="submit" data-tip="settings-save" className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save changes</BusyLabel></button>
               </div>
             )}
           </div>

@@ -49,6 +49,21 @@ All of them are in `app/motion.css`, so the speed can be changed in one place.
 - The pay bar grows, "show more" sections open smoothly, and light and dark blend.
 - Nothing moves for anyone whose device is set to "reduce motion", or in print.
 
+## Tips (added 2026-12-26)
+
+Small bubbles that point at the next button of a task, from the first click to the last.
+
+- The guides are in `domain/tips/tips.ts`: eight for the dashboard and three for the
+  employee portal. People only get the ones their role can do.
+- To point at a button, give it `data-tip="a-name"` and use that name in a guide. A test
+  fails if a guide names a button that is gone.
+- `components/Tips.tsx` finds the button and draws the bubble. It never blocks the page.
+- Doing a step moves the tip on. If a form is closed, the tip goes back to the button
+  that opens it.
+- Each person turns tips on or off for themselves: in the bubble, in **Settings >
+  Company**, or with the light bulb in the employee portal.
+- The choice is kept in the browser (`hooks/useTips.ts`), so tips start again on a new device.
+
 ## Try it yourself
 
 1. As `owner@sibane.example.test`, open **Settings**. Change the phone number, switch to

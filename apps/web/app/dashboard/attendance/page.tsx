@@ -98,7 +98,7 @@ export default function AttendanceAdminPage() {
                         <span className="text-muted">Someone else must review yours</span>
                       ) : record.reviewStatus === "pending" ? (
                         <span className="flex gap-2">
-                          <button className={buttonSmall} onClick={() => void update(`records/${record.id}/review`, { status: "approved" })}>Approve</button>
+                          <button data-tip="attendance-approve" className={buttonSmall} onClick={() => void update(`records/${record.id}/review`, { status: "approved" })}>Approve</button>
                           <button className={buttonSmall} onClick={() => void update(`records/${record.id}/review`, { status: "rejected" })}>Reject</button>
                         </span>
                       ) : <ReviewBadge status={record.reviewStatus} />}
@@ -116,7 +116,7 @@ export default function AttendanceAdminPage() {
         <CardHeader title="Door tags" note="Employees tap a tag with their phone to clock in or out. A tap does not prove they were there.">
           <form onSubmit={createTag} className="flex w-full gap-2 sm:w-auto">
             <input aria-label="Door name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="Door name" className="field min-w-0 sm:!w-52" />
-            <button className={`${buttonSecondary} shrink-0`} disabled={busy || !name.trim()}>Add tag</button>
+            <button data-tip="tag-add" className={`${buttonSecondary} shrink-0`} disabled={busy || !name.trim()}>Add tag</button>
           </form>
         </CardHeader>
         {tags.length === 0 && <p className="px-5 py-4 text-sm text-muted">{tagsQuery.isPending ? "Loading…" : "No door tags yet."}</p>}
@@ -129,7 +129,7 @@ export default function AttendanceAdminPage() {
               </span>
               {tag.active && (
                 <span className="flex gap-2">
-                  <button type="button" className={buttonSmall} onClick={() => void copyLink(tag)}>{copiedId === tag.id ? "Link copied" : "Copy link"}</button>
+                  <button type="button" data-tip="tag-copy" className={buttonSmall} onClick={() => void copyLink(tag)}>{copiedId === tag.id ? "Link copied" : "Copy link"}</button>
                   <button type="button" className={buttonSmall} onClick={() => revoke(tag)}>Revoke</button>
                 </span>
               )}

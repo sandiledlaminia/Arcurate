@@ -73,7 +73,7 @@ export default function EmployeeAttendancePage() {
           <CardHeader title="Clock in or out" note={`HR reviews every record. Times are in ${timeZone}.`} />
           <div className="px-5 py-4">
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={buttonPrimary} disabled={clocking} onClick={() => void clock("check-in")}>Clock in</button>
+              <button type="button" data-tip="clock-in" className={buttonPrimary} disabled={clocking} onClick={() => void clock("check-in")}>Clock in</button>
               <button type="button" className={buttonSecondary} disabled={clocking} onClick={() => void clock("check-out")}>Clock out</button>
             </div>
             {clockError && <p role="alert" className="mt-3 text-sm text-danger">{clockError}</p>}
@@ -93,7 +93,7 @@ export default function EmployeeAttendancePage() {
             </div>
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
-            <button className={`${buttonPrimary} w-full`} disabled={saving}><BusyLabel busy={saving} label="Saving">Save hours</BusyLabel></button>
+            <button data-tip="hours-save" className={`${buttonPrimary} w-full`} disabled={saving}><BusyLabel busy={saving} label="Saving">Save hours</BusyLabel></button>
           </form>
         </Card>
       </div>

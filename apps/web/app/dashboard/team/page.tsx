@@ -162,7 +162,7 @@ export default function TeamPage() {
                 </select>
               </Field>
             )}
-            <button className={`${buttonPrimary} w-full`} disabled={busy}>
+            <button data-tip="team-add" className={`${buttonPrimary} w-full`} disabled={busy}>
               {from === "employees" ? `Give the ${roleLabels[role]} role` : "Send invitation"}
             </button>
           </form>

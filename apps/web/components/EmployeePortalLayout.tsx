@@ -5,17 +5,20 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { Building2, Clock, LayoutDashboard, LogOut, Plane, Wallet } from "lucide-react";
+import { Building2, Clock, LayoutDashboard, Lightbulb, LightbulbOff, LogOut, Plane, Wallet } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
+import Tips from "@/components/Tips";
 import TrainingBanner from "@/components/TrainingBanner";
+import { PORTAL_GUIDES } from "@/domain/tips/tips";
 import { errorMessage } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { APP_NAME } from "@/lib/config";
 import ScreenLoading from "@/components/ScreenLoading";
 import { useSession } from "@/components/Providers";
 import { useMe } from "@/hooks/useApi";
+import { useTips } from "@/hooks/useTips";
 import { useCompanyAppearance } from "@/hooks/useCompanyAppearance";
 
 type PortalIdentity = {
@@ -63,6 +66,7 @@ export default function EmployeePortalLayout({
   const session = useSession();
   const { data: me, error: loadError } = useMe();
   const [error, setError] = useState("");
+  const tips = useTips(session.uid);
   const signedOut = session.ready && !session.uid;
 
   useEffect(() => {
@@ -136,6 +140,7 @@ export default function EmployeePortalLayout({
                 <Link
                   key={href}
                   href={href}
+                  data-tip={`nav:${href}`}
                   aria-current={active ? "page" : undefined}
                   className={`ui-nav-link flex shrink-0 items-center gap-3 pl-4 pr-3 py-2 text-sm ${
                     active
@@ -194,6 +199,16 @@ export default function EmployeePortalLayout({
                   <Building2 size={16} />
                 </Link>
               )}
+              <button
+                type="button"
+                onClick={() => (tips.on ? tips.turn(false) : tips.startAgain())}
+                aria-label="Show tips"
+                aria-pressed={tips.on}
+                title={tips.on ? "Turn off tips" : "Show tips from the start"}
+                className={`flex h-8 w-8 items-center justify-center border border-line bg-surface hover-tint ${tips.on ? "text-accent" : "text-muted"}`}
+              >
+                {tips.on ? <Lightbulb size={16} /> : <LightbulbOff size={16} />}
+              </button>
               <ThemeToggle />
               <button
                 type="button"
@@ -215,6 +230,7 @@ export default function EmployeePortalLayout({
           <main className="gutter flex flex-1 flex-col py-6">{children}</main>
         </div>
       </div>
+      <Tips guides={PORTAL_GUIDES} home="/portal" howToTurnOn="Select the light bulb at the top to turn them on again." />
     </PortalContext.Provider>
   );
 }

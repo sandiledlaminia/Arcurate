@@ -72,6 +72,7 @@ export default function EmployeePayslipsPage() {
               <button
                 type="button"
                 onClick={() => handleDownload(payslip)}
+                data-tip="payslip-download"
                 className={buttonSecondary}
               >
                 Download PDF

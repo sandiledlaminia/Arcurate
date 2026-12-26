@@ -62,7 +62,7 @@ export default function JobAndSalary({ employee, isOwn }: { employee: Employee; 
           <Field label="Applies from">
             <input className="field" type="date" min={employee.startDate} value={validFrom} onChange={(event) => setValidFrom(event.target.value)} required />
           </Field>
-          <button className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save change</BusyLabel></button>
+          <button data-tip="pay-salary" className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save change</BusyLabel></button>
           <p className="text-xs text-muted sm:col-span-2">
             Payroll uses the salary on the last day of the month, for the whole month. Finalized payslips never change. To correct
             a mistake, save again with the same date.

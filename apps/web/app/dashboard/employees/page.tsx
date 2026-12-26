@@ -334,6 +334,7 @@ export default function EmployeesPage() {
               {/* Takes the height of a label, so the button lines up with the fields beside it. */}
               <span aria-hidden="true" className="field-label invisible max-sm:hidden">&nbsp;</span>
               <button
+                data-tip="employee-save"
                 className={`${buttonPrimary} w-full`}
                 disabled={saving || !currency}
               >
@@ -365,6 +366,7 @@ export default function EmployeesPage() {
             </div>
             <button
               type="button"
+              data-tip={showForm ? undefined : "employee-add"}
               disabled={saving}
               onClick={() => {
                 // The employee is already saved, so closing means "no photo".
@@ -486,7 +488,7 @@ export default function EmployeesPage() {
                     </button>
                   ) : selected.email && selected.status === "active" && (
                     <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button type="button" className={`${buttonSecondary} !px-2`} onClick={() => handleEmailActivation(selected)} disabled={emailSaving}>
+                      <button type="button" data-tip="employee-invite" className={`${buttonSecondary} !px-2`} onClick={() => handleEmailActivation(selected)} disabled={emailSaving}>
                         Email portal link
                       </button>
                       <button type="button" className={`${buttonSecondary} !px-2`} onClick={() => handleCopyActivationLink(selected)} disabled={emailSaving}>
@@ -502,6 +504,7 @@ export default function EmployeesPage() {
                 <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
                   <Link
                     href={`/dashboard/employees/${selected.id}`}
+                    data-tip="employee-pay"
                     className={buttonPrimary}
                   >
                     Manage salary and pay items

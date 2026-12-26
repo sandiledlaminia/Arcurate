@@ -95,7 +95,7 @@ export default function LeavePage() {
                 <p className="text-muted">Your own request. Someone else must review it.</p>
               ) : (
                 <div className="flex gap-2">
-                  <button type="button" className={buttonPrimary} disabled={saving !== null} onClick={() => handleReview(request, "approved")}>
+                  <button type="button" data-tip="leave-approve" className={buttonPrimary} disabled={saving !== null} onClick={() => handleReview(request, "approved")}>
                     <BusyLabel busy={saving?.id === request.id && saving.status === "approved"} label="Saving">Approve</BusyLabel>
                   </button>
                   <button type="button" className={buttonSecondary} disabled={saving !== null} onClick={() => handleReview(request, "declined")}>

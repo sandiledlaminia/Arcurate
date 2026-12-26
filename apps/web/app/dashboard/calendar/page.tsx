@@ -268,7 +268,7 @@ export default function CalendarPage() {
                   </button>
                 ))}
               </div>
-              <button type="button" className={`${buttonPrimary} min-h-10 px-4`} onClick={openEventDialog}>
+              <button type="button" data-tip="event-add" className={`${buttonPrimary} min-h-10 px-4`} onClick={openEventDialog}>
                 <Plus size={16} aria-hidden="true" />
                 Add event
               </button>
@@ -462,6 +462,7 @@ export default function CalendarPage() {
                 </button>
                 <button
                   type="submit"
+                  data-tip="event-save"
                   className={buttonPrimary}
                   disabled={savingEvent}
                 >

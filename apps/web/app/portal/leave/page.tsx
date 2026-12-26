@@ -183,7 +183,7 @@ export default function EmployeeLeavePage() {
             {leaveTypesError && <p role="alert" className="text-sm text-danger">Could not load leave types: {leaveTypesError}</p>}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
-            <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving || !leaveTypes}>
+            <button type="submit" data-tip="leave-send" className={`${buttonPrimary} w-full`} disabled={saving || !leaveTypes}>
               <BusyLabel busy={saving} label="Sending">Send request</BusyLabel>
             </button>
           </div>

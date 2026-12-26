@@ -238,7 +238,7 @@ export default function PayrollPage() {
             {preview.problem ? (
               <p role="status" className="min-w-0 flex-1 text-sm text-danger">{preview.problem}</p>
             ) : (
-              <label className="flex min-w-60 flex-1 items-start gap-3 text-sm">
+              <label data-tip="payroll-check" className="flex min-w-60 flex-1 items-start gap-3 text-sm">
                 <input
                   type="checkbox"
                   className="mt-0.5 h-4 w-4 shrink-0"
@@ -254,7 +254,7 @@ export default function PayrollPage() {
                 </span>
               </label>
             )}
-            <button type="button" onClick={handleRun} disabled={saving || !confirmed || preview.problem !== null} className={buttonPrimary}>
+            <button type="button" data-tip="payroll-run" onClick={handleRun} disabled={saving || !confirmed || preview.problem !== null} className={buttonPrimary}>
               {saving ? <SegmentedLoadingIndicator label="Running payroll" segmentSize={3} /> : "Run payroll"}
             </button>
           </div>
