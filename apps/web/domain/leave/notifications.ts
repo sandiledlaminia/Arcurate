@@ -1,6 +1,7 @@
 // The list behind the bell in the dashboard. Each reviewer has their own
 // "read" marks.
 
+import { z } from "zod";
 import type { LeaveStatus, LeaveType } from "./leave";
 
 export type LeaveNotification = {
@@ -12,6 +13,9 @@ export type LeaveNotification = {
 };
 
 export type LeaveNotifications = { enabled: boolean; notifications: LeaveNotification[] };
+
+// The list shows 200 at most.
+export const markReadSchema = z.strictObject({ ids: z.array(z.uuid()).min(1).max(200) });
 
 export function unreadNotificationCount(notifications: LeaveNotification[]): number {
   return notifications.filter((notification) => !notification.read).length;

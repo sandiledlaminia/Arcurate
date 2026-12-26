@@ -25,6 +25,16 @@ export function useLeaveNotifications() {
     });
   }, [notifications, setApiData]);
 
+  const markAllRead = useCallback(async () => {
+    const ids = notifications?.filter(({ read }) => !read).map(({ id }) => id) ?? [];
+    if (ids.length === 0) return;
+    await api(`${PATH}/read`, "PUT", { ids });
+    setApiData<LeaveNotifications>(PATH, (current) => current && {
+      ...current,
+      notifications: current.notifications.map((item) => ids.includes(item.id) ? { ...item, read: true } : item),
+    });
+  }, [notifications, setApiData]);
+
   return {
     visible: canReview && data?.enabled !== false,
     notifications,
@@ -32,6 +42,7 @@ export function useLeaveNotifications() {
     // Requests nobody has reviewed yet. The menu shows this number.
     waitingCount: notifications && notifications.filter(({ status }) => status === "pending").length,
     markRead,
+    markAllRead,
     error: error ? `Could not load leave notifications: ${errorMessage(error, "unknown error")}` : "",
   };
 }

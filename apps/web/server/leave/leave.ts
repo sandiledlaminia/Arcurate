@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Problem } from "../../domain/errors";
 import { isLeaveTypeEnabled, type LeaveRequest, type NewLeaveRequest } from "../../domain/leave/leave";
 import type { LeaveNotifications } from "../../domain/leave/notifications";
@@ -123,4 +123,19 @@ export async function markLeaveNotificationRead(tx: Transaction, actor: Actor, l
     .values({ companyId: actor.companyId, firebaseUid: actor.uid, leaveRequestId })
     .onConflictDoNothing();
   return { id: leaveRequestId, read: true };
+}
+
+// Skips any ID that is not one of this company's requests.
+export async function markLeaveNotificationsRead(tx: Transaction, actor: Actor, ids: string[]) {
+  const requests = await tx
+    .select({ id: leaveRequests.id })
+    .from(leaveRequests)
+    .where(and(eq(leaveRequests.companyId, actor.companyId), inArray(leaveRequests.id, ids)));
+  if (requests.length > 0) {
+    await tx
+      .insert(leaveNotificationReads)
+      .values(requests.map(({ id }) => ({ companyId: actor.companyId, firebaseUid: actor.uid, leaveRequestId: id })))
+      .onConflictDoNothing();
+  }
+  return { ids: requests.map(({ id }) => id) };
 }

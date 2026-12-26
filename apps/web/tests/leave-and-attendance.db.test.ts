@@ -15,6 +15,7 @@ import { PATCH as patchEmployee } from "../app/api/v1/employees/[id]/route";
 import { POST as createEmployee } from "../app/api/v1/employees/route";
 import { GET as holidays } from "../app/api/v1/holidays/route";
 import { PUT as markRead } from "../app/api/v1/leave-notifications/[id]/read/route";
+import { PUT as markAllRead } from "../app/api/v1/leave-notifications/read/route";
 import { GET as listNotifications } from "../app/api/v1/leave-notifications/route";
 import { POST as reviewLeave } from "../app/api/v1/leave-requests/[id]/review/route";
 import { GET as listLeave } from "../app/api/v1/leave-requests/route";
@@ -167,6 +168,20 @@ describe("leave notifications", () => {
     expect((await call(markRead, HR, {}, { id })).status).toBe(200); // twice is harmless
     expect(await isRead(HR, id)).toBe(true);
     expect(await isRead(OWNER, id)).toBe(false);
+  });
+
+  it("marks several as read at once, for one reviewer only", async () => {
+    const ids = [await askForLeave(), await askForLeave()];
+    const strangers = crypto.randomUUID(); // not one of this company's requests
+    expect((await call(markAllRead, HR, { ids: [...ids, strangers] })).json.ids.sort()).toEqual([...ids].sort());
+    for (const id of ids) {
+      expect(await isRead(HR, id)).toBe(true);
+      expect(await isRead(OWNER, id)).toBe(false);
+    }
+    expect((await call(markAllRead, HR, { ids })).status).toBe(200); // twice is harmless
+    expect((await call(markAllRead, STRANGER, { ids })).json).toEqual({ ids: [] });
+    expect((await call(markAllRead, PAYROLL, { ids })).code).toBe("not_allowed");
+    expect((await call(markAllRead, HR, { ids: [] })).status).toBe(400);
   });
 
   it("is for the owner and HR, and can be switched off", async () => {

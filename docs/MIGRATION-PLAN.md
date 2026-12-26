@@ -330,6 +330,7 @@ email, seeing only their own records unless noted.
 | `GET`, `POST /me/leave-requests` | E | Own requests |
 | `GET /leave-notifications` | O H | Requests with read status |
 | `PUT /leave-notifications/{id}/read` | O H | Mark as read |
+| `PUT /leave-notifications/read` | O H | Mark several as read |
 | `GET /calendar-events` | O P H E | Company events |
 | `POST /calendar-events` | O P H | Add an event |
 | `GET /attendance/tags`, `POST /attendance/tags` | O H | Door tags |

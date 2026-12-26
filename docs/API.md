@@ -217,6 +217,7 @@ Dates are days, such as `2027-03-01`. A request is `pending`, `approved` or
 | `GET /leave-requests` | Owner, HR | | `{ "leaveRequests": [...] }`, everyone's, newest first |
 | `POST /leave-requests/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"declined"` | `{ "id", "status" }` |
 | `GET /leave-notifications` | Owner, HR | | `{ "enabled", "notifications": [...] }`, the latest 200, each with `read` |
+| `PUT /leave-notifications/read` | Owner, HR | `{ "ids": [...] }`, 1 to 200 | `{ "ids" }`, the ones now read |
 | `PUT /leave-notifications/{id}/read` | Owner, HR | | `{ "id", "read" }`. The ID is the leave request's |
 
 - `leaveType` is `annual`, `sick` or `other`.
