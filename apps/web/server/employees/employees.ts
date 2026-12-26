@@ -10,7 +10,7 @@ import { hasLeft } from "../../domain/employees/employment";
 import { termsHistory, termsOn, type EmploymentTerms, type NewTerms } from "../../domain/employees/terms";
 import { localDay } from "../../domain/attendance/clock";
 import { Problem } from "../../domain/errors";
-import type { Actor } from "../../domain/permissions/permissions";
+import { isOwnRecord, type Actor } from "../../domain/permissions/permissions";
 import { brokeUniqueRule } from "../db/errors";
 import { companies, employees, employmentTerms, files, memberships, payItems } from "../db/schema";
 import type { Transaction } from "../db/transaction";
@@ -185,8 +185,16 @@ export async function listTerms(tx: Transaction, actor: Actor, id: string): Prom
     ({ validFrom, jobTitle, basicSalaryMinor, currency }));
 }
 
+// Salary, allowances and deductions are always changed by somebody else.
+function refuseOwnPay(actor: Actor, id: string) {
+  if (isOwnRecord(actor, id)) {
+    throw new Problem("forbidden", "own_pay", "You cannot change your own pay. Ask someone else on your team to do it.");
+  }
+}
+
 // Finished payslips never change. Months that are not finished use the new terms.
 export async function addTerms(tx: Transaction, actor: Actor, id: string, input: NewTerms) {
+  refuseOwnPay(actor, id);
   const employee = await getEmployee(tx, actor, id);
   if (input.validFrom < employee.startDate) {
     throw new Problem("invalid", "invalid_input", "The change cannot start before the employee's start date.");
@@ -208,6 +216,7 @@ async function lockEmployee(tx: Transaction, actor: Actor, id: string) {
 }
 
 export async function addPayItem(tx: Transaction, actor: Actor, employeeId: string, input: NewPayItem) {
+  refuseOwnPay(actor, employeeId);
   await lockEmployee(tx, actor, employeeId);
   const employee = await getEmployee(tx, actor, employeeId);
   // As before, adding an identical item again changes nothing.
@@ -226,6 +235,7 @@ export async function addPayItem(tx: Transaction, actor: Actor, employeeId: stri
 
 // Ends the item instead of deleting it, so its history stays.
 export async function endPayItem(tx: Transaction, actor: Actor, employeeId: string, itemId: string) {
+  refuseOwnPay(actor, employeeId);
   await tx
     .update(payItems)
     .set({ endedAt: new Date() })

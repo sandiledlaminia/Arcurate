@@ -431,6 +431,8 @@ nobody gains or loses access.
 | C13 | HR and payroll users who are employees keep their own portal | "Own" records now depend on having an employee record, not on the role. Users without one still have no portal |
 | C14 | Nobody can review their own leave | Needed once reviewers can also be employees |
 | C15 | Only the owner can mark a team member as having left, or undo it | It ends their team access, so HR or payroll could otherwise remove each other |
+| C16 | HR and payroll cannot change their own salary, allowances or deductions | Your answer on 2026-12-26. Needed once they can also be employees |
+| C17 | Nobody can review their own clock records | Your answer on 2026-12-26, for the same reason as C14 |
 
 ## 9. Behaviour that will change
 

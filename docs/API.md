@@ -169,10 +169,10 @@ and only with their own ID.
 | `GET /employees/{id}` | | The employee |
 | `PATCH /employees/{id}` | Any of `{ "email", "status", "leavingDate" }` | The employee |
 | `GET /employees/{id}/terms` | | `{ "terms": [...] }`, the job and salary history, newest first |
-| `POST /employees/{id}/terms` | `{ "validFrom", "jobTitle", "basicSalaryMinor" }` | The employee |
+| `POST /employees/{id}/terms` | `{ "validFrom", "jobTitle", "basicSalaryMinor" }` | The employee. 403 `own_pay` for yourself |
 | `POST /employees/{id}/activation-email` | | `{ "sentTo" }` |
-| `POST /employees/{id}/pay-items` | `{ "name", "kind", "taxable", "reducesTaxable", "amountMinor" }` | The employee |
-| `DELETE /employees/{id}/pay-items/{itemId}` | | The employee |
+| `POST /employees/{id}/pay-items` | `{ "name", "kind", "taxable", "reducesTaxable", "amountMinor" }` | The employee. 403 `own_pay` for yourself |
+| `DELETE /employees/{id}/pay-items/{itemId}` | | The employee. 403 `own_pay` for yourself |
 
 - Money is in whole minor units. `basicSalaryMinor: 1234567` with currency `SZL`
   means E 12,345.67.
@@ -256,7 +256,7 @@ A day is a calendar day in the company's time zone. Times are in UTC.
 | `POST /attendance/tags` | Owner, HR | `{ "name" }` | The tag |
 | `POST /attendance/tags/{id}/revoke` | Owner, HR | | The tag, with `"active": false` |
 | `GET /attendance/records` | Owner, HR | | `{ "records": [...] }`, the latest 100 |
-| `POST /attendance/records/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"rejected"` | `{ "id", "reviewStatus" }` |
+| `POST /attendance/records/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"rejected"` | `{ "id", "reviewStatus" }`. 403 `own_record` for your own |
 | `GET /attendance/summary/{day}` | Owner, HR | | `{ "missing", "holidaysUnknown", "rows": [...] }` |
 
 - **A button** sends `{ "requestId", "action" }`, where `action` is `check-in` or

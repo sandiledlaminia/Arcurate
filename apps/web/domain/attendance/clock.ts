@@ -78,6 +78,7 @@ export type AttendanceTag = { id: string; name: string; active: boolean };
 
 export type AttendanceRecord = {
   id: string;
+  employeeId: string;
   employeeName: string;
   day: string;
   checkInAt: string;

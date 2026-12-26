@@ -42,7 +42,8 @@ An employee can also be HR or Payroll, with the same login.
 | Change a role, or remove someone | Yes | No | No |
 | Mark a team member as having left | Yes | No | No |
 
-- Nobody can approve or decline their own leave. Someone else must do it.
+- Nobody can review their own leave or clock records. Someone else must do it.
+- Nobody can change their own salary, allowances or deductions.
 - When an employee leaves the company, their team role stops working too.
 - An outsider is still invited by email. An employee's email is refused there,
   because joining that way would leave them without a portal.

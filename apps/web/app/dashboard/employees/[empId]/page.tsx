@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import BusyLabel from "@/components/BusyLabel";
 import { Avatar, Badge, Card, CardHeader, Field, buttonBack, buttonPrimary, buttonSmall } from "@/components/ui";
 import type { Employee, PayItem } from "@/domain/employees/employee";
 import { currencyStep, currencySymbol, formatMoney, parseMoney } from "@/domain/money/money";
@@ -92,6 +93,7 @@ function EmployeeDetail() {
   }
 
   const items = employee.payItems;
+  const isOwn = me?.employee?.id === employee.id; // the server refuses changes to your own pay
 
   return (
     <main className="page">
@@ -112,40 +114,44 @@ function EmployeeDetail() {
       </div>
 
       <div className="grid flex-1 grid-cols-1 gap-5 xl:grid-cols-2">
-        <JobAndSalary employee={employee} />
+        <JobAndSalary employee={employee} isOwn={isOwn} />
 
         <Card flush>
           <CardHeader title="Allowances and deductions" note="Added to or taken off pay every month." />
-          <form onSubmit={handleAdd} className="grid items-end gap-4 px-5 py-4 sm:grid-cols-2">
-            <Field label="Name">
-              <input className="field" placeholder="e.g. Transport allowance" value={name} onChange={(e) => setName(e.target.value)} required />
-            </Field>
-            <Field label="Type">
-              <select className="field" value={type} onChange={(e) => setType(e.target.value)}>
-                <option value="earning-taxable">Earning (taxable)</option>
-                <option value="earning-nontaxable">Earning (not taxable)</option>
-                <option value="deduction">Deduction (after tax)</option>
-                <option value="deduction-allowable">Deduction (reduces taxable pay)</option>
-              </select>
-            </Field>
-            <Field label={`Monthly amount (${currencySymbol(employee.currency)})`}>
-              <input
-                className="field"
-                type="number"
-                step={currencyStep(employee.currency)}
-                min={currencyStep(employee.currency)}
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                required
-              />
-            </Field>
-            <button className={buttonPrimary} disabled={saving}>{saving ? "Adding…" : "Add item"}</button>
-            <p className="text-xs text-muted sm:col-span-2">
-              Choose &quot;reduces taxable pay&quot; only {allowableHint}. Benefits that are not cash are not supported: anything
-              entered as an earning is paid out.
-            </p>
-            {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
-          </form>
+          {isOwn ? (
+            <p className="px-5 py-4 text-sm text-muted">This is your own pay. Someone else must change it.</p>
+          ) : (
+            <form onSubmit={handleAdd} className="grid items-end gap-4 px-5 py-4 sm:grid-cols-2">
+              <Field label="Name">
+                <input className="field" placeholder="e.g. Transport allowance" value={name} onChange={(e) => setName(e.target.value)} required />
+              </Field>
+              <Field label="Type">
+                <select className="field" value={type} onChange={(e) => setType(e.target.value)}>
+                  <option value="earning-taxable">Earning (taxable)</option>
+                  <option value="earning-nontaxable">Earning (not taxable)</option>
+                  <option value="deduction">Deduction (after tax)</option>
+                  <option value="deduction-allowable">Deduction (reduces taxable pay)</option>
+                </select>
+              </Field>
+              <Field label={`Monthly amount (${currencySymbol(employee.currency)})`}>
+                <input
+                  className="field"
+                  type="number"
+                  step={currencyStep(employee.currency)}
+                  min={currencyStep(employee.currency)}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  required
+                />
+              </Field>
+              <button className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Adding">Add item</BusyLabel></button>
+              <p className="text-xs text-muted sm:col-span-2">
+                Choose &quot;reduces taxable pay&quot; only {allowableHint}. Benefits that are not cash are not supported: anything
+                entered as an earning is paid out.
+              </p>
+              {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
+            </form>
+          )}
           {items.length === 0 ? (
             <p className="border-t border-line px-5 py-4 text-sm text-muted">No allowances or deductions yet.</p>
           ) : (
@@ -158,7 +164,7 @@ function EmployeeDetail() {
                       <td className="font-medium">{item.name}</td>
                       <td>{describeKind(item)}</td>
                       <td className="num">{formatMoney(item.amountMinor, employee.currency)}</td>
-                      <td className="text-right"><button type="button" onClick={() => handleRemove(item)} className={buttonSmall}>Remove</button></td>
+                      <td className="text-right">{!isOwn && <button type="button" onClick={() => handleRemove(item)} className={buttonSmall}>Remove</button>}</td>
                     </tr>
                   ))}
                 </tbody>

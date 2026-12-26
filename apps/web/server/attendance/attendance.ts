@@ -11,7 +11,7 @@ import {
 } from "../../domain/attendance/clock";
 import type { Timesheet } from "../../domain/attendance/timesheet";
 import { Problem } from "../../domain/errors";
-import type { Actor } from "../../domain/permissions/permissions";
+import { isOwnRecord, type Actor } from "../../domain/permissions/permissions";
 import { attendanceRecords, attendanceRequests, attendanceTags, companies, employees, timesheets } from "../db/schema";
 import type { Transaction } from "../db/transaction";
 
@@ -153,6 +153,7 @@ export async function listRecords(tx: Transaction, actor: Actor): Promise<Attend
   const rows = await tx
     .select({
       id: attendanceRecords.id,
+      employeeId: attendanceRecords.employeeId,
       employeeName: attendanceRecords.employeeName,
       day: attendanceRecords.day,
       checkInAt: attendanceRecords.checkInAt,
@@ -170,14 +171,20 @@ export async function listRecords(tx: Transaction, actor: Actor): Promise<Attend
 
 export async function reviewRecord(tx: Transaction, actor: Actor, id: string, status: "approved" | "rejected") {
   const isThisRecord = and(eq(attendanceRecords.companyId, actor.companyId), eq(attendanceRecords.id, id));
+  const [record] = await tx
+    .select({ employeeId: attendanceRecords.employeeId })
+    .from(attendanceRecords)
+    .where(isThisRecord);
+  if (!record) throw new Problem("not_found", "not_found", RECORD_NOT_FOUND);
+  if (isOwnRecord(actor, record.employeeId)) {
+    throw new Problem("forbidden", "own_record", "You cannot review your own clock records. Ask the owner or another HR user.");
+  }
   const changed = await tx
     .update(attendanceRecords)
     .set({ reviewStatus: status, reviewedBy: actor.uid, reviewedAt: new Date() })
     .where(and(isThisRecord, eq(attendanceRecords.reviewStatus, "pending")))
     .returning({ id: attendanceRecords.id });
   if (changed.length === 0) {
-    const [existing] = await tx.select({ id: attendanceRecords.id }).from(attendanceRecords).where(isThisRecord);
-    if (!existing) throw new Problem("not_found", "not_found", RECORD_NOT_FOUND);
     throw new Problem("conflict", "already_reviewed", "This record has already been reviewed.");
   }
   return { id, reviewStatus: status };

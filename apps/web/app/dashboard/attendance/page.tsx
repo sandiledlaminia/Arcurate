@@ -9,7 +9,8 @@ import { api, errorMessage } from "@/lib/api";
 import { formatCalendarDate } from "@/lib/calendar";
 
 export default function AttendanceAdminPage() {
-  const company = useMe().data?.company;
+  const me = useMe().data;
+  const company = me?.company;
   const timeZone = company?.timeZone ?? "UTC";
   const tagsQuery = useApiQuery<{ tags: AttendanceTag[] }>("/attendance/tags");
   const recordsQuery = useApiQuery<{ records: AttendanceRecord[] }>("/attendance/records");
@@ -22,7 +23,7 @@ export default function AttendanceAdminPage() {
   const records = recordsQuery.data?.records ?? [];
   const loadError = tagsQuery.error ?? recordsQuery.error;
   const error = actionError || (loadError ? errorMessage(loadError, "Could not load attendance.") : "");
-  const waiting = records.filter((record) => record.reviewStatus === "pending").length;
+  const waiting = records.filter((record) => record.reviewStatus === "pending" && record.employeeId !== me?.employee?.id).length;
 
   async function createTag(event: React.FormEvent) {
     event.preventDefault();
@@ -93,7 +94,9 @@ export default function AttendanceAdminPage() {
                     <td>{localTime(new Date(record.checkInAt), timeZone)}</td>
                     <td>{record.checkOutAt ? localTime(new Date(record.checkOutAt), timeZone) : "–"}</td>
                     <td>
-                      {record.reviewStatus === "pending" ? (
+                      {record.reviewStatus === "pending" && record.employeeId === me?.employee?.id ? (
+                        <span className="text-muted">Someone else must review yours</span>
+                      ) : record.reviewStatus === "pending" ? (
                         <span className="flex gap-2">
                           <button className={buttonSmall} onClick={() => void update(`records/${record.id}/review`, { status: "approved" })}>Approve</button>
                           <button className={buttonSmall} onClick={() => void update(`records/${record.id}/review`, { status: "rejected" })}>Reject</button>

@@ -9,6 +9,12 @@ import { POST as createCompany } from "../app/api/v1/companies/route";
 import { POST as setUpCompany } from "../app/api/v1/company/setup/route";
 import { GET as listEmployees, POST as createEmployee } from "../app/api/v1/employees/route";
 import { POST as join } from "../app/api/v1/invitation/route";
+import { POST as reviewRecord } from "../app/api/v1/attendance/records/[id]/review/route";
+import { GET as listRecords } from "../app/api/v1/attendance/records/route";
+import { DELETE as endPayItem } from "../app/api/v1/employees/[id]/pay-items/[itemId]/route";
+import { POST as addPayItem } from "../app/api/v1/employees/[id]/pay-items/route";
+import { POST as addTerms } from "../app/api/v1/employees/[id]/terms/route";
+import { POST as clock } from "../app/api/v1/me/attendance/route";
 import { PATCH as changeEmployee } from "../app/api/v1/employees/[id]/route";
 import { POST as reviewLeave } from "../app/api/v1/leave-requests/[id]/review/route";
 import { GET as listNotifications } from "../app/api/v1/leave-notifications/route";
@@ -250,6 +256,36 @@ describe("employees on the team", () => {
     expect([await notified(WORKER), await notified(HR)]).toEqual([0, 1]);
     expect((await call(reviewLeave, HR, { status: "approved" }, { id: own })).status).toBe(200);
     expect((await call(reviewLeave, HR, { status: "approved" }, { id: own })).code).toBe("already_reviewed");
+  });
+
+  it("stops people from reviewing their own clock records", async () => {
+    const tapped = await call(clock, WORKER, { requestId: crypto.randomUUID(), action: "check-in" });
+    expect(tapped.status).toBe(200);
+    const [record] = (await call(listRecords, WORKER)).json.records;
+    expect(record.employeeId).toBe(workerId);
+    for (const status of ["approved", "rejected"]) {
+      expect((await call(reviewRecord, WORKER, { status }, { id: record.id })).code).toBe("own_record");
+    }
+    expect((await call(reviewRecord, HR, { status: "approved" }, { id: record.id })).status).toBe(200);
+    expect((await call(reviewRecord, HR, { status: "approved" }, { id: record.id })).code).toBe("already_reviewed");
+  });
+
+  it("stops HR and payroll from changing their own pay, but not anyone else's", async () => {
+    const raise = { validFrom: "2026-02-01", jobTitle: "Clerk", basicSalaryMinor: 900_000 };
+    const bonus = { name: "Bonus", kind: "earning", taxable: true, reducesTaxable: false, amountMinor: 100_000 };
+    const own = { id: workerId };
+    const other = { id: await hire("neighbour") };
+    const added = await call(addPayItem, OWNER, { ...bonus, name: "Loan", kind: "deduction", taxable: false }, own);
+    const itemId = added.json.payItems[0].id;
+    for (const role of ["hr", "payroll"]) {
+      await call(changeRole, OWNER, { role }, { uid: "team-worker" });
+      expect((await call(addTerms, WORKER, raise, own)).code).toBe("own_pay");
+      expect((await call(addPayItem, WORKER, bonus, own)).code).toBe("own_pay");
+      expect((await call(endPayItem, WORKER, undefined, { ...own, itemId })).code).toBe("own_pay");
+      expect((await call(addTerms, WORKER, raise, other)).status).toBe(200);
+      expect((await call(addPayItem, WORKER, bonus, other)).status).toBe(200);
+    }
+    expect((await call(addTerms, OWNER, raise, own)).json.basicSalaryMinor).toBe(900_000);
   });
 
   it("goes back to being only an employee when removed", async () => {
