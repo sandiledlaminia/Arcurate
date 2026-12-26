@@ -38,11 +38,12 @@ docker push --quiet "$IMAGES:$VERSION"
 echo "Starting it online..."
 # 0 copies when nobody is using it, 2 at most, so the bill cannot run away.
 # The probe opens a page, which only works once the app's own checks have passed.
+# It looks every second: visitors wait for it whenever the app has been asleep.
 google run deploy "$SERVICE" --region="$REGION" --image="$IMAGES:$VERSION" \
   --service-account="$ACCOUNT" --allow-unauthenticated \
   --min-instances=0 --max-instances=2 --concurrency=40 --timeout=60 \
   --cpu=1 --memory=512Mi --cpu-throttling --cpu-boost \
-  --startup-probe=httpGet.path=/login,httpGet.port=8080,timeoutSeconds=20,periodSeconds=20,failureThreshold=3 \
+  --startup-probe=httpGet.path=/login,httpGet.port=8080,timeoutSeconds=1,periodSeconds=1,failureThreshold=60 \
   --set-env-vars="^|^APP_ENV=live|FIREBASE_PROJECT_ID=$PROJECT_ID|APP_URL=$APP_URL|EMAIL_FROM=$EMAIL_FROM|STORAGE_ENDPOINT=$STORAGE_ENDPOINT|STORAGE_BUCKET=$STORAGE_BUCKET|STORAGE_ACCESS_KEY_ID=$STORAGE_ACCESS_KEY_ID" \
   --set-secrets=DATABASE_URL=arcurate-database-url:latest,STORAGE_SECRET_ACCESS_KEY=arcurate-storage-secret:latest,RESEND_API_KEY=arcurate-resend-key:latest
 

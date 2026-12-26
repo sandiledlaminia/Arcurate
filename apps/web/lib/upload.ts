@@ -22,7 +22,9 @@ export async function uploadFile(purpose: FilePurpose, file: File, employeeId?: 
     body: file,
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   }).catch(() => null);
-  if (!sent?.ok) throw new Error("The upload did not finish. Check your connection and try again.");
+  if (!sent) throw new Error("The upload did not finish. Check your connection and try again.");
+  // Storage answered, so the connection is fine and trying again will not help.
+  if (!sent.ok) throw new Error(`File storage refused the file (code ${sent.status}). Contact support and give them this code.`);
   await api(`/files/${id}/complete`, "POST");
   return id;
 }

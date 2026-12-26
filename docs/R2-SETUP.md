@@ -108,7 +108,8 @@ Keep the default rule that is already there.
 3. Under **Permissions**, choose **Object Read and Write**.
 4. Limit it to the `arcurate-live` bucket only.
 5. Create it, then save the **Access Key ID** and **Secret Access Key** in a
-   password manager. The secret is shown only once.
+   password manager. The secret is shown only once. Cloudflare also shows a **Token
+   value** at the top of that page. Ignore it: the app does not use it.
 
 Never put the secret in a chat, an email, a screenshot or Git. If it ever leaks,
 delete the token on the same page and create a new one.
