@@ -23,7 +23,7 @@ services:
     image: chrislusf/seaweedfs:4.59
     command: >-
       mini -dir=/data -bucket=arcurate -webdav=false -admin.ui=false
-      -s3.allowedOrigins=http://localhost:3000
+      -s3.allowedOrigins=http://localhost:3000,http://localhost:3100
     environment:
       AWS_ACCESS_KEY_ID: local_storage
       AWS_SECRET_ACCESS_KEY: local_storage_only

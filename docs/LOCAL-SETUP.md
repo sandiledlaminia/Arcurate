@@ -83,6 +83,6 @@ uses it.
 | `Firebase project "..." does not match APP_ENV "local"` | `.env.local` has settings from a real project. Copy the values from `.env.example` again |
 | `ECONNREFUSED 127.0.0.1:5432` | Run `npm run db:up` |
 | `Missing or invalid settings: STORAGE_...` | Copy the `STORAGE_` lines from `.env.example` into `.env.local` |
-| `File storage is not answering` or `The upload did not finish` | Run `npm run db:up`, and open the app at `http://localhost:3000`. Storage refuses other addresses |
+| `File storage is not answering` or `The upload did not finish` | Run `npm run db:up`, and open the app at `http://localhost:3000` or `http://localhost:3100`. Storage refuses other addresses |
 | Login or sign-up does nothing | Start `npm run emulators`, then run `npm run db:seed` |
 | `Could not create the sign-in users` | Start `npm run emulators` first |
