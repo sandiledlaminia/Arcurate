@@ -71,13 +71,28 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/dashboard/calendar", label: "Calendar", icon: Calendar },
       { href: "/dashboard/team", label: "Team", icon: UserCog, permission: "team.manage" },
-      { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
 
-// The navigation links. This is the only part that needs the current address,
-// so it lives in its own component and gets wrapped in <Suspense> below.
+// Sits at the bottom, with the company name and "Log out".
+function SettingsLink({ onNavigate }: { onNavigate: () => void }) {
+  const active = usePathname().startsWith("/dashboard/settings");
+  return (
+    <Link
+      href="/dashboard/settings"
+      aria-current={active ? "page" : undefined}
+      onClick={onNavigate}
+      className={`ui-nav-link mb-1 flex items-center gap-3 pl-5 pr-4 py-2 text-sm ${active ? "ui-nav-selected" : "text-muted hover-tint"}`}
+    >
+      <Settings size={18} strokeWidth={active ? 2.5 : 2} />
+      Settings
+    </Link>
+  );
+}
+
+// The navigation links. These and SettingsLink are the only parts that need the
+// current address, so they get wrapped in <Suspense> below.
 function NavLinks({ role, onNavigate, waitingCount }: { role: Role; onNavigate: () => void; waitingCount: number | null }) {
   const pathname = usePathname();
 
@@ -241,11 +256,14 @@ export default function DashboardLayout({
       <div className="border-t border-line pt-4">
         <p className="truncate px-4 text-sm font-medium">{companyName}</p>
         <p className="mb-3 truncate px-4 text-xs text-muted">{email}</p>
+        <Suspense fallback={<div className="mb-1 h-9" />}>
+          <SettingsLink onNavigate={() => setMenuOpen(false)} />
+        </Suspense>
         <button
           onClick={handleLogout}
-          className="flex w-full items-center gap-2 pl-5 pr-4 py-2 text-sm text-muted hover-tint"
+          className="flex w-full items-center gap-3 pl-5 pr-4 py-2 text-sm text-muted hover-tint"
         >
-          <LogOut size={16} />
+          <LogOut size={18} />
           Log out
         </button>
       </div>

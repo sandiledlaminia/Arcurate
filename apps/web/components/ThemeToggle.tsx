@@ -54,16 +54,13 @@ export default function ThemeToggle() {
       className="relative h-8 w-16 border border-line bg-page"
     >
       <span
-        className={`absolute left-[3px] top-[3px] flex h-6 w-6 items-center justify-center bg-accent transition-transform ${
+        className={`absolute left-[3px] top-[3px] h-6 w-6 bg-accent transition-transform ${
           isDark ? "translate-x-8" : "translate-x-0"
         }`}
-      >
-        {isDark ? (
-          <Moon size={14} />
-        ) : (
-          <Sun size={14} />
-        )}
-      </span>
+      />
+      {/* Both icons stay in place. The coloured square slides behind the chosen one. */}
+      <Sun size={14} className={`absolute left-2 top-2 ${isDark ? "text-muted" : "text-[var(--on-accent)]"}`} />
+      <Moon size={14} className={`absolute left-10 top-2 ${isDark ? "text-[var(--on-accent)]" : "text-muted"}`} />
     </button>
   );
 }
