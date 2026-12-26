@@ -427,6 +427,10 @@ nobody gains or loses access.
 | C9 | Employees may read their own company's logo | The portal and payslips already show it through a public-style link |
 | C10 | Attachments cannot be deleted directly | Only the clean-up after a failed submission used this |
 | C11 | New: the owner can list, invite, change and remove HR and payroll users | Before, these roles existed but nobody could be given one. You asked for this on 2026-12-24 |
+| C12 | HR can see the team, and invite or add people with the HR role only | You asked for this on 2026-12-26. Payroll access, role changes and removal stay with the owner |
+| C13 | HR and payroll users who are employees keep their own portal | "Own" records now depend on having an employee record, not on the role. Users without one still have no portal |
+| C14 | Nobody can review their own leave | Needed once reviewers can also be employees |
+| C15 | Only the owner can mark a team member as having left, or undo it | It ends their team access, so HR or payroll could otherwise remove each other |
 
 ## 9. Behaviour that will change
 

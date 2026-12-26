@@ -29,15 +29,17 @@ export async function loadActor(tx: Transaction, user: VerifiedUser): Promise<Ac
   // From here on, row-level security limits every query to this company.
   await enterCompany(tx, membership.companyId);
 
-  if (membership.role === "employee") {
+  // Also for HR and payroll users who are employees. Someone who has left the
+  // company loses both their portal and their role in the team.
+  if (membership.employeeId !== null) {
     if (!user.emailVerified) {
-      throw new Problem("forbidden", "email_not_verified", "Verify your email before using the employee portal.");
+      throw new Problem("forbidden", "email_not_verified", "Verify your email before using Arcurate.");
     }
     const [employee] = await tx
       .select({ status: employees.status, leavingDate: employees.leavingDate, timeZone: companies.timeZone })
       .from(employees)
       .innerJoin(companies, eq(companies.id, employees.companyId))
-      .where(and(eq(employees.companyId, membership.companyId), eq(employees.id, membership.employeeId!)));
+      .where(and(eq(employees.companyId, membership.companyId), eq(employees.id, membership.employeeId)));
     if (!employee || hasLeft(employee, localDay(new Date(), employee.timeZone ?? "UTC"))) {
       throw new Problem("forbidden", "employee_inactive", "This employee profile is not active.");
     }

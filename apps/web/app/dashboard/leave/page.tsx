@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { LeaveRequest } from "@/domain/leave/leave";
 import { Avatar, Card, CardHeader, ReviewBadge, buttonPrimary, buttonSecondary } from "@/components/ui";
-import { EVERY_MINUTE, useApiQuery, useRefreshApiData } from "@/hooks/useApi";
+import { EVERY_MINUTE, useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
 import { api, errorMessage } from "@/lib/api";
 import { formatCalendarDate, leaveTypeLabels } from "@/lib/calendar";
 import { downloadAttachment } from "@/lib/upload";
@@ -13,6 +13,7 @@ function dateRange({ startDate, endDate }: LeaveRequest) {
 }
 
 export default function LeavePage() {
+  const ownEmployeeId = useMe().data?.employee?.id;
   const { data, error: loadError, isPending: loading } =
     useApiQuery<{ leaveRequests: LeaveRequest[] }>("/leave-requests", EVERY_MINUTE);
   const refreshApiData = useRefreshApiData();
@@ -53,6 +54,7 @@ export default function LeavePage() {
   }
 
   const waiting = requests.filter((request) => request.status === "pending");
+  const forYou = waiting.filter((request) => request.employeeId !== ownEmployeeId).length;
   const reviewed = requests.filter((request) => request.status !== "pending");
 
   function attachmentLink(request: LeaveRequest) {
@@ -74,7 +76,7 @@ export default function LeavePage() {
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
       <Card flush>
-        <CardHeader title="Waiting for you" note={loading ? undefined : waiting.length === 0 ? "Nothing to review." : `${waiting.length} to review`} />
+        <CardHeader title="Waiting for you" note={loading ? undefined : forYou === 0 ? "Nothing to review." : `${forYou} to review`} />
         {loading && <p className="px-5 py-4 text-sm text-muted">Loading…</p>}
         <ul className="divide-y divide-line">
           {waiting.map((request) => (
@@ -88,12 +90,16 @@ export default function LeavePage() {
                   {request.attachment && <p className="mt-1">{attachmentLink(request)}</p>}
                 </div>
               </div>
-              <div className="flex gap-2">
-                <button type="button" className={buttonPrimary} disabled={savingId !== null} onClick={() => handleReview(request, "approved")}>
-                  {savingId === request.id ? "Saving…" : "Approve"}
-                </button>
-                <button type="button" className={buttonSecondary} disabled={savingId !== null} onClick={() => handleReview(request, "declined")}>Decline</button>
-              </div>
+              {request.employeeId === ownEmployeeId ? (
+                <p className="text-muted">Your own request. Someone else must review it.</p>
+              ) : (
+                <div className="flex gap-2">
+                  <button type="button" className={buttonPrimary} disabled={savingId !== null} onClick={() => handleReview(request, "approved")}>
+                    {savingId === request.id ? "Saving…" : "Approve"}
+                  </button>
+                  <button type="button" className={buttonSecondary} disabled={savingId !== null} onClick={() => handleReview(request, "declined")}>Decline</button>
+                </div>
+              )}
             </li>
           ))}
         </ul>

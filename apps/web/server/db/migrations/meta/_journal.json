@@ -43,6 +43,13 @@
       "when": 1798079436394,
       "tag": "0005_people_and_email",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798244515294,
+      "tag": "0006_employee_team_members",
+      "breakpoints": true
     }
   ]
 }

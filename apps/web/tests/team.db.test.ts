@@ -2,23 +2,30 @@
 // PostgreSQL. A "token" is "uid|email". A "!" at the end means the email is
 // not verified.
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as activate } from "../app/api/v1/activation/route";
 import { POST as createCompany } from "../app/api/v1/companies/route";
 import { POST as setUpCompany } from "../app/api/v1/company/setup/route";
 import { GET as listEmployees, POST as createEmployee } from "../app/api/v1/employees/route";
 import { POST as join } from "../app/api/v1/invitation/route";
+import { PATCH as changeEmployee } from "../app/api/v1/employees/[id]/route";
+import { POST as reviewLeave } from "../app/api/v1/leave-requests/[id]/review/route";
+import { GET as listNotifications } from "../app/api/v1/leave-notifications/route";
 import { GET as listLeave } from "../app/api/v1/leave-requests/route";
+import { POST as requestLeave } from "../app/api/v1/me/leave-requests/route";
+import { GET as listOwnPayslips } from "../app/api/v1/me/payslips/route";
+import { GET as readPayroll } from "../app/api/v1/payroll/preview/[period]/route";
 import { GET as getMe } from "../app/api/v1/me/route";
 import { POST as cancel } from "../app/api/v1/team/invitations/[id]/cancel/route";
 import { POST as invite } from "../app/api/v1/team/invitations/route";
+import { POST as addToTeam } from "../app/api/v1/team/members/route";
 import { POST as remove } from "../app/api/v1/team/members/[uid]/remove/route";
 import { PATCH as changeRole } from "../app/api/v1/team/members/[uid]/route";
 import { GET as getTeam } from "../app/api/v1/team/route";
 import { getDatabase } from "../server/db/client";
-import { teamInvitations } from "../server/db/schema";
-import { inUserTransaction } from "../server/db/transaction";
+import { memberships, teamInvitations } from "../server/db/schema";
+import { enterCompany, inUserTransaction } from "../server/db/transaction";
 
 const verifyToken = vi.hoisted(() => vi.fn());
 vi.mock("../server/auth/verify-token", () => ({ verifyToken }));
@@ -54,6 +61,7 @@ const WORKER = person("worker");
 const STRANGER = "kopano-owner"; // the owner of another company
 
 let companyId: string;
+let workerId: string;
 
 const inviteAs = (token: string, name: string, role = "hr") =>
   call(invite, token, { email: `${name}@team.example.test`, role });
@@ -69,6 +77,7 @@ beforeAll(async () => {
     fullName: "Worker", email: "worker@team.example.test", idNumber: "FAKE-1", jobTitle: "Clerk",
     startDate: "2026-01-05", basicSalaryMinor: 500_000,
   })).json;
+  workerId = id;
   await call(activate, WORKER, { employeeId: id });
 });
 
@@ -87,18 +96,35 @@ describe("inviting", () => {
     expect((await call(listLeave, person("helper"))).code).toBe("not_allowed"); // payroll may not see leave
 
     const team = (await call(getTeam, OWNER)).json;
+    expect(team.candidates).toEqual([{ employeeId: workerId, fullName: "Worker", email: "worker@team.example.test" }]);
     expect(team.members.map((member: { role: string }) => member.role)).toEqual(["owner", "payroll"]);
     expect(team.invitations).toEqual([]);
   });
 
-  it("is only for the owner", async () => {
+  it("is not for payroll or employees, and only the owner changes or removes people", async () => {
     await addMember("office");
     for (const token of [person("office"), person("helper"), WORKER]) {
-      expect((await inviteAs(token, "friend")).code).toBe("not_allowed");
-      expect((await call(getTeam, token)).code).toBe("not_allowed");
+      if (token !== person("office")) {
+        expect((await inviteAs(token, "friend")).code).toBe("not_allowed");
+        expect((await call(getTeam, token)).code).toBe("not_allowed");
+        expect((await call(addToTeam, token, { employeeId: workerId, role: "hr" })).code).toBe("not_allowed");
+      }
       expect((await call(changeRole, token, { role: "payroll" }, { uid: "team-office" })).code).toBe("not_allowed");
       expect((await call(remove, token, {}, { uid: "team-office" })).code).toBe("not_allowed");
     }
+  });
+
+  it("lets HR invite HR, but do nothing with payroll access", async () => {
+    const HR = person("office");
+    const { id } = (await inviteAs(HR, "colleague")).json;
+    expect((await call(join, person("colleague"), { invitationId: id })).status).toBe(200);
+    expect((await call(getMe, person("colleague"))).json.role).toBe("hr");
+
+    expect((await inviteAs(HR, "accountant", "payroll")).code).toBe("owner_only");
+    const payroll = (await inviteAs(OWNER, "accountant", "payroll")).json;
+    expect((await inviteAs(HR, "accountant")).code).toBe("owner_only"); // would replace it
+    expect((await call(cancel, HR, {}, { id: payroll.id })).code).toBe("not_found");
+    expect((await call(join, person("accountant"), { invitationId: payroll.id })).status).toBe(200);
   });
 
   it("stops emailing one person after three a day, but still makes the invitation", async () => {
@@ -111,7 +137,7 @@ describe("inviting", () => {
   it("cannot offer the owner role, or invite someone who is already in", async () => {
     expect((await inviteAs(OWNER, "boss", "owner")).code).toBe("invalid_input");
     expect((await inviteAs(OWNER, "office")).json.error.message).toMatch(/already on your team/);
-    expect((await inviteAs(OWNER, "worker")).json.error.message).toMatch(/different email/);
+    expect((await inviteAs(OWNER, "worker")).json.error.message).toMatch(/employee list/);
   });
 });
 
@@ -179,5 +205,96 @@ describe("changing the team", () => {
     expect((await call(remove, OWNER, {}, { uid: "team-worker" })).code).toBe("not_found");
     expect((await call(remove, STRANGER, {}, { uid: "team-office" })).code).toBe("not_found");
     expect((await call(remove, OWNER, {}, { uid: "kopano-hr" })).code).toBe("not_found");
+  });
+});
+
+describe("employees on the team", () => {
+  const HR = person("office");
+  const role = async () => (await call(getMe, WORKER)).json.role;
+  const askLeave = async (token: string) => (await call(requestLeave, token, {
+    leaveType: "annual", startDate: "2026-12-28", endDate: "2026-12-29", reason: "Rest",
+  })).json.id as string;
+
+  async function hire(name: string) {
+    return (await call(createEmployee, OWNER, {
+      fullName: name, email: `${name}@team.example.test`, idNumber: `FAKE-${name}`, jobTitle: "Clerk",
+      startDate: "2026-01-05", basicSalaryMinor: 500_000,
+    })).json.id as string;
+  }
+
+  it("lets HR give the HR role only, and the person keeps their portal", async () => {
+    expect((await call(addToTeam, HR, { employeeId: workerId, role: "payroll" })).code).toBe("owner_only");
+    expect((await call(listEmployees, WORKER)).code).toBe("not_allowed");
+    expect((await call(addToTeam, HR, { employeeId: workerId, role: "hr" })).json).toEqual({ uid: "team-worker" });
+    expect((await call(getMe, WORKER)).json).toMatchObject({ role: "hr", employee: { id: workerId } });
+    expect((await call(listEmployees, WORKER)).status).toBe(200);
+    expect((await call(listOwnPayslips, WORKER)).status).toBe(200);
+    expect((await call(readPayroll, WORKER, undefined, { period: "2026-12" })).code).toBe("not_allowed");
+    expect((await call(listOwnPayslips, HR)).code).toBe("not_allowed"); // not an employee
+
+    const team = (await call(getTeam, OWNER)).json;
+    expect(team.candidates).toEqual([]);
+    expect(team.members).toContainEqual({
+      uid: "team-worker", email: "worker@team.example.test", role: "hr",
+      employee: { id: workerId, fullName: "Worker", hasLeft: false },
+    });
+    expect((await call(addToTeam, OWNER, { employeeId: workerId, role: "payroll" })).code).toBe("already_member");
+  });
+
+  it("stops people from reviewing their own leave", async () => {
+    const own = await askLeave(WORKER);
+    for (const status of ["approved", "declined"]) {
+      expect((await call(reviewLeave, WORKER, { status }, { id: own })).code).toBe("own_request");
+    }
+    const notified = async (token: string) => (await call(listNotifications, token)).json.notifications.length;
+    expect([await notified(WORKER), await notified(HR)]).toEqual([0, 1]);
+    expect((await call(reviewLeave, HR, { status: "approved" }, { id: own })).status).toBe(200);
+    expect((await call(reviewLeave, HR, { status: "approved" }, { id: own })).code).toBe("already_reviewed");
+  });
+
+  it("goes back to being only an employee when removed", async () => {
+    expect((await call(changeRole, OWNER, { role: "payroll" }, { uid: "team-worker" })).status).toBe(200);
+    expect(await role()).toBe("payroll");
+    expect((await call(remove, HR, {}, { uid: "team-worker" })).code).toBe("not_allowed");
+    expect((await call(remove, OWNER, {}, { uid: "team-worker" })).status).toBe(200);
+    expect(await role()).toBe("employee");
+    expect((await call(listEmployees, WORKER)).code).toBe("not_allowed");
+    expect((await call(listOwnPayslips, WORKER)).status).toBe(200);
+    expect((await call(remove, OWNER, {}, { uid: "team-worker" })).code).toBe("not_found");
+  });
+
+  it("ends all access when they leave, and only the owner can do that", async () => {
+    await call(addToTeam, OWNER, { employeeId: workerId, role: "payroll" });
+    const leave = (token: string, change: object) => call(changeEmployee, token, change, { id: workerId });
+    expect((await leave(HR, { status: "inactive" })).code).toBe("owner_only");
+    expect((await leave(HR, { leavingDate: "2026-12-01" })).code).toBe("owner_only");
+    expect((await leave(HR, { email: "worker@team.example.test" })).status).toBe(200);
+    expect((await leave(OWNER, { status: "inactive" })).status).toBe(200);
+    expect((await call(listEmployees, WORKER)).code).toBe("employee_inactive");
+    expect((await leave(HR, { status: "active" })).code).toBe("owner_only");
+    expect((await leave(OWNER, { status: "active" })).status).toBe(200);
+    expect((await call(listEmployees, `${WORKER}!`)).code).toBe("email_not_verified");
+    await call(remove, OWNER, {}, { uid: "team-worker" });
+  });
+
+  it("needs an activated portal, in the same company", async () => {
+    const id = await hire("fresh");
+    expect((await call(addToTeam, OWNER, { employeeId: id, role: "hr" })).code).toBe("not_found");
+    expect((await inviteAs(OWNER, "fresh")).code).toBe("activate_first");
+    expect((await call(addToTeam, STRANGER, { employeeId: workerId, role: "hr" })).code).toBe("not_found");
+    expect((await call(addToTeam, OWNER, { employeeId: workerId, role: "owner" })).code).toBe("invalid_input");
+  });
+
+  it("is also protected by the database itself", async () => {
+    const change = (uid: string, values: Partial<typeof memberships.$inferInsert>) =>
+      inUserTransaction("team-owner", async (tx) => {
+        await enterCompany(tx, companyId);
+        await tx.update(memberships).set(values).where(eq(memberships.firebaseUid, uid));
+      });
+    await expect(change("team-owner", { role: "hr" })).rejects.toThrow();
+    await expect(change("team-worker", { role: "owner" })).rejects.toThrow();
+    await expect(change("team-worker", { status: "removed" })).rejects.toThrow();
+    await expect(change("team-worker", { employeeId: null })).rejects.toThrow();
+    await expect(change("team-office", { role: "employee" })).rejects.toThrow(); // no employee record
   });
 });

@@ -45,8 +45,8 @@ Any route can return these:
 | 401 | `sign_in_required`, `session_invalid` | Sign in again |
 | 403 | `not_linked` | The account has no company |
 | 403 | `access_removed` | The owner removed this person from the team |
-| 403 | `email_not_verified` | An employee must verify their email first |
-| 403 | `employee_inactive` | The employee has been deactivated |
+| 403 | `email_not_verified` | Anyone with an employee record must verify their email first |
+| 403 | `employee_inactive` | The employee has left. This also ends any HR or payroll role |
 | 403 | `not_allowed` | The role does not have permission |
 | 404 | `not_found` | It does not exist, or it belongs to someone else |
 | 500 | `internal_error` | A fault on our side |
@@ -82,7 +82,8 @@ Who is signed in. Any linked user may call it.
 ```
 
 - `role` is `owner`, `payroll`, `hr` or `employee`.
-- `employee` is `null` for every other role.
+- `employee` is set for anyone with an employee record. HR and payroll users may
+  have one too, and can then use every `/me/...` route. Otherwise it is `null`.
 - While `company.status` is `setup`, the country, currency, time zone and
   language may be `null`.
 - `logoUrl` is a private link that lasts up to two hours, or `null`. Do not store it.
@@ -116,20 +117,25 @@ call returns 409 `already_set_up`.
 
 ### Team
 
-Only the owner can use these. A role is `hr` or `payroll`.
+A role is `hr` or `payroll`. HR may only give the `hr` role, and only cancel
+invitations for it.
 
-| Route | Send | Returns |
-| --- | --- | --- |
-| `GET /team` | | `{ "members": [...], "invitations": [...] }`, only open invitations |
-| `POST /team/invitations` | `{ "email", "role" }` | The invitation. It lasts 14 days and replaces an earlier one for the same email |
-| `POST /team/invitations/{id}/cancel` | | `{ "id" }` |
-| `PATCH /team/members/{uid}` | `{ "role" }` | `{ "uid" }` |
-| `POST /team/members/{uid}/remove` | | `{ "uid" }`. Access ends with their next request |
+| Route | Who | Send | Returns |
+| --- | --- | --- | --- |
+| `GET /team` | Owner, HR | | `{ "members": [...], "candidates": [...], "invitations": [...] }`, only open invitations |
+| `POST /team/members` | Owner, HR | `{ "employeeId", "role" }` | `{ "uid" }`. Works at once, for an employee who has activated their portal |
+| `POST /team/invitations` | Owner, HR | `{ "email", "role" }` | The invitation. It lasts 14 days and replaces an earlier one for the same email |
+| `POST /team/invitations/{id}/cancel` | Owner, HR | | `{ "id" }` |
+| `PATCH /team/members/{uid}` | Owner | `{ "role" }` | `{ "uid" }` |
+| `POST /team/members/{uid}/remove` | Owner | | `{ "uid" }`. Access ends with their next request. An employee keeps their own portal |
 
 - `POST /team/invitations` emails the link and adds `emailed` to its reply. When
   that is `false`, send the person `/join?invitationId=<id>` yourself.
-- To bring back someone who was removed, invite them again.
-- Errors: 409 `already_member`, 409 `already_invited`, 409 `owner_protected`.
+- `candidates` are employees who could be given a role: `{ "employeeId", "fullName", "email" }`.
+- A member's `employee` is `{ "id", "fullName", "hasLeft" }`, or `null` if they are not an employee.
+- To bring back someone who was removed, invite them again, or pick them from `candidates`.
+- Errors: 409 `already_member`, 409 `already_invited`, 409 `owner_protected`,
+  409 `activate_first` (an employee with no portal login yet), 403 `owner_only`.
 
 ### Settings
 
@@ -215,7 +221,7 @@ Dates are days, such as `2027-03-01`. A request is `pending`, `approved` or
 | `GET /me/leave-requests` | Employee | | `{ "leaveRequests": [...] }`, their own, newest first |
 | `POST /me/leave-requests` | Employee | `{ "leaveType", "startDate", "endDate", "reason" }`, and `"attachmentFileId"` if there is a document | The request |
 | `GET /leave-requests` | Owner, HR | | `{ "leaveRequests": [...] }`, everyone's, newest first |
-| `POST /leave-requests/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"declined"` | `{ "id", "status" }` |
+| `POST /leave-requests/{id}/review` | Owner, HR | `{ "status": "approved" }` or `"declined"` | `{ "id", "status" }`. 403 `own_request` for your own leave |
 | `GET /leave-notifications` | Owner, HR | | `{ "enabled", "notifications": [...] }`, the latest 200, each with `read` |
 | `PUT /leave-notifications/read` | Owner, HR | `{ "ids": [...] }`, 1 to 200 | `{ "ids" }`, the ones now read |
 | `PUT /leave-notifications/{id}/read` | Owner, HR | | `{ "id", "read" }`. The ID is the leave request's |

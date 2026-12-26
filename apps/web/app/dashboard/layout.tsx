@@ -16,6 +16,7 @@ import {
   Plane,
   Settings,
   UserCog,
+  UserRound,
   Users,
   Wallet,
   type LucideIcon,
@@ -70,7 +71,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     label: "Company",
     items: [
       { href: "/dashboard/calendar", label: "Calendar", icon: Calendar },
-      { href: "/dashboard/team", label: "Team", icon: UserCog, permission: "team.manage" },
+      { href: "/dashboard/team", label: "Team", icon: UserCog, permission: "team.read" },
     ],
   },
 ];
@@ -256,6 +257,13 @@ export default function DashboardLayout({
       <div className="border-t border-line pt-4">
         <p className="truncate px-4 text-sm font-medium">{companyName}</p>
         <p className="mb-3 truncate px-4 text-xs text-muted">{email}</p>
+        {/* For HR and payroll users who are also employees. */}
+        {me.data.employee && (
+          <Link href="/portal" className="ui-nav-link mb-1 flex items-center gap-3 pl-5 pr-4 py-2 text-sm text-muted hover-tint">
+            <UserRound size={18} />
+            My portal
+          </Link>
+        )}
         <Suspense fallback={<div className="mb-1 h-9" />}>
           <SettingsLink onNavigate={() => setMenuOpen(false)} />
         </Suspense>

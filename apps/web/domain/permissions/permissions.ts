@@ -1,8 +1,9 @@
 // Who may do what. This replaces the role checks in firestore.rules.
 // See section 8 of docs/MIGRATION-PLAN.md for how each rule was carried over.
 //
-// "employee" here means an active employee with a verified email. Actions that
-// start with "own" only ever apply to that employee's own records.
+// The role "employee" means someone who only has the employee portal. An HR or
+// payroll user may be an employee too, and then has an employeeId as well.
+// Actions that start with "own" only ever apply to that person's own records.
 
 export type Role = "owner" | "payroll" | "hr" | "employee";
 
@@ -12,7 +13,7 @@ export type Actor = {
   email: string;
   companyId: string;
   role: Role;
-  employeeId: string | null; // only set for employees
+  employeeId: string | null; // set for anyone with an active employee record
 };
 
 const EVERYONE = ["owner", "payroll", "hr", "employee"] as const;
@@ -27,7 +28,9 @@ export const permissions = {
   "company.update": OWNER,
   "company.setup": OWNER,
 
-  "team.manage": OWNER,
+  "team.read": REVIEWERS,
+  "team.invite": REVIEWERS, // which roles they may give is in domain/team/team.ts
+  "team.manage": OWNER, // change a role, or remove someone
 
   "settings.appearance.read": EVERYONE,
   "settings.appearance.update": REVIEWERS,
@@ -86,4 +89,16 @@ export type Permission = keyof typeof permissions;
 
 export function can(role: Role, permission: Permission): boolean {
   return (permissions[permission] as readonly Role[]).includes(role);
+}
+
+// The check for a real person. "own" actions need an employee record, whatever
+// the role, so HR and payroll users who are employees keep their portal.
+export function mayAct(actor: Pick<Actor, "role" | "employeeId">, permission: Permission): boolean {
+  if (permission.startsWith("own.")) return actor.employeeId !== null;
+  return can(actor.role, permission);
+}
+
+// Nobody decides their own request.
+export function isOwnRecord(actor: Pick<Actor, "employeeId">, employeeId: string): boolean {
+  return actor.employeeId === employeeId;
 }

@@ -75,13 +75,13 @@ describe("a user's own membership", () => {
     expect(found.map((row) => row.firebaseUid)).toEqual(["kopano-hr"]);
   });
 
-  it("can never be raised to owner, or changed for owners and employees", async () => {
+  it("can never be raised to owner, and an employee can never lose their portal", async () => {
     const change = (uid: string, values: Partial<typeof memberships.$inferInsert>) =>
       databaseError(asSibane((tx) => tx.update(memberships).set(values).where(eq(memberships.firebaseUid, uid))));
-    expect(await change("sibane-hr", { role: "owner" })).toContain("Only payroll and HR");
-    expect(await change("sibane-owner", { status: "removed" })).toContain("Only payroll and HR");
-    expect(await change("sibane-owner", { role: "hr" })).toContain("Only payroll and HR");
-    expect(await change("sibane-employee", { status: "removed" })).toContain("Only payroll and HR");
+    expect(await change("sibane-hr", { role: "owner" })).toContain("nobody can be made owner");
+    expect(await change("sibane-owner", { status: "removed" })).toContain("The owner cannot be changed");
+    expect(await change("sibane-owner", { role: "hr" })).toContain("The owner cannot be changed");
+    expect(await change("sibane-employee", { status: "removed" })).toContain("keeps their portal");
     expect(await change("sibane-hr", { email: "someone@else.example.test" })).toContain("permission denied");
   });
 });

@@ -1,31 +1,58 @@
-// The owner manages who else may help run the company.
+// Who else may help run the company. The owner decides, and HR may add more HR.
 
-import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { localDay } from "../../domain/attendance/clock";
 import { teamInvitationEmail } from "../../domain/email/emails";
+import { hasLeft } from "../../domain/employees/employment";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import {
-  INVITATION_DAYS, type NewInvitation, type Team, type TeamInvitation, type TeamMember, type TeamRole,
+  INVITATION_DAYS, rolesToGive, type NewInvitation, type NewMember, type Team, type TeamInvitation, type TeamRole,
 } from "../../domain/team/team";
 import { alreadyLinked, findExistingLink } from "../auth/link-account";
 import type { VerifiedUser } from "../auth/verify-token";
 import { prepareEmail, type Email } from "../email/email";
 import { brokeUniqueRule } from "../db/errors";
-import { memberships, teamInvitations } from "../db/schema";
+import { companies, employees, memberships, teamInvitations } from "../db/schema";
 import { enterCompany, type Transaction } from "../db/transaction";
 
 export const INVITATION_NOT_FOUND = "Invitation not found. It may have been used or cancelled.";
 
-export async function getTeam(tx: Transaction, actor: Actor): Promise<Team> {
-  const members = await tx
-    .select({ uid: memberships.firebaseUid, email: memberships.email, role: memberships.role })
+function checkMayGive(actor: Actor, role: TeamRole) {
+  if (!rolesToGive(actor.role).includes(role)) {
+    throw new Problem("forbidden", "owner_only", "Only the company owner can manage payroll access.");
+  }
+}
+
+// Every active login, with the employee record behind it if there is one.
+async function readLogins(tx: Transaction, actor: Actor, employeeId?: string) {
+  const rows = await tx
+    .select({
+      uid: memberships.firebaseUid, email: memberships.email, role: memberships.role,
+      employee: {
+        id: employees.id, fullName: employees.fullName, status: employees.status, leavingDate: employees.leavingDate,
+      },
+      timeZone: companies.timeZone,
+    })
     .from(memberships)
+    .innerJoin(companies, eq(companies.id, memberships.companyId))
+    .leftJoin(employees, and(eq(employees.companyId, memberships.companyId), eq(employees.id, memberships.employeeId)))
     .where(and(
       eq(memberships.companyId, actor.companyId),
       eq(memberships.status, "active"),
-      ne(memberships.role, "employee")
+      employeeId ? eq(memberships.employeeId, employeeId) : undefined
     ))
     .orderBy(asc(memberships.createdAt), asc(memberships.firebaseUid));
+  return rows.map(({ uid, email, role, employee, timeZone }) => ({
+    uid, email, role,
+    employee: employee && {
+      id: employee.id, fullName: employee.fullName, hasLeft: hasLeft(employee, localDay(new Date(), timeZone ?? "UTC")),
+    },
+  }));
+}
+
+export async function getTeam(tx: Transaction, actor: Actor): Promise<Team> {
+  const logins = await readLogins(tx, actor);
   const invitations = await tx
     .select({
       id: teamInvitations.id, email: teamInvitations.email, role: teamInvitations.role,
@@ -39,15 +66,44 @@ export async function getTeam(tx: Transaction, actor: Actor): Promise<Team> {
     ))
     .orderBy(asc(teamInvitations.createdAt), asc(teamInvitations.id));
   return {
-    members: members as TeamMember[],
+    members: logins.flatMap(({ role, ...login }) => (role === "employee" ? [] : [{ ...login, role }])),
+    candidates: logins
+      .flatMap(({ role, email, employee }) => (role === "employee" && employee && !employee.hasLeft
+        ? [{ employeeId: employee.id, fullName: employee.fullName, email }]
+        : []))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName)),
     invitations: invitations.map((row) => ({ ...row, expiresAt: row.expiresAt.toISOString() })),
   };
+}
+
+// Gives a role to an employee who already has a portal login. They keep their
+// own portal, so nothing else about the login changes.
+export async function addEmployee(tx: Transaction, actor: Actor, input: NewMember) {
+  checkMayGive(actor, input.role);
+  const [login] = await readLogins(tx, actor, input.employeeId);
+  if (!login?.employee || login.employee.hasLeft) {
+    throw new Problem(
+      "not_found", "not_found", "This employee has no active portal login. They need to activate their portal first."
+    );
+  }
+  const changed = await tx
+    .update(memberships)
+    .set({ role: input.role, changedBy: actor.uid, changedAt: new Date() })
+    .where(and(
+      eq(memberships.companyId, actor.companyId),
+      eq(memberships.firebaseUid, login.uid),
+      eq(memberships.role, "employee")
+    ))
+    .returning({ uid: memberships.firebaseUid });
+  if (changed.length === 0) throw new Problem("conflict", "already_member", "This person is already on your team.");
+  return { uid: login.uid };
 }
 
 export async function invite(
   tx: Transaction, actor: Actor, input: NewInvitation
 ): Promise<{ invitation: TeamInvitation; email: Email | null }> {
   const { companyId } = actor;
+  checkMayGive(actor, input.role);
   const [existing] = await tx
     .select({ role: memberships.role })
     .from(memberships)
@@ -58,19 +114,37 @@ export async function invite(
     ));
   if (existing) {
     throw new Problem("conflict", "already_member", existing.role === "employee"
-      ? "This person already uses this email for the employee portal. Each login has one role, so invite them with a different email."
+      ? "This person is an employee with a portal login. Choose them from the employee list instead."
       : "This person is already on your team.");
   }
-
-  // Inviting someone again replaces their earlier invitation.
-  await tx
-    .update(teamInvitations)
-    .set({ status: "cancelled" })
+  // Joining by invitation would leave them without a portal of their own.
+  const [employee] = await tx
+    .select({ id: employees.id })
+    .from(employees)
     .where(and(
-      eq(teamInvitations.companyId, companyId),
-      eq(teamInvitations.status, "pending"),
-      eq(sql`lower(${teamInvitations.email})`, input.email)
+      eq(employees.companyId, companyId),
+      eq(employees.status, "active"),
+      eq(sql`lower(${employees.email})`, input.email)
     ));
+  if (employee) {
+    throw new Problem("conflict", "activate_first",
+      "This person is an employee who has not activated their portal yet. Once they have, choose them from the employee list.");
+  }
+
+  // Inviting someone again replaces their earlier invitation. HR may not
+  // replace one for payroll, because that would cancel it.
+  const isEarlier = and(
+    eq(teamInvitations.companyId, companyId),
+    eq(teamInvitations.status, "pending"),
+    eq(sql`lower(${teamInvitations.email})`, input.email)
+  );
+  const [open] = await tx
+    .select({ role: teamInvitations.role })
+    .from(teamInvitations)
+    .where(and(isEarlier, gt(teamInvitations.expiresAt, new Date())))
+    .for("update");
+  if (open) checkMayGive(actor, open.role);
+  await tx.update(teamInvitations).set({ status: "cancelled" }).where(isEarlier);
   try {
     const [created] = await tx
       .insert(teamInvitations)
@@ -104,7 +178,8 @@ export async function cancelInvitation(tx: Transaction, actor: Actor, id: string
     .where(and(
       eq(teamInvitations.companyId, actor.companyId),
       eq(teamInvitations.id, id),
-      eq(teamInvitations.status, "pending")
+      eq(teamInvitations.status, "pending"),
+      inArray(teamInvitations.role, [...rolesToGive(actor.role)]) // HR cannot cancel one for payroll
     ))
     .returning({ id: teamInvitations.id });
   if (changed.length === 0) throw new Problem("not_found", "not_found", INVITATION_NOT_FOUND);
@@ -112,19 +187,26 @@ export async function cancelInvitation(tx: Transaction, actor: Actor, id: string
 }
 
 async function changeMember(
-  tx: Transaction, actor: Actor, uid: string, change: { role: TeamRole } | { status: "removed" }
+  tx: Transaction, actor: Actor, uid: string, change: { role: TeamRole } | "remove"
 ) {
   const isMember = and(
     eq(memberships.companyId, actor.companyId),
     eq(memberships.firebaseUid, uid),
     eq(memberships.status, "active")
   );
-  const [member] = await tx.select({ role: memberships.role }).from(memberships).where(isMember);
+  const [member] = await tx
+    .select({ role: memberships.role, employeeId: memberships.employeeId })
+    .from(memberships)
+    .where(isMember)
+    .for("update");
   if (!member || member.role === "employee") throw new Problem("not_found", "not_found", "Team member not found.");
   if (member.role === "owner") {
     throw new Problem("conflict", "owner_protected", "The company owner cannot be changed or removed.");
   }
-  await tx.update(memberships).set({ ...change, changedBy: actor.uid, changedAt: new Date() }).where(isMember);
+  // An employee goes back to being only an employee, and keeps their portal.
+  const removal = member.employeeId ? { role: "employee" as const } : { status: "removed" as const };
+  const values = change === "remove" ? removal : change;
+  await tx.update(memberships).set({ ...values, changedBy: actor.uid, changedAt: new Date() }).where(isMember);
   return { uid };
 }
 
@@ -134,7 +216,7 @@ export function changeRole(tx: Transaction, actor: Actor, uid: string, role: Tea
 
 // Works from their next request. Their past work stays on record.
 export function removeMember(tx: Transaction, actor: Actor, uid: string) {
-  return changeMember(tx, actor, uid, { status: "removed" });
+  return changeMember(tx, actor, uid, "remove");
 }
 
 async function wasAcceptedBy(tx: Transaction, companyId: string, uid: string, invitationId: string) {

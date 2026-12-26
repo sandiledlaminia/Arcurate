@@ -1,6 +1,6 @@
 import { employeeChangesSchema } from "@/domain/employees/employee";
 import { Problem } from "@/domain/errors";
-import { can } from "@/domain/permissions/permissions";
+import { can, isOwnRecord, mayAct } from "@/domain/permissions/permissions";
 import { requireId } from "@/server/api/params";
 import { apiRoute } from "@/server/api/route";
 import { EMPLOYEE_NOT_FOUND, getEmployee, updateEmployee } from "@/server/employees/employees";
@@ -11,7 +11,7 @@ type Params = { id: string };
 // themselves; anyone else looks "not found", so IDs cannot be probed.
 export const GET = apiRoute<Params>({ permission: "any" }, ({ tx, actor, params }) => {
   const id = requireId(params.id, EMPLOYEE_NOT_FOUND);
-  const isOwnProfile = can(actor.role, "own.profile.read") && actor.employeeId === id;
+  const isOwnProfile = mayAct(actor, "own.profile.read") && isOwnRecord(actor, id);
   if (!can(actor.role, "employees.read") && !isOwnProfile) {
     throw new Problem("not_found", "not_found", EMPLOYEE_NOT_FOUND);
   }

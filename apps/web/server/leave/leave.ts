@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { Problem } from "../../domain/errors";
 import { isLeaveTypeEnabled, type LeaveRequest, type NewLeaveRequest } from "../../domain/leave/leave";
 import type { LeaveNotifications } from "../../domain/leave/notifications";
-import type { Actor } from "../../domain/permissions/permissions";
+import { isOwnRecord, type Actor } from "../../domain/permissions/permissions";
 import { getLeaveTypes, getNotifications } from "../companies/settings";
 import { employees, files, leaveNotificationReads, leaveRequests } from "../db/schema";
 import type { Transaction } from "../db/transaction";
@@ -73,14 +73,17 @@ export async function requestLeave(tx: Transaction, actor: Actor, input: NewLeav
 // moment, the first one wins and the second is told.
 export async function reviewLeave(tx: Transaction, actor: Actor, id: string, status: "approved" | "declined") {
   const isThisRequest = and(eq(leaveRequests.companyId, actor.companyId), eq(leaveRequests.id, id));
+  const [request] = await tx.select({ employeeId: leaveRequests.employeeId }).from(leaveRequests).where(isThisRequest);
+  if (!request) throw new Problem("not_found", "not_found", LEAVE_NOT_FOUND);
+  if (isOwnRecord(actor, request.employeeId)) {
+    throw new Problem("forbidden", "own_request", "You cannot review your own leave. Ask the owner or another HR user.");
+  }
   const changed = await tx
     .update(leaveRequests)
     .set({ status, reviewedBy: actor.uid, reviewedAt: new Date() })
     .where(and(isThisRequest, eq(leaveRequests.status, "pending")))
     .returning({ id: leaveRequests.id });
   if (changed.length === 0) {
-    const [existing] = await tx.select({ id: leaveRequests.id }).from(leaveRequests).where(isThisRequest);
-    if (!existing) throw new Problem("not_found", "not_found", LEAVE_NOT_FOUND);
     throw new Problem("conflict", "already_reviewed", "This request has already been reviewed.");
   }
   return { id, status };
@@ -103,7 +106,10 @@ export async function listLeaveNotifications(tx: Transaction, actor: Actor): Pro
       eq(leaveNotificationReads.leaveRequestId, leaveRequests.id),
       eq(leaveNotificationReads.firebaseUid, actor.uid) // each reviewer has their own marks
     ))
-    .where(eq(leaveRequests.companyId, actor.companyId))
+    .where(and(
+      eq(leaveRequests.companyId, actor.companyId),
+      actor.employeeId ? ne(leaveRequests.employeeId, actor.employeeId) : undefined // not their own requests
+    ))
     .orderBy(desc(leaveRequests.createdAt), desc(leaveRequests.id))
     .limit(MAX_NOTIFICATIONS);
   return {

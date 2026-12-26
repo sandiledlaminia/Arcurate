@@ -94,7 +94,7 @@ export const memberships = pgTable("memberships", {
   role: text("role", { enum: ["owner", "payroll", "hr", "employee"] }).notNull(),
   employeeId: uuid("employee_id"),
   // "removed" keeps the row, so there is a record of who had access. A trigger
-  // stops owners and employees from being changed here.
+  // protects the owner, and keeps an employee's portal when their role changes.
   status: text("status", { enum: ["active", "removed"] }).notNull().default("active"),
   changedBy: text("changed_by"),
   changedAt: moment("changed_at"),
@@ -102,8 +102,8 @@ export const memberships = pgTable("memberships", {
 }, (t) => [
   check("memberships_status_check", sql`${t.status} in ('active', 'removed')`),
   check("memberships_role_check", sql`${t.role} in ('owner', 'payroll', 'hr', 'employee')`),
-  // Employees are always linked to an employee record. Other roles never are.
-  check("memberships_employee_check", sql`(${t.role} = 'employee') = (${t.employeeId} is not null)`),
+  // The portal needs an employee record. HR and payroll users may have one too.
+  check("memberships_employee_check", sql`case ${t.role} when 'employee' then ${t.employeeId} is not null when 'owner' then ${t.employeeId} is null else true end`),
   uniqueIndex("memberships_employee_key").on(t.employeeId), // one login for each employee
   index("memberships_company_idx").on(t.companyId, t.employeeId),
   foreignKey({

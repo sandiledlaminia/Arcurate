@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import {
   MAX_PAY_ITEMS,
   type Employee,
@@ -12,7 +12,7 @@ import { localDay } from "../../domain/attendance/clock";
 import { Problem } from "../../domain/errors";
 import type { Actor } from "../../domain/permissions/permissions";
 import { brokeUniqueRule } from "../db/errors";
-import { companies, employees, employmentTerms, files, payItems } from "../db/schema";
+import { companies, employees, employmentTerms, files, memberships, payItems } from "../db/schema";
 import type { Transaction } from "../db/transaction";
 import { imageColumns, imageUrl } from "../files/files";
 
@@ -138,7 +138,23 @@ export async function createEmployee(tx: Transaction, actor: Actor, input: NewEm
   return getEmployee(tx, actor, id);
 }
 
+// Marking someone as having left also ends their HR or payroll access, and
+// undoing it brings that back. Only the owner may do either.
+async function checkMayEndEmployment(tx: Transaction, actor: Actor, id: string) {
+  if (actor.role === "owner") return;
+  const [teamMember] = await tx
+    .select({ uid: memberships.firebaseUid })
+    .from(memberships)
+    .where(and(
+      eq(memberships.companyId, actor.companyId), eq(memberships.employeeId, id), ne(memberships.role, "employee")
+    ));
+  if (teamMember) {
+    throw new Problem("forbidden", "owner_only", "This person is on your team, so only the company owner can change this.");
+  }
+}
+
 export async function updateEmployee(tx: Transaction, actor: Actor, id: string, input: EmployeeChanges) {
+  if (input.status !== undefined || input.leavingDate !== undefined) await checkMayEndEmployment(tx, actor, id);
   const changes = input.status === "active" ? { ...input, leavingDate: null } : input;
   if (changes.leavingDate) {
     const employee = await getEmployee(tx, actor, id);

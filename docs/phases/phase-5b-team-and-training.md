@@ -23,6 +23,30 @@ remove them.
 Someone who is removed loses access with their next click. Their past work stays
 on record. Invite them again to bring them back.
 
+### Employees on the team (added 2026-12-26)
+
+An employee can also be HR or Payroll, with the same login.
+
+1. The employee activates their portal first, from the link on the Employees page.
+2. On **Team**, choose "One of our employees", then the person and the role. It
+   works at once. No invitation email is sent, so tell them yourself.
+3. They now open the company dashboard. **My portal**, at the bottom of the menu,
+   takes them to their own payslips and leave. **Company dashboard** takes them back.
+4. **Remove** takes away the role only. They keep their portal.
+
+| | Owner | HR | Payroll |
+| --- | --- | --- | --- |
+| Open the Team page | Yes | Yes | No |
+| Give the HR role | Yes | Yes | No |
+| Give the Payroll role | Yes | No | No |
+| Change a role, or remove someone | Yes | No | No |
+| Mark a team member as having left | Yes | No | No |
+
+- Nobody can approve or decline their own leave. Someone else must do it.
+- When an employee leaves the company, their team role stops working too.
+- An outsider is still invited by email. An employee's email is refused there,
+  because joining that way would leave them without a portal.
+
 ## The training company
 
 Eswatini's rates are still a draft, so the live app refuses to finalise payroll.

@@ -11,7 +11,7 @@ import { Problem } from "../../domain/errors";
 import {
   detectContentType, FILE_RULES, findFileProblem, type FileDetails, type FilePurpose, type NewFile, type UploadTicket,
 } from "../../domain/files/files";
-import { can, type Actor, type Permission } from "../../domain/permissions/permissions";
+import { can, mayAct, type Actor, type Permission } from "../../domain/permissions/permissions";
 import { companies, employees, files, leaveRequests } from "../db/schema";
 import { enterCompany, inUserTransaction, type Transaction } from "../db/transaction";
 import { getStorage } from "./storage";
@@ -33,7 +33,7 @@ const notFound = () => new Problem("not_found", "not_found", FILE_NOT_FOUND);
 
 export async function startUpload(tx: Transaction, actor: Actor, input: NewFile): Promise<FileRow> {
   const { companyId } = actor;
-  if (!can(actor.role, UPLOAD_PERMISSION[input.purpose])) {
+  if (!mayAct(actor, UPLOAD_PERMISSION[input.purpose])) {
     throw new Problem("forbidden", "not_allowed", "You do not have permission to do this.");
   }
 
@@ -215,7 +215,7 @@ export async function findAttachment(tx: Transaction, actor: Actor, id: string) 
       eq(leaveRequests.attachmentFileId, files.id)
     ))
     .where(and(eq(files.companyId, actor.companyId), eq(files.id, id), eq(files.status, "ready")));
-  const isOwn = can(actor.role, "own.leaveAttachment.read") && file?.requestedBy === actor.uid;
+  const isOwn = mayAct(actor, "own.leaveAttachment.read") && file?.requestedBy === actor.uid;
   if (!file || !(isOwn || can(actor.role, "files.leaveAttachment.read"))) throw notFound();
   return file;
 }

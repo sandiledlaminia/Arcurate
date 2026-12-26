@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { Problem } from "../../domain/errors";
-import { can, type Actor, type Permission } from "../../domain/permissions/permissions";
+import { mayAct, type Actor, type Permission } from "../../domain/permissions/permissions";
 import { loadActor } from "../auth/load-actor";
 import { verifyToken, type VerifiedUser } from "../auth/verify-token";
 import { inUserTransaction, type Transaction } from "../db/transaction";
@@ -34,7 +34,7 @@ export function apiRoute<Params = Record<string, never>, Body = undefined, Resul
   return (request: Request, route: Route<Params>) =>
     handle(request, options.body, async (tx, user, rawBody) => {
       const actor = await loadActor(tx, user);
-      if (options.permission !== "any" && !can(actor.role, options.permission)) {
+      if (options.permission !== "any" && !mayAct(actor, options.permission)) {
         throw new Problem("forbidden", "not_allowed", "You do not have permission to do this.");
       }
       return work({ tx, actor, params: await route.params, body: parseBody(options.body, rawBody) });

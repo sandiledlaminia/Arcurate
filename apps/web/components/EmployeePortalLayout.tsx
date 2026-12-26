@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { Clock, LayoutDashboard, LogOut, Plane, Wallet } from "lucide-react";
+import { Building2, Clock, LayoutDashboard, LogOut, Plane, Wallet } from "lucide-react";
 import { HierarchySquare3 } from "iconsax-react";
 import { Avatar } from "@/components/ui";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -85,6 +85,8 @@ export default function EmployeePortalLayout({
         : null,
     [me]
   );
+  // HR and payroll users who are also employees can go back to their work.
+  const onTeam = me !== undefined && me.role !== "employee";
   const appearanceError = useCompanyAppearance(identity !== null);
 
   async function handleLogout() {
@@ -155,6 +157,12 @@ export default function EmployeePortalLayout({
                 <p className="truncate text-xs text-muted">{identity.jobTitle}</p>
               </div>
             </div>
+            {onTeam && (
+              <Link href="/dashboard" className="ui-nav-link flex items-center gap-2 pl-4 pr-3 py-2 text-sm text-muted hover-tint">
+                <Building2 size={16} />
+                Company dashboard
+              </Link>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -176,6 +184,16 @@ export default function EmployeePortalLayout({
               <p className="text-xs text-muted">{identity.companyName}</p>
             </div>
             <div className="flex items-center gap-3">
+              {onTeam && (
+                <Link
+                  href="/dashboard"
+                  aria-label="Company dashboard"
+                  title="Company dashboard"
+                  className="flex h-8 w-8 items-center justify-center border border-line bg-surface text-muted hover-tint md:hidden"
+                >
+                  <Building2 size={16} />
+                </Link>
+              )}
               <ThemeToggle />
               <button
                 type="button"
