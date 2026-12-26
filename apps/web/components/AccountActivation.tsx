@@ -12,7 +12,8 @@ import {
 import Link from "next/link";
 import { auth } from "@/lib/firebase";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE, signInMessage } from "@/lib/sign-in-errors";
-import { buttonPrimary, buttonSecondary, Card } from "@/components/ui";
+import AuthPage from "@/components/AuthPage";
+import { buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 
 type AccountActivationProps = {
@@ -92,13 +93,7 @@ export default function AccountActivation({
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-5 py-12">
-      <Card>
-        <p className="mb-2 text-sm text-muted">{label}</p>
-        <h1 className="mb-2 text-2xl font-semibold">{title}</h1>
-        <p className="mb-6 text-sm text-muted">
-          {help}
-        </p>
+    <AuthPage title={title} note={<>{label}. {help}</>}>
 
         {!verificationSent ? (
           <>
@@ -204,7 +199,6 @@ export default function AccountActivation({
             Return to log in
           </Link>
         </p>
-      </Card>
-    </main>
+    </AuthPage>
   );
 }

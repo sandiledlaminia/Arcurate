@@ -16,6 +16,8 @@ const MESSAGES: Record<string, string> = {
   "auth/wrong-password": "The email or password is wrong.",
   "auth/user-disabled": "This login has been switched off. Contact your company.",
   "auth/too-many-requests": "Too many tries. Wait a few minutes, then try again.",
+  "auth/expired-action-code": "This link is too old. Ask for a new one.",
+  "auth/invalid-action-code": "This link was already used, or a newer one was sent. Ask for a new one.",
   "auth/network-request-failed": "Could not connect. Check your internet and try again.",
 };
 

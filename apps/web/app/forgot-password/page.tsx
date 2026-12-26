@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { FirebaseError } from "firebase/app";
 import { sendPasswordResetEmail } from "firebase/auth";
-import AuthBackground from "@/components/AuthBackground";
+import AuthPage from "@/components/AuthPage";
+import { Field, buttonPrimary } from "@/components/ui";
 import { auth } from "@/lib/firebase";
 
 export default function ForgotPasswordPage() {
@@ -36,21 +37,19 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthBackground>
-      <h1 className="mb-2 text-2xl font-bold">Forgot your password?</h1>
-      <p className="mb-6 text-sm text-muted">Enter your email and we will send you a link to choose a new one.</p>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <input
-          className="rounded border p-2"
-          type="email"
-          autoComplete="email"
-          aria-label="Email"
-          placeholder="Email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
-        <button className="rounded bg-black p-2 text-white disabled:opacity-50" disabled={sending}>
+    <AuthPage title="Forgot your password?" note="Enter your email and we will send you a link to choose a new one.">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Field label="Email">
+          <input
+            className="field"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </Field>
+        <button className={buttonPrimary} disabled={sending}>
           {sending ? "Sending..." : "Send link"}
         </button>
       </form>
@@ -58,6 +57,6 @@ export default function ForgotPasswordPage() {
       <p className="mt-4 text-sm text-muted">
         <Link href="/login" className="text-main underline">Return to log in</Link>
       </p>
-    </AuthBackground>
+    </AuthPage>
   );
 }

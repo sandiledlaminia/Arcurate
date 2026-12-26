@@ -164,6 +164,15 @@ Follow [step 5 of the email guide](EMAIL-SETUP.md#step-5-the-sign-in-emails) in 
 **new** Firebase project. Make a second Resend key for it, named
 `arcurate-firebase`.
 
+Those emails have links, and at first the links open a plain Google page. Once the app is
+online, make them open our own page instead:
+
+```bash
+deploy/email-links.sh
+```
+
+`deploy/email-links.sh undo` goes back to Google's page.
+
 ## Step 10: Create your training company
 
 1. On `https://portal.arcurate.app`, sign up as "Arcurate Training" with an email you
@@ -237,9 +246,27 @@ gcloud run services logs read arcurate-web --project=YOUR_PROJECT_ID --region=eu
 | `Missing or invalid settings` | Correct the named line in `.env.live`, then deploy |
 | `password authentication failed` | The Neon connection string is wrong, or its password was reset. Copy it again |
 | `auth/unauthorized-domain` | Add the address in step 1, part 5 |
-| Uploads fail but everything else works | Check the web address in [the R2 guide, step 3](R2-SETUP.md) |
+| Uploads fail but everything else works | See [uploads do not work](#uploads-do-not-work) |
 | Saving fails but reading works | The app's account may lack its Firebase permission. Run `deploy/setup.sh` again |
 | A key leaked | Make a new one, run `deploy/setup.sh` and paste it, commit, deploy, then delete the old key |
+
+### Uploads do not work
+
+From `apps/web`, run `deploy/storage.sh` and press Enter. It sends one tiny made-up file
+with the saved key and removes it again.
+
+| If you see | Do this |
+| --- | --- |
+| `FAIL accepts the right file` with 403 | The saved secret is wrong, or the key may only read. Make a new key, below |
+| `FAIL lets https://... use PUT` | Check the web address in [the R2 guide, step 3](R2-SETUP.md) |
+| `Storage is ready.` | The key is fine. If you just saved it, run `deploy/deploy.sh` so the app picks it up |
+
+To make a new key:
+
+1. Follow [step 5 of the R2 guide](R2-SETUP.md#step-5-create-the-key).
+2. Put the new **Access Key ID** in `.env.live`. Git ignores that file.
+3. Run `deploy/storage.sh` and paste the new **Secret Access Key**. It is only saved if it works.
+4. Run `deploy/deploy.sh`, then delete the old key in Cloudflare.
 
 ## Before your first real client
 

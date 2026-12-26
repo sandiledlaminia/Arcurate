@@ -9,7 +9,8 @@ import { api, ApiError } from "@/lib/api";
 import { signInMessage } from "@/lib/sign-in-errors";
 import { auth } from "@/lib/firebase";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import AuthBackground from "@/components/AuthBackground";
+import AuthPage from "@/components/AuthPage";
+import { Field, buttonPrimary } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -50,27 +51,30 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthBackground>
-      <h1 className="mb-6 text-2xl font-bold">Log in</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <input
-          className="rounded border p-2"
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          className="rounded border p-2"
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+    <AuthPage title="Log in" note="Welcome back.">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Field label="Email">
+          <input
+            className="field"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Password">
+          <input
+            className="field"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
         <button
-          className="rounded bg-black p-2 text-white disabled:opacity-50"
+          className={buttonPrimary}
           disabled={loading}
         >
           {loading ? (
@@ -80,7 +84,7 @@ export default function LoginPage() {
           )}
         </button>
       </form>
-      {message && <p className="mt-4 text-sm">{message}</p>}
+      {message && <p role="alert" className="mt-4 text-sm">{message}</p>}
       <p className="mt-4 text-sm text-muted">
         <Link href="/forgot-password" className="text-main underline">Forgot your password?</Link>
       </p>
@@ -90,6 +94,6 @@ export default function LoginPage() {
           Sign up
         </Link>
       </p>
-    </AuthBackground>
+    </AuthPage>
   );
 }

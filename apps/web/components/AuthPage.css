@@ -1,0 +1,81 @@
+.auth-page {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 8.5rem 1fr;
+  min-height: 100dvh;
+}
+
+.auth-picture {
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.auth-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: auth-turn 22s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes auth-turn {
+  0%, 21% { transform: rotate(0deg); }
+  25%, 46% { transform: rotate(90deg); }
+  50%, 71% { transform: rotate(180deg); }
+  75%, 96% { transform: rotate(270deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.auth-side {
+  display: grid;
+  place-items: start center;
+  padding: 2.5rem 1.5rem;
+  background: var(--surface);
+}
+
+.auth-content {
+  width: min(100%, 23rem);
+}
+
+.auth-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 2.25rem;
+  font-family: var(--font-plus-jakarta-sans), sans-serif;
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.auth-logo span {
+  display: flex;
+  color: var(--logo-color);
+}
+
+@media (min-width: 900px) {
+  .auth-page {
+    grid-template-columns: 1.1fr 1fr;
+    grid-template-rows: none;
+  }
+
+  .auth-side {
+    place-items: center;
+  }
+
+  /* Stays in view when a small window makes the form scroll. */
+  .auth-picture {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-turn { animation: none; }
+}

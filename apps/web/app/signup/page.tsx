@@ -9,7 +9,8 @@ import { api } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE, signInMessage } from "@/lib/sign-in-errors";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
-import AuthBackground from "@/components/AuthBackground";
+import AuthPage from "@/components/AuthPage";
+import { Field, buttonPrimary } from "@/components/ui";
 
 async function createOrOpenLogin(email: string, password: string) {
   try {
@@ -52,38 +53,40 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthBackground>
-      <h1 className="mb-6 text-2xl font-bold">Create your company</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <input
-          className="rounded border p-2"
-          placeholder="Company name"
-          value={companyName}
-          onChange={(e) => setCompanyName(e.target.value)}
-          required
-        />
-        <input
-          className="rounded border p-2"
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-        <input
-          className="rounded border p-2"
-          type="password"
-          placeholder="Password"
-          autoComplete="new-password"
-          minLength={PASSWORD_MIN_LENGTH}
-          aria-describedby="password-rule"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
+    <AuthPage title="Create your company" note="You can add your people once it is set up.">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <Field label="Company name">
+          <input
+            className="field"
+            value={companyName}
+            onChange={(e) => setCompanyName(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Email">
+          <input
+            className="field"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label="Password">
+          <input
+            className="field"
+            type="password"
+            autoComplete="new-password"
+            minLength={PASSWORD_MIN_LENGTH}
+            aria-describedby="password-rule"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
         <p id="password-rule" className="text-xs text-muted">{PASSWORD_RULE}</p>
         <button
-          className="rounded bg-black p-2 text-white disabled:opacity-50"
+          className={buttonPrimary}
           disabled={loading}
         >
           {loading ? (
@@ -96,13 +99,13 @@ export default function SignupPage() {
           )}
         </button>
       </form>
-      {message && <p className="mt-4 text-sm">{message}</p>}
+      {message && <p role="alert" className="mt-4 text-sm">{message}</p>}
       <p className="mt-4 text-sm text-muted">
         Already have an account?{" "}
         <Link href="/login" className="text-main underline">
           Log in
         </Link>
       </p>
-    </AuthBackground>
+    </AuthPage>
   );
 }
