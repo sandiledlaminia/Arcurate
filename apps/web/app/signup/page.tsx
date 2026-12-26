@@ -90,10 +90,7 @@ export default function SignupPage() {
           disabled={loading}
         >
           {loading ? (
-            <span className="inline-flex items-center gap-2">
-              <SegmentedLoadingIndicator label="Creating account" segmentSize={3} />
-              Creating...
-            </span>
+            <SegmentedLoadingIndicator label="Creating account" segmentSize={3} />
           ) : (
             "Sign up"
           )}

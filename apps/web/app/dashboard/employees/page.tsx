@@ -329,7 +329,9 @@ export default function EmployeesPage() {
                 required
               />
             </Field>
-            <div className="flex items-end">
+            <div>
+              {/* Takes the height of a label, so the button lines up with the fields beside it. */}
+              <span aria-hidden="true" className="field-label invisible max-sm:hidden">&nbsp;</span>
               <button
                 className={`${buttonPrimary} w-full`}
                 disabled={saving || !currency}

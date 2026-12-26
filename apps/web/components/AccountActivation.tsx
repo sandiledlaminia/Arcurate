@@ -135,10 +135,7 @@ export default function AccountActivation({
               <button className={buttonPrimary} disabled={loading}>
                 {loading
                   ? (
-                    <span className="inline-flex items-center gap-2">
-                      <SegmentedLoadingIndicator label="Activating account" segmentSize={3} />
-                      Please wait...
-                    </span>
+                    <SegmentedLoadingIndicator label="Activating account" segmentSize={3} />
                   )
                   : mode === "create"
                     ? "Create account"
@@ -184,10 +181,7 @@ export default function AccountActivation({
               disabled={loading}
             >
               {loading ? (
-                <span className="inline-flex items-center gap-2">
-                  <SegmentedLoadingIndicator label="Checking account verification" segmentSize={3} />
-                  Checking...
-                </span>
+                <SegmentedLoadingIndicator label="Checking account verification" segmentSize={3} />
               ) : (
                 "I verified my email"
               )}

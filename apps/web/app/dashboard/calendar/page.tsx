@@ -466,10 +466,7 @@ export default function CalendarPage() {
                   disabled={savingEvent}
                 >
                   {savingEvent ? (
-                    <span className="inline-flex items-center gap-2">
-                      <SegmentedLoadingIndicator label="Adding calendar event" segmentSize={3} />
-                      Adding...
-                    </span>
+                    <SegmentedLoadingIndicator label="Adding calendar event" segmentSize={3} />
                   ) : (
                     "Add event"
                   )}
