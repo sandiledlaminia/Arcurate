@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { applyActionCode, confirmPasswordReset, verifyPasswordResetCode } from "firebase/auth";
+import BusyLabel from "@/components/BusyLabel";
 import AuthPage from "@/components/AuthPage";
 import ScreenLoading from "@/components/ScreenLoading";
 import { Field, buttonPrimary } from "@/components/ui";
@@ -77,7 +78,7 @@ function Confirm({ code, title, note, button, done, next }: { code: string } & (
   return (
     <AuthPage title={title} note={note}>
       <button type="button" className={`${buttonPrimary} w-full`} disabled={state === "busy"} onClick={confirm}>
-        {state === "busy" ? "Please wait..." : button}
+        <BusyLabel busy={state === "busy"} label="Please wait">{button}</BusyLabel>
       </button>
       {error && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
       <BackToLogin />
@@ -148,7 +149,7 @@ function NewPassword({ code }: { code: string }) {
           <input className="field" type="password" autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} required />
         </Field>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <button className={buttonPrimary} disabled={state === "busy"}>{state === "busy" ? "Saving..." : "Save password"}</button>
+        <button className={buttonPrimary} disabled={state === "busy"}><BusyLabel busy={state === "busy"} label="Saving">Save password</BusyLabel></button>
       </form>
       <BackToLogin />
     </AuthPage>

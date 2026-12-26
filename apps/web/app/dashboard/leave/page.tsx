@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import type { LeaveRequest } from "@/domain/leave/leave";
 import { Avatar, Card, CardHeader, ReviewBadge, buttonPrimary, buttonSecondary } from "@/components/ui";
 import { EVERY_MINUTE, useApiQuery, useMe, useRefreshApiData } from "@/hooks/useApi";
@@ -18,7 +19,7 @@ export default function LeavePage() {
     useApiQuery<{ leaveRequests: LeaveRequest[] }>("/leave-requests", EVERY_MINUTE);
   const refreshApiData = useRefreshApiData();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState<{ id: string; status: "approved" | "declined" } | null>(null);
   const [reviewError, setReviewError] = useState("");
   const requests = data?.leaveRequests ?? [];
   const error = reviewError || (loadError ? errorMessage(loadError, "Could not load leave requests.") : "");
@@ -28,7 +29,7 @@ export default function LeavePage() {
     status: "approved" | "declined"
   ) {
     setReviewError("");
-    setSavingId(request.id);
+    setSaving({ id: request.id, status });
     try {
       await api(`/leave-requests/${request.id}/review`, "POST", { status });
     } catch (err) {
@@ -37,7 +38,7 @@ export default function LeavePage() {
       // Also after a refusal: someone else may have reviewed it first.
       await refreshApiData("/leave-requests");
       void refreshApiData("/leave-notifications");
-      setSavingId(null);
+      setSaving(null);
     }
   }
 
@@ -66,7 +67,7 @@ export default function LeavePage() {
         disabled={downloadingId !== null}
         onClick={() => handleDownload(request.attachment!.id)}
       >
-        {downloadingId === request.attachment.id ? "Downloading…" : request.attachment.name}
+        <BusyLabel busy={downloadingId === request.attachment.id} label="Downloading">{request.attachment.name}</BusyLabel>
       </button>
     );
   }
@@ -94,10 +95,12 @@ export default function LeavePage() {
                 <p className="text-muted">Your own request. Someone else must review it.</p>
               ) : (
                 <div className="flex gap-2">
-                  <button type="button" className={buttonPrimary} disabled={savingId !== null} onClick={() => handleReview(request, "approved")}>
-                    {savingId === request.id ? "Saving…" : "Approve"}
+                  <button type="button" className={buttonPrimary} disabled={saving !== null} onClick={() => handleReview(request, "approved")}>
+                    <BusyLabel busy={saving?.id === request.id && saving.status === "approved"} label="Saving">Approve</BusyLabel>
                   </button>
-                  <button type="button" className={buttonSecondary} disabled={savingId !== null} onClick={() => handleReview(request, "declined")}>Decline</button>
+                  <button type="button" className={buttonSecondary} disabled={saving !== null} onClick={() => handleReview(request, "declined")}>
+                    <BusyLabel busy={saving?.id === request.id && saving.status === "declined"} label="Saving">Decline</BusyLabel>
+                  </button>
                 </div>
               )}
             </li>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import { useNotifications } from "@/components/NotificationContext";
 import { errorMessage } from "@/lib/api";
 
@@ -26,7 +27,7 @@ export default function MarkAllRead() {
   return (
     <div className="text-right">
       <button type="button" onClick={handleClick} disabled={busy} className="square text-sm text-muted underline underline-offset-2 hover:text-[var(--text)] disabled:opacity-50">
-        {busy ? "Marking..." : "Mark all as read"}
+        <BusyLabel busy={busy} label="Marking">Mark all as read</BusyLabel>
       </button>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
     </div>

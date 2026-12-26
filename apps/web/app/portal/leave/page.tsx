@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import type { LeaveTypeSettings } from "@/domain/companies/settings";
 import { isLeaveTypeEnabled, type LeaveRequest, type LeaveType } from "@/domain/leave/leave";
 import { Card, CardHeader, Field, ReviewBadge, buttonPrimary } from "@/components/ui";
@@ -183,7 +184,7 @@ export default function EmployeeLeavePage() {
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
             <button type="submit" className={`${buttonPrimary} w-full`} disabled={saving || !leaveTypes}>
-              {saving ? "Sending…" : "Send request"}
+              <BusyLabel busy={saving} label="Sending">Send request</BusyLabel>
             </button>
           </div>
         </form>
@@ -207,7 +208,7 @@ export default function EmployeeLeavePage() {
                   <p className="mt-1.5 whitespace-pre-wrap break-words">{request.reason}</p>
                   {request.attachment && (
                     <button type="button" className="mt-1 break-all text-left underline underline-offset-2" disabled={downloadingId !== null} onClick={() => handleDownload(request.attachment!.id)}>
-                      {downloadingId === request.attachment.id ? "Downloading…" : request.attachment.name}
+                      <BusyLabel busy={downloadingId === request.attachment.id} label="Downloading">{request.attachment.name}</BusyLabel>
                     </button>
                   )}
                 </div>

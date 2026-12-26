@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import type { Employee } from "@/domain/employees/employee";
 import { formatCalendarDate } from "@/lib/calendar";
 import { Field, buttonPrimary, buttonSecondary } from "@/components/ui";
@@ -59,7 +60,7 @@ export default function LeavingControls({ employee, saving, onSave }: {
         End portal access now
       </label>
       <div className="flex gap-2">
-        <button className={buttonPrimary} disabled={saving}>{saving ? "Saving..." : "Save"}</button>
+        <button className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save</BusyLabel></button>
         <button type="button" className={buttonSecondary} disabled={saving} onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </form>

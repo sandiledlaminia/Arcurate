@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FirebaseError } from "firebase/app";
 import { sendPasswordResetEmail } from "firebase/auth";
+import BusyLabel from "@/components/BusyLabel";
 import AuthPage from "@/components/AuthPage";
 import { Field, buttonPrimary } from "@/components/ui";
 import { auth } from "@/lib/firebase";
@@ -50,7 +51,7 @@ export default function ForgotPasswordPage() {
           />
         </Field>
         <button className={buttonPrimary} disabled={sending}>
-          {sending ? "Sending..." : "Send link"}
+          <BusyLabel busy={sending} label="Sending">Send link</BusyLabel>
         </button>
       </form>
       {message && <p role="status" className="mt-4 text-sm">{message}</p>}

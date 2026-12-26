@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import BusyLabel from "@/components/BusyLabel";
 import AccountTab from "@/components/settings/AccountTab";
 import CompanyTab, { type SavedProfile } from "@/components/settings/CompanyTab";
 import PayrollTab from "@/components/settings/PayrollTab";
@@ -221,7 +222,7 @@ function Settings() {
             {changed.length > 0 && (
               <div className="flex gap-2">
                 <button type="button" className={buttonSecondary} disabled={saving} onClick={discardAll}>Discard</button>
-                <button type="submit" className={buttonPrimary} disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>
+                <button type="submit" className={buttonPrimary} disabled={saving}><BusyLabel busy={saving} label="Saving">Save changes</BusyLabel></button>
               </div>
             )}
           </div>

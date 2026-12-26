@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import { localDay } from "@/domain/attendance/clock";
 import { parseTimesheetHours, type Timesheet } from "@/domain/attendance/timesheet";
 import { Card, CardHeader, Field, buttonPrimary, buttonSecondary, buttonSmall } from "@/components/ui";
@@ -92,7 +93,7 @@ export default function EmployeeAttendancePage() {
             </div>
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {message && <p role="status" className="text-sm text-[var(--ok)]">{message}</p>}
-            <button className={`${buttonPrimary} w-full`} disabled={saving}>{saving ? "Saving…" : "Save hours"}</button>
+            <button className={`${buttonPrimary} w-full`} disabled={saving}><BusyLabel busy={saving} label="Saving">Save hours</BusyLabel></button>
           </form>
         </Card>
       </div>

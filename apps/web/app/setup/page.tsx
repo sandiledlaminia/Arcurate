@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import BusyLabel from "@/components/BusyLabel";
 import { DEFAULT_APPEARANCE, type Appearance } from "@/domain/companies/settings";
 import { useMe } from "@/hooks/useApi";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -77,7 +78,7 @@ export default function CompanySetupPage() {
               </select>
             </Field>
             <button type="submit" className={buttonPrimary} disabled={saving}>
-              {saving ? "Saving..." : "Finish setup"}
+              <BusyLabel busy={saving} label="Saving">Finish setup</BusyLabel>
             </button>
           </form>
         )}

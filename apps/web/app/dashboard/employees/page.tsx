@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Plus, Search, X } from "lucide-react";
+import BusyLabel from "@/components/BusyLabel";
 import { Avatar, Badge, Card, Field, buttonPrimary, buttonSecondary } from "@/components/ui";
 import SegmentedLoadingIndicator from "@/components/SegmentedLoadingIndicator";
 import LeavingControls from "@/components/LeavingControls";
@@ -481,7 +482,7 @@ export default function EmployeesPage() {
                       onClick={() => handleSaveEmail(selected)}
                       disabled={emailSaving || !selectedEmail.trim()}
                     >
-                      {emailSaving ? "Saving…" : "Save work email"}
+                      <BusyLabel busy={emailSaving} label="Saving">Save work email</BusyLabel>
                     </button>
                   ) : selected.email && selected.status === "active" && (
                     <div className="mt-3 grid grid-cols-2 gap-2">
